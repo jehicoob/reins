@@ -1,0 +1,2230 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reins · Maqueta camino B · Conversación que dibuja</title>
+<!--
+  Maqueta navegable del camino B (ronda 2). Propuesta pendiente: no es DESIGN.md ni código
+  de la aplicación. Autocontenida: sin red, sin fuentes externas, sin librerías.
+  Especificación: 2026-12-01-explorar-rediseno-reins-r2-caminos.md (§1 y camino B).
+-->
+<style>
+:root{
+  --bg:#ffffff; --surface:#f3f3f3; --surface-2:#e9e9e9; --ink:#232323; --muted:#6e6e6e;
+  --mint:#a1ffcb; --mint-soft:#d9ffea; --edge:#b4b4b4; --hair:#e4e4e4;
+  --err:#c42e2e; --ok:#227543; --warn:#915d10; --info:#2e66ba;
+  --font: Outfit, "Avenir Next", Futura, "Century Gothic", system-ui, sans-serif;
+  --mono: "DM Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --fast:120ms; --base:220ms; --slow:360ms;
+  --out:cubic-bezier(.2,.8,.2,1); --io:cubic-bezier(.4,0,.2,1);
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{font:15px/1.5 var(--font);color:var(--ink);background:var(--bg);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,textarea{font:inherit;color:inherit}
+button{background:none;border:0;padding:0;cursor:pointer}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+[hidden]{display:none!important}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.muted{color:var(--muted)}
+.mono{font-family:var(--mono)}
+svg.ic{flex:none;display:inline-block;vertical-align:-1px}
+
+/* ---------- Barra superior ---------- */
+.top{height:52px;display:flex;align-items:center;gap:28px;padding:0 20px;border-bottom:1px solid var(--surface);position:relative;z-index:20;background:var(--bg)}
+.brand{font-weight:600;font-size:17px;letter-spacing:-.01em}
+.tabs{display:flex;height:100%}
+.tab{height:100%;padding:0 12px;color:var(--muted);position:relative;font-size:15px;transition:color var(--fast) var(--out)}
+.tab:hover{color:var(--ink)}
+.tab[aria-selected="true"]{color:var(--ink);font-weight:600}
+.tab[aria-selected="true"]::after{content:"";position:absolute;left:12px;right:12px;bottom:-1px;height:2px;border-radius:2px;background:var(--ink)}
+.tab:focus-visible{outline-offset:-6px;border-radius:10px}
+.top-right{margin-left:auto;display:flex;align-items:center;gap:10px}
+.btn{height:36px;padding:0 14px;border-radius:10px;font-size:14px;font-weight:600;display:inline-flex;align-items:center;gap:8px;white-space:nowrap;transition:background-color var(--fast) var(--out),opacity var(--fast) var(--out)}
+.btn-primary{background:var(--ink);color:#fff}
+.btn-primary:hover{background:#000}
+.btn-mint{background:var(--mint);color:var(--ink)}
+.btn-mint:hover{background:#8ff6bd}
+.btn-quiet{color:var(--ink);font-weight:500}
+.btn-quiet:hover{background:var(--surface)}
+.btn-outline{box-shadow:inset 0 0 0 1px var(--ink)}
+.btn-outline:hover{background:var(--surface)}
+.btn[disabled],.btn[aria-disabled="true"]{background:var(--surface);color:var(--muted);cursor:not-allowed;box-shadow:none}
+.btn-sm{height:30px;padding:0 10px;font-size:13px;border-radius:8px}
+.link{display:inline-flex;align-items:center;min-height:24px;font-size:13px;color:var(--ink);text-decoration:underline;text-decoration-color:#b9b9b9;text-underline-offset:3px;border-radius:4px}
+.link:hover{text-decoration-color:var(--ink)}
+.profile-btn{height:36px;padding:0 10px 0 12px;border-radius:10px;display:inline-flex;align-items:center;gap:6px;font-size:14px}
+.profile-btn:hover{background:var(--surface)}
+
+/* Menús y globos */
+.menu{position:absolute;min-width:230px;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgb(0 0 0 / .08),0 0 0 1px var(--hair);padding:6px;z-index:40}
+.menu [role="menuitem"],.menu [role="menuitemradio"]{display:flex;align-items:center;gap:8px;width:100%;text-align:left;padding:8px 10px;border-radius:8px;font-size:14px}
+.menu [role^="menuitem"]:hover,.menu [role^="menuitem"]:focus-visible{background:var(--surface);outline:none}
+.menu [aria-disabled="true"]{color:var(--muted);cursor:default}
+.menu [aria-disabled="true"]:hover{background:none}
+.menu hr{border:0;border-top:1px solid var(--surface);margin:6px 4px}
+.menu .check{margin-left:auto}
+.menu-note{font-size:12px;color:var(--muted);padding:4px 10px 6px}
+
+/* ---------- Vistas ---------- */
+#app{height:calc(100% - 52px - 28px);position:relative}
+.foot{height:28px;display:flex;align-items:center;padding:0 10px;position:relative;z-index:60}
+[tabindex="-1"]:focus{outline:none}
+.view{height:100%;position:relative}
+
+/* ---------- Inicio ---------- */
+#home{height:100%;display:flex;flex-direction:column;align-items:center;padding:0 24px}
+#home::before{content:"";flex:4}
+#home::after{content:"";flex:6}
+.home-in{width:min(720px,100%)}
+.home-q{font-size:24px;font-weight:600;letter-spacing:-.01em;margin:0 0 20px;text-align:center}
+.sugs{display:flex;flex-wrap:wrap;justify-content:center;align-items:center;margin-top:14px}
+.sug{font-size:14px;color:var(--muted);padding:6px 10px;border-radius:8px;transition:color var(--fast) var(--out),background-color var(--fast) var(--out)}
+.sug:hover{color:var(--ink);background:var(--surface)}
+.sug-sep{color:#c8c8c8;user-select:none}
+.home-status{margin-top:28px;text-align:center;font-size:13px;color:var(--muted)}
+.home-wait{font-size:14px;color:var(--muted);text-align:center;padding:6px 0}
+
+/* Caja de petición */
+.composer{width:100%;background:var(--surface);border-radius:16px;box-shadow:inset 0 0 0 1px var(--ink);padding:14px 12px 10px 18px;position:relative}
+.composer:focus-within{box-shadow:inset 0 0 0 2px var(--ink)}
+.composer textarea{display:block;width:100%;border:0;background:transparent;resize:none;font-size:15px;line-height:1.5;min-height:48px;max-height:160px;padding:0;outline:none}
+.composer textarea::placeholder{color:var(--muted)}
+.composer-row{display:flex;align-items:center;gap:6px;margin-top:6px}
+.icon-btn{width:32px;height:32px;border-radius:8px;display:grid;place-items:center;color:var(--ink)}
+.icon-btn:hover{background:var(--surface-2)}
+.agent-btn{margin-left:auto;height:32px;padding:0 8px 0 10px;border-radius:8px;font-size:13px;display:inline-flex;align-items:center;gap:4px}
+.agent-btn:hover{background:var(--surface-2)}
+.send{width:32px;height:32px;border-radius:10px;background:var(--ink);color:#fff;display:grid;place-items:center}
+.send[disabled]{background:#dcdcdc;color:#5f5f5f;cursor:not-allowed}
+.attach{display:inline-flex;align-items:center;gap:6px;font-size:13px;background:#fff;border-radius:6px;padding:2px 4px 2px 8px;margin:0 0 6px;box-shadow:0 0 0 1px var(--hair)}
+.attach button{width:24px;height:24px;display:grid;place-items:center;border-radius:6px}
+.composer.small{margin:0 20px 18px;width:auto;padding:10px 10px 8px 14px}
+.composer.small textarea{min-height:24px}
+
+/* ---------- Conversación + zona ---------- */
+#work{height:100%;display:grid;grid-template-columns:440px 1fr;grid-template-rows:1fr auto;grid-template-areas:"convo zone" "comp zone"}
+.convo{grid-area:convo;overflow:auto;padding:24px 24px 12px;border-right:1px solid var(--surface);scroll-behavior:smooth}
+.comp-wrap{grid-area:comp;border-right:1px solid var(--surface);padding-top:8px}
+.zone{grid-area:zone;position:relative;overflow:hidden;min-height:0}
+.zone-head{position:absolute;top:14px;left:24px;right:16px;display:flex;align-items:center;gap:8px;z-index:3;font-size:13px;color:var(--muted)}
+.zone-head .btn{margin-left:auto}
+.ghost{position:fixed;z-index:30;background:var(--surface);border-radius:12px;pointer-events:none;transform-origin:0 0}
+
+.notice{font-size:13px;color:var(--muted);margin:0 0 14px}
+.msg-user{background:var(--surface);border-radius:12px;padding:10px 14px;font-size:15px;margin:0 0 4px 36px;word-wrap:break-word}
+.msg-user .att{display:block;font-size:12px;color:var(--muted);margin-bottom:2px}
+.turn{margin-bottom:22px}
+.answer{font-size:15px;margin:10px 0 0 28px}
+.answer p{margin:0 0 8px}
+
+.steps{list-style:none;margin:16px 0 0;padding:0}
+.step{position:relative;padding-left:28px}
+.step::before{content:"";position:absolute;left:7px;top:26px;bottom:-8px;width:1px;background:#dadada}
+.step:last-child::before{display:none}
+.dot{position:absolute;left:0;top:10px;width:15px;height:15px;border-radius:50%;background:#fff;box-shadow:inset 0 0 0 1.5px var(--ink);display:grid;place-items:center}
+.step.active .dot::after{content:"";width:5px;height:5px;border-radius:50%;background:var(--ink)}
+.step.done .dot{background:var(--ink)}
+.dot svg{display:none}
+.step.done .dot svg{display:block}
+.dot svg path{stroke:#fff;stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;stroke-dasharray:10;stroke-dashoffset:0}
+.step.fail .dot{box-shadow:inset 0 0 0 1.5px var(--err)}
+.step-row{display:flex;align-items:center;gap:6px;min-height:36px}
+.step-toggle{flex:1;min-width:0;display:flex;align-items:center;gap:8px;text-align:left;padding:6px 6px 6px 0;border-radius:8px}
+.step-title{font-size:15px;min-width:0}
+.step-meta{margin-left:auto;font-size:13px;color:var(--muted);white-space:nowrap;display:inline-flex;align-items:center;gap:6px}
+.step-more{font-size:13px;color:var(--ink);text-decoration:underline;text-decoration-color:#b9b9b9;text-underline-offset:3px;white-space:nowrap}
+.step-body{display:grid;grid-template-rows:0fr;transition:grid-template-rows var(--base) var(--io)}
+.step.open .step-body{grid-template-rows:1fr}
+.step-body>div{overflow:hidden;opacity:0;transition:opacity var(--base) var(--io)}
+.step.open .step-body>div{opacity:1}
+.step-inner{padding:2px 0 12px}
+.reads{list-style:none;margin:0;padding:0;font-size:13px;color:var(--muted)}
+.reads li{display:flex;gap:8px;align-items:center;padding:2px 0}
+.reads li button{color:inherit;text-align:left;border-radius:4px}
+.reads li button:hover{color:var(--ink);text-decoration:underline}
+.explain{margin:0 0 10px;font-size:15px}
+.changes{list-style:none;margin:0;padding:0}
+.change{border-radius:10px}
+.change-btn{display:flex;align-items:center;gap:10px;width:100%;text-align:left;padding:6px 8px;margin-left:-8px;border-radius:8px;font-size:15px}
+.change-btn:hover{background:var(--surface)}
+.pid{font-family:var(--mono);font-size:12px;color:var(--ink);background:var(--surface);border-radius:6px;padding:1px 6px;flex:none}
+.change-btn{position:relative;padding-right:8px}
+.change-btn .hint{position:absolute;right:8px;top:50%;transform:translateY(-50%);font-size:13px;color:var(--ink);white-space:nowrap;opacity:0;transition:opacity var(--fast) var(--out);background:var(--surface);padding-left:8px;box-shadow:-8px 0 8px var(--surface)}
+.change-btn:hover .hint,.change-btn:focus-visible .hint,.change-btn[aria-expanded="true"] .hint{opacity:1}
+.cflist{list-style:none;margin:0;padding:0}
+.cflist button{display:flex;gap:8px;align-items:flex-start;text-align:left;width:100%;padding:6px 8px;margin-left:-8px;border-radius:8px;font-size:14px}
+.cflist button:hover{background:var(--surface)}
+.actions{display:flex;align-items:center;gap:8px;margin:14px 0 0 28px;flex-wrap:wrap}
+.replaced{font-size:13px;color:var(--muted);margin:10px 0 0 28px}
+.errbox{display:flex;gap:10px;align-items:flex-start;margin:8px 0 0;font-size:14px}
+.errbox .ic{color:var(--err);margin-top:4px}
+.st{display:inline-flex;align-items:center;gap:5px;font-size:13px;white-space:nowrap}
+.st.warn{color:var(--warn)}
+.st.err{color:var(--err)}
+.st.ok{color:var(--ok)}
+.tag-new{display:inline-flex;align-items:center;font-size:12px;line-height:18px;padding:0 6px;border-radius:6px;background:var(--mint);color:var(--ink);box-shadow:inset 0 0 0 1px rgb(35 35 35 / .35)}
+.zone-toggle{display:none}
+
+/* Informe de seguridad */
+.report details{border-top:1px solid var(--surface)}
+.report details:last-of-type{border-bottom:1px solid var(--surface)}
+.report summary{list-style:none;display:flex;align-items:center;gap:8px;padding:8px 0;font-size:14px;cursor:pointer;border-radius:6px}
+.report summary::-webkit-details-marker{display:none}
+.report summary .chev{margin-left:auto;transition:transform var(--fast) var(--out)}
+.report details[open] summary .chev{transform:rotate(180deg)}
+.report p{margin:0 0 8px;font-size:14px}
+.codeline{background:var(--surface);border-radius:8px;padding:8px 10px;margin:0 0 8px;font-family:var(--mono);font-size:12.5px;overflow-x:auto;white-space:pre}
+.codeline .cpath{display:block;color:var(--muted);font-size:12px}
+
+/* ---------- Grafo (común a subgrafo y Estructura) ---------- */
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+.world>svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.e{fill:none;stroke:var(--edge);stroke-width:1;transition:opacity var(--fast) var(--out),stroke var(--fast) var(--out)}
+.e.hi{stroke:#6e6e6e}
+.e.win{stroke:#6e6e6e}
+.e.cf{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:5 4}
+.e.child{stroke:#cfcfcf}
+.dimmed .e:not(.hi):not(.cf){opacity:.3}
+.elabel{position:absolute;transform:translate(-50%,-50%);font-size:12px;line-height:18px;background:#fff;padding:2px 8px;border-radius:6px;white-space:nowrap;box-shadow:inset 0 0 0 1px #d6d6d6;opacity:0;transition:opacity var(--fast) var(--out);pointer-events:none;z-index:3}
+.elabel.start{transform:translate(0,-50%)}
+.elabel.on{opacity:1}
+.elabel.cf{opacity:1;box-shadow:inset 0 0 0 1px var(--warn);display:inline-flex;align-items:center;gap:5px}
+.elabel.cf .ic{color:var(--warn)}
+.elabel.win{opacity:1}
+.gnode{position:absolute;isolation:isolate;background:var(--surface);border-radius:12px;padding:0 14px;display:flex;flex-direction:column;justify-content:center;text-align:left;cursor:pointer;user-select:none;-webkit-user-select:none;transition:opacity 180ms var(--out),box-shadow var(--fast) var(--out);z-index:2}
+.gnode:hover{box-shadow:inset 0 0 0 1px #c9c9c9}
+.gnode.sel{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
+.gnode:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.gname{font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.gsub{font-size:12px;line-height:1.35;color:var(--muted);display:flex;align-items:center;gap:5px;white-space:nowrap;overflow:hidden}
+.gsub .ic.warn{color:var(--warn)}
+.gnode.row{flex-direction:row;align-items:center;justify-content:space-between;gap:8px}
+.gnode.row .gsub{flex:none}
+.gnode.line .gname{font-weight:400;font-size:13px}
+.gnode.ajeno{background:#fff;box-shadow:inset 0 0 0 1px #8a8a8a;border:0}
+.gnode.ajeno::after{content:"";position:absolute;inset:0;border-radius:inherit;border:1px dotted #8a8a8a;pointer-events:none}
+.gnode.ajeno{box-shadow:none}
+.gnode.prop{background:#fff}
+.gnode.prop::after{content:"";position:absolute;inset:0;border-radius:inherit;border:1px dashed var(--ink);pointer-events:none}
+.gnode.prop .gsub{color:var(--ink)}
+.mfill{position:absolute;inset:0;border-radius:inherit;background:var(--mint);z-index:-1}
+.gnode.strike .gname{text-decoration:line-through;text-decoration-color:var(--muted);font-weight:400}
+.gnode.off{opacity:.3}
+.gnode.faded{opacity:.4}
+.gnode.grey{background:#fff;box-shadow:inset 0 0 0 1px #cfcfcf}
+.gnode.grey .gname{color:var(--muted)}
+.gcont{position:absolute;border-radius:14px;box-shadow:inset 0 0 0 1px var(--hair);background:#fff;transition:opacity 180ms var(--out);z-index:1}
+.gcont .ct{position:absolute;left:14px;top:8px;font-size:13px;color:var(--muted)}
+.gcont[role="button"]{cursor:pointer}
+.gcont.sel{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--ink)}
+.gcont:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.zone{touch-action:none}
+.zone.panning{cursor:grabbing}
+.zone .gnode,.zone .gcont{user-select:none;-webkit-user-select:none}
+.gcont.faded{opacity:.4}
+.gnode.layer-pol{background:#e4e4e4}
+.gnode.layer-per{background:var(--surface)}
+
+/* Globo de una pieza */
+.balloon{position:absolute;width:280px;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgb(0 0 0 / .08),0 0 0 1px var(--hair);padding:14px 16px;z-index:8}
+.balloon h3{margin:0;font-size:15px;font-weight:600}
+.balloon p{margin:4px 0 12px;font-size:14px}
+.balloon .row-actions{display:flex;gap:8px;flex-wrap:wrap}
+.xbtn{position:absolute;right:8px;top:8px;width:28px;height:28px;border-radius:8px;display:grid;place-items:center}
+.xbtn:hover{background:var(--surface)}
+
+/* ---------- Revisar ---------- */
+#review{height:100%;display:flex;flex-direction:column}
+.rv-scroll{flex:1;overflow:auto}
+.rv{max-width:960px;margin:0 auto;padding:28px 24px 32px}
+.rv-head{display:grid;grid-template-columns:280px 1fr;gap:28px;align-items:start}
+.thumb-cap{position:absolute;left:1px;right:1px;bottom:1px;height:30px;border-radius:0 0 11px 11px;display:flex;align-items:center;padding:0 12px;font-size:13px;background:#fff;border-top:1px solid var(--surface);text-decoration:underline;text-decoration-color:#b9b9b9;text-underline-offset:3px}
+.thumb:hover .thumb-cap{text-decoration-color:var(--ink)}
+.thumb:hover{box-shadow:inset 0 0 0 1px #bdbdbd}
+.thumb{cursor:pointer;width:280px;height:176px;border-radius:12px;background:#fff;box-shadow:inset 0 0 0 1px var(--hair);position:relative;overflow:hidden;display:block}
+.thumb .world{pointer-events:none}
+.rv h1{font-size:17px;font-weight:600;margin:4px 0 0}
+.rv-sub{font-size:14px;color:var(--muted);margin:0 0 14px}
+.question{background:var(--surface);border-radius:12px;padding:14px 16px}
+.question p{margin:0 0 10px;font-size:15px}
+.question .qbtns{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.question .qbtns .btn{background:#fff;box-shadow:inset 0 0 0 1px var(--ink);color:var(--ink)}
+.question .qbtns .btn:hover{background:#fafafa}
+.decided{display:flex;align-items:center;gap:8px;font-size:14px;padding:10px 0}
+.decided .ic{color:var(--ok)}
+.rv-files{margin-top:28px;display:flex;flex-direction:column;gap:16px}
+.fblock{border-radius:12px;box-shadow:inset 0 0 0 1px var(--hair);overflow:hidden}
+.fblock.gone{display:none}
+.fhead{display:flex;align-items:center;gap:10px;padding:10px 14px;font-size:14px}
+.fname{font-family:var(--mono);font-size:13px;border-radius:4px;text-align:left;min-height:24px}
+.fname:hover{text-decoration:underline}
+.fclient{font-size:13px;color:var(--muted)}
+.fop{font-size:13px;margin-left:auto;display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.why{font-size:13px}
+.whytext{padding:0 14px 10px;font-size:14px}
+.code{font-family:var(--mono);font-size:12.5px;line-height:1.75;overflow-x:auto;padding:6px 0}
+.cl{display:grid;grid-template-columns:44px 20px 1fr;white-space:pre-wrap;word-break:break-word;padding-right:16px}
+.cl .ln{color:var(--muted);text-align:right;padding-right:12px;user-select:none}
+.cl .sg{color:var(--muted);user-select:none}
+.cl.add{background:var(--mint-soft)}
+.cl.add .ln,.cl.add .sg{color:var(--ink)}
+.cl.del{background:var(--surface)}
+.cl.del .tx{text-decoration:line-through;text-decoration-color:#a0a0a0}
+.cl:hover{box-shadow:inset 2px 0 0 var(--ink)}
+.layer-tip{position:fixed;z-index:45;background:#fff;border-radius:6px;padding:2px 8px;font-size:12px;box-shadow:0 6px 24px rgb(0 0 0 / .08),0 0 0 1px var(--hair);pointer-events:none;font-family:var(--font)}
+.rv-bar{border-top:1px solid var(--surface);background:#fff}
+.rv-bar-in{max-width:960px;margin:0 auto;padding:12px 24px;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.rv-bar-note{font-size:13px;color:var(--muted);margin-right:auto;max-width:440px}
+.rv-err{display:flex;gap:10px;align-items:flex-start;font-size:14px;margin-right:auto;max-width:560px}
+.rv-err .ic{color:var(--err);margin-top:4px}
+.prog{display:inline-flex;align-items:center;gap:6px;font-size:13px}
+.prog svg path{stroke-dasharray:10;stroke-dashoffset:0}
+.cmp{margin:0 14px 12px;border-radius:10px;background:var(--surface);padding:10px 12px;font-size:13px}
+.cmp .code{padding:2px 0}
+
+/* ---------- Estructura ---------- */
+#v-estructura{display:flex;flex-direction:column}
+.gbar{min-height:48px;display:flex;align-items:center;gap:8px;padding:0 16px 0 20px;border-bottom:1px solid var(--surface);flex-wrap:wrap}
+.seg{display:inline-flex;background:var(--surface);border-radius:10px;padding:3px}
+.seg button{height:28px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--muted)}
+.seg button[aria-pressed="true"]{background:#fff;color:var(--ink);box-shadow:0 0 0 1px var(--hair)}
+.gbar .spacer{flex:1}
+.gbar .tb{height:30px;padding:0 10px;border-radius:8px;font-size:13px;color:var(--ink)}
+.gbar .tb:hover{background:var(--surface)}
+.gbar .tb[aria-pressed="true"]{background:var(--surface);font-weight:600}
+.zoomgrp{display:inline-flex;align-items:center;border-radius:8px;box-shadow:inset 0 0 0 1px var(--hair);margin-left:4px}
+.zoomgrp button{height:30px;min-width:30px;padding:0 8px;font-size:13px;border-radius:8px}
+.zoomgrp button:hover{background:var(--surface)}
+.layer-line{font-size:13px;color:var(--ink);display:inline-flex;gap:8px;align-items:center}
+.canvas{position:relative;flex:1;overflow:hidden;touch-action:none;background-color:#fff;background-image:radial-gradient(#e6e6e6 1px,transparent 1.2px);background-size:24px 24px;cursor:default}
+.canvas.panning{cursor:grabbing}
+.canvas.space{cursor:grab}
+.canvas.with-insp .ask-mini{left:calc((100% - 380px) / 2)}
+.ask-mini{position:absolute;left:50%;bottom:20px;transform:translateX(-50%);width:min(380px,calc(100% - 40px));height:44px;border-radius:16px;background:var(--surface);box-shadow:inset 0 0 0 1px var(--ink);display:flex;align-items:center;padding:0 16px;font-size:14px;color:var(--muted);text-align:left;z-index:4}
+.ask-mini:hover{color:var(--ink)}
+.insp{position:absolute;top:0;right:0;bottom:0;width:380px;background:#fff;border-left:1px solid var(--hair);overflow:auto;z-index:6}
+.insp-in{padding:22px 24px 32px}
+.insp h2{font-size:17px;font-weight:600;margin:0;padding-right:36px;word-break:break-word}
+.insp .type{font-size:13px;color:var(--muted);margin:2px 0 14px}
+.insp p{margin:0 0 12px;font-size:15px}
+.kv{display:grid;grid-template-columns:110px 1fr;gap:4px 12px;font-size:14px;margin:0 0 16px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0}
+.conf{display:flex;gap:8px;align-items:flex-start;font-size:14px;margin:0 0 14px}
+.conf .ic{color:var(--warn);margin-top:4px}
+.ins-actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:4px 0 14px}
+.prov{font-size:14px;background:var(--surface);border-radius:10px;padding:10px 12px;margin:0 0 14px}
+.desc-cmp{display:flex;flex-direction:column;gap:8px;margin:0 0 14px}
+.desc-cmp div{background:var(--surface);border-radius:10px;padding:8px 12px;font-size:14px}
+.desc-cmp b{display:block;font-size:12px;color:var(--muted);font-weight:400}
+.desc-cmp u{text-decoration-color:var(--warn);text-decoration-thickness:2px;text-underline-offset:3px}
+.tree{display:grid;grid-template-columns:150px 1fr;gap:12px;margin:0 0 14px}
+.tree ul{list-style:none;margin:0;padding:0;font-family:var(--mono);font-size:12.5px}
+.tree li button{display:block;width:100%;text-align:left;padding:3px 6px;border-radius:6px}
+.tree li button[aria-current="true"]{background:var(--surface)}
+.skillcard{font-size:13px}
+.skillcard dl{display:grid;grid-template-columns:80px 1fr;gap:2px 8px;margin:0 0 8px;background:var(--surface);border-radius:8px;padding:8px}
+.skillcard dt{color:var(--muted)}
+.skillcard dd{margin:0}
+.instr-block{font-family:var(--mono);font-size:12px;line-height:1.8;background:var(--surface);border-radius:10px;padding:8px 0;margin:0 0 12px;overflow-x:auto}
+.instr-block div{padding:0 12px;white-space:pre;display:flex;gap:6px;align-items:center}
+.instr-block .mk{color:var(--muted)}
+.instr-block .bad{background:#fff3df}
+.instr-block .bad .ic{color:var(--warn)}
+.graph-msg{position:absolute;inset:0;display:grid;place-items:center;text-align:center;z-index:3;pointer-events:none}
+.graph-msg>div{pointer-events:auto;max-width:420px}
+.graph-msg p{margin:12px 0 16px;font-size:15px}
+.bar{width:240px;height:4px;border-radius:2px;background:var(--surface);margin:12px auto 0;overflow:hidden}
+.bar i{display:block;height:100%;background:var(--ink);border-radius:2px}
+.glist{position:absolute;inset:0;overflow:auto;padding:24px 32px;background:#fff;z-index:3}
+.glist ul{list-style:none;margin:0;padding:0}
+.glist ul ul{padding-left:22px}
+.glist [role="treeitem"]{display:block;border-radius:8px}
+.glist [role="treeitem"]>.ti{display:flex;align-items:baseline;gap:10px;padding:6px 10px;border-radius:8px;font-size:15px}
+.glist [role="treeitem"]:focus-visible{outline:none}
+.glist [role="treeitem"]:focus-visible>.ti{outline:2px solid var(--ink);outline-offset:0}
+.glist .ti:hover{background:var(--surface)}
+.glist .rel{font-size:13px;color:var(--muted)}
+.keys{position:absolute;right:16px;top:12px;width:300px;background:#232323;color:#fff;border-radius:12px;padding:14px 16px;font-size:13px;z-index:9;box-shadow:0 6px 24px rgb(0 0 0 / .08)}
+.keys dl{display:grid;grid-template-columns:110px 1fr;gap:4px 10px;margin:0}
+.keys dt{font-family:var(--mono);font-size:12px}
+.keys dd{margin:0}
+.keys h3{margin:0 0 8px;font-size:13px;font-weight:600}
+
+/* ---------- Archivos ---------- */
+#v-archivos{display:grid;grid-template-columns:288px 1fr}
+.flist{border-right:1px solid var(--surface);overflow:auto;padding:12px 10px}
+.fgroup-h{font-size:13px;color:var(--muted);padding:12px 8px 4px}
+.fitem{display:flex;align-items:center;gap:8px;width:100%;text-align:left;font-family:var(--mono);font-size:12.5px;padding:6px 8px;border-radius:8px}
+.fitem:hover{background:var(--surface)}
+.fitem[aria-current="true"]{background:var(--surface);font-weight:600}
+.fitem .tag-new{font-family:var(--font);margin-left:auto}
+.fview{overflow:auto;padding:18px 28px 40px;min-width:0}
+.fview-head{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-bottom:12px}
+.fview-head h2{font-family:var(--mono);font-size:13px;font-weight:600;margin:0}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;border-radius:8px;padding:2px 4px}
+.sw{width:34px;height:20px;border-radius:10px;box-shadow:inset 0 0 0 1px #767676;position:relative;flex:none;background:#fff;transition:background-color var(--fast) var(--out)}
+.sw::after{content:"";position:absolute;left:3px;top:3px;width:14px;height:14px;border-radius:50%;background:#767676;transition:transform var(--fast) var(--out),background-color var(--fast) var(--out)}
+[aria-checked="true"] .sw{background:var(--ink);box-shadow:none}
+[aria-checked="true"] .sw::after{transform:translateX(14px);background:#fff}
+[aria-disabled="true"] .sw{opacity:.55}
+.fcode{border-radius:12px;box-shadow:inset 0 0 0 1px var(--hair)}
+.empty-msg{padding:48px 24px;text-align:center;font-size:15px}
+
+/* ---------- Reglas ---------- */
+#v-reglas{overflow:auto}
+.doc{max-width:640px;margin:0 auto;padding:36px 24px 64px}
+.doc h1{font-size:24px;font-weight:600;margin:0;letter-spacing:-.01em}
+.doc .lead{margin:4px 0 28px;color:var(--muted)}
+.doc h2{font-size:15px;font-weight:600;margin:28px 0 6px;display:flex;align-items:center;gap:8px}
+.doc h2 .g{font-weight:400;font-size:13px;color:var(--muted);display:inline-flex;gap:5px;align-items:center}
+.rule{display:flex;align-items:center;gap:12px;padding:6px 0;border-bottom:1px solid var(--surface)}
+.rule .rname{flex:1;text-align:left;font-size:15px;border-radius:6px;min-height:28px}
+.rule .rname:hover{text-decoration:underline;text-decoration-color:#b9b9b9}
+.rexp{font-size:14px;color:var(--muted);padding:0 0 8px}
+.doc textarea{width:100%;min-height:96px;border-radius:12px;border:1px solid var(--ink);padding:10px 12px;font-size:15px;line-height:1.5;resize:vertical;background:#fff}
+.doc textarea:focus{outline:none;box-shadow:0 0 0 1px var(--ink)}
+.radio{display:flex;flex-direction:column;gap:2px}
+.radio label{display:flex;align-items:center;gap:10px;padding:6px 0;font-size:15px;cursor:pointer}
+.radio input{accent-color:var(--ink);width:16px;height:16px;margin:0}
+.doc-actions{display:flex;align-items:center;gap:12px;margin-top:28px}
+
+/* ---------- Control de la maqueta ---------- */
+.mock{position:relative;font-size:12px}
+.mock-btn{color:var(--muted);padding:2px 8px;border-radius:6px;border:1px dashed #b5b5b5;background:#fff;font-size:12px}
+.mock-btn:hover{color:var(--ink)}
+.mock-pop{position:absolute;left:0;bottom:28px;width:270px;background:#fff;border-radius:12px;box-shadow:0 6px 24px rgb(0 0 0 / .1),0 0 0 1px var(--hair);padding:12px}
+.mock-pop h3{margin:0 0 2px;font-size:13px;font-weight:600}
+.mock-pop p{margin:0 0 10px;color:var(--muted)}
+.mock-pop .seg{margin-bottom:10px}
+.mock-pop .seg button{padding:0 8px;font-size:12px}
+.mock-pop .lk{display:block;width:100%;text-align:left;padding:6px 8px;border-radius:8px;font-size:13px}
+.mock-pop .lk:hover{background:var(--surface)}
+
+/* Notificación oscura (solo «Aplicado») */
+.toast{position:fixed;left:50%;bottom:104px;transform:translateX(-50%);background:#232323;color:#fff;border-radius:10px;padding:10px 16px;font-size:14px;z-index:70;display:flex;align-items:center;gap:10px;box-shadow:0 6px 24px rgb(0 0 0 / .12)}
+.toast .ic{color:#7be0a5}
+
+/* ---------- Ventana estrecha (< 1100 px) ---------- */
+@media (max-width:1099px){
+  #work{grid-template-columns:1fr;grid-template-rows:1fr auto auto;grid-template-areas:"convo" "zone" "comp"}
+  .convo,.comp-wrap{border-right:0}
+  .zone{height:0;border-top:1px solid var(--surface)}
+  #work.zone-open .zone{height:min(380px,52vh)}
+  .zone-toggle{display:inline-flex}
+  .convo{padding:20px 24px 12px}
+  .convo-in{max-width:720px;margin:0 auto}
+  .composer.small{max-width:672px;margin:0 auto 16px;width:calc(100% - 48px)}
+  .insp{width:min(380px,100%)}
+}
+
+/* ---------- Movimiento reducido ---------- */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition-duration:0s!important;animation-duration:0s!important;animation-delay:0s!important;scroll-behavior:auto!important}
+}
+::view-transition-group(sg){animation-duration:320ms;animation-timing-function:cubic-bezier(.2,.8,.2,1)}
+::view-transition-old(root),::view-transition-new(root){animation-duration:150ms}
+@media (prefers-reduced-motion: reduce){
+  ::view-transition-group(*),::view-transition-old(*),::view-transition-new(*){animation:none!important}
+}
+</style>
+</head>
+<body>
+
+<header class="top">
+  <div class="brand">Reins</div>
+  <nav class="tabs" role="tablist" aria-label="Secciones">
+    <button class="tab" role="tab" id="t-asistente" aria-controls="v-asistente" aria-selected="true" data-tab="asistente">Asistente</button>
+    <button class="tab" role="tab" id="t-estructura" aria-controls="v-estructura" aria-selected="false" tabindex="-1" data-tab="estructura">Estructura</button>
+    <button class="tab" role="tab" id="t-archivos" aria-controls="v-archivos" aria-selected="false" tabindex="-1" data-tab="archivos">Archivos</button>
+    <button class="tab" role="tab" id="t-reglas" aria-controls="v-reglas" aria-selected="false" tabindex="-1" data-tab="reglas">Reglas</button>
+  </nav>
+  <div class="top-right">
+    <button class="profile-btn" id="profileBtn" aria-haspopup="menu" aria-expanded="false"><span id="profileLabel">Personal</span><span data-ic="chev"></span></button>
+    <button class="btn btn-mint" id="applyTop" hidden>Aplicar 3 cambios</button>
+  </div>
+</header>
+
+<main id="app">
+  <section class="view" id="v-asistente" role="tabpanel" aria-labelledby="t-asistente">
+    <div id="home"></div>
+    <div id="work" hidden>
+      <div class="convo" id="convo"><div class="convo-in" id="convoIn"></div></div>
+      <div class="comp-wrap" id="compWrap"></div>
+      <div class="zone" id="zone" aria-label="Parte de la estructura">
+        <div class="zone-head"><span id="zoneTitle">Lo que lee</span><button class="btn btn-quiet btn-sm" id="zoneOpenFull">Abrir en Estructura</button></div>
+        <div class="world" id="zworld"></div>
+      </div>
+    </div>
+    <div id="review" hidden></div>
+  </section>
+
+  <section class="view" id="v-estructura" role="tabpanel" aria-labelledby="t-estructura" hidden>
+    <div class="gbar" id="gbar"></div>
+    <div class="canvas" id="canvas" aria-label="Estructura del harness. Tab entra en el lienzo; flechas para recorrer; Intro inspecciona; L para ver como lista.">
+      <div class="world" id="gworld"></div>
+    </div>
+  </section>
+
+  <section class="view" id="v-archivos" role="tabpanel" aria-labelledby="t-archivos" hidden></section>
+  <section class="view" id="v-reglas" role="tabpanel" aria-labelledby="t-reglas" hidden></section>
+</main>
+
+<footer class="foot"><div class="mock" id="mock">
+  <button class="mock-btn" id="mockBtn" aria-expanded="false" aria-controls="mockPop">Datos de ejemplo · Maqueta</button>
+  <div class="mock-pop" id="mockPop" hidden role="dialog" aria-label="Control de la maqueta">
+    <h3>Control de la maqueta</h3>
+    <p>No forma parte de Reins. Todo lo que se ve son datos de ejemplo.</p>
+    <div class="seg" role="group" aria-label="Estado de la maqueta" id="modeSeg">
+      <button data-mode="normal" aria-pressed="true">Normal</button>
+      <button data-mode="empty" aria-pressed="false">Vacío</button>
+      <button data-mode="loading" aria-pressed="false">Carga</button>
+      <button data-mode="error" aria-pressed="false">Error</button>
+    </div>
+    <button class="lk" id="mockFill">Escribir la petición de ejemplo</button>
+    <button class="lk" id="mockReset">Reiniciar la maqueta</button>
+  </div>
+</div></footer>
+<div id="live" class="sr" aria-live="polite"></div>
+<div id="tip" class="layer-tip" hidden></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   Utilidades
+   ===================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const RM = matchMedia('(prefers-reduced-motion: reduce)');
+let FAST = false; // modo captura: sin esperas ni animaciones
+const reduced = () => RM.matches || FAST;
+RM.addEventListener('change', () => { if (RM.matches) document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} }); });
+const OUT = 'cubic-bezier(.2,.8,.2,1)', IO = 'cubic-bezier(.4,0,.2,1)';
+function anim(el, kf, o) { if (reduced() || !el || !el.animate) return null; return el.animate(kf, o); }
+const wait = ms => new Promise(r => setTimeout(r, FAST ? 0 : ms));
+const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+const live = t => { const l = $('#live'); l.textContent = ''; setTimeout(() => l.textContent = t, 30); };
+const isTyping = e => /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName) || e.target.isContentEditable;
+
+const I = {
+  chev: '<svg class="ic chev" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5l3 3 3-3" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  clip: '<svg class="ic" width="18" height="18" viewBox="0 0 20 20" aria-hidden="true"><path d="M14 7l-5.6 5.6a1.8 1.8 0 002.6 2.6l6-6a3.4 3.4 0 00-4.8-4.8L5.6 10a5 5 0 007 7l4.4-4.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  send: '<svg class="ic" width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M8 13V3.5M3.8 7.5L8 3.3l4.2 4.2" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  tri: '<svg class="ic warn" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1.2l5.2 9.3H.8z" fill="currentColor"/></svg>',
+  dia: '<svg class="ic" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><path d="M6 .8L11.2 6 6 11.2.8 6z" fill="currentColor"/></svg>',
+  lock: '<svg class="ic" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><rect x="2" y="5.2" width="8" height="5.8" rx="1.2" fill="currentColor"/><path d="M3.8 5.2V3.8a2.2 2.2 0 014.4 0v1.4" fill="none" stroke="currentColor" stroke-width="1.3"/></svg>',
+  check: '<svg class="ic" width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.6 6.3l2.2 2.2 4.6-5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>',
+  x: '<svg class="ic" width="14" height="14" viewBox="0 0 14 14" aria-hidden="true"><path d="M3.5 3.5l7 7M10.5 3.5l-7 7" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>',
+  ring: '<svg class="ic" width="11" height="11" viewBox="0 0 12 12" aria-hidden="true"><circle cx="6" cy="6" r="4.4" fill="none" stroke="currentColor" stroke-width="1.5"/></svg>',
+  dotcheck: '<svg width="9" height="9" viewBox="0 0 10 10" aria-hidden="true"><path d="M2 5.2l2 2 4-4.4"/></svg>'
+};
+function hydrateIcons(root = document) { $$('[data-ic]', root).forEach(el => { el.outerHTML = I[el.dataset.ic]; }); }
+
+/* =====================================================================
+   Estado de la maqueta
+   ===================================================================== */
+const S = {
+  mode: 'normal',          // normal | empty | loading | error
+  tab: 'asistente',
+  ctx: 'perfil',           // perfil | politica
+  profile: 'Personal',
+  agent: 'Claude Code',
+  started: false,          // hay conversación
+  noticeShown: false,
+  view: 'chat',            // chat | review
+  prop: null,              // {sc, status: draft|saved|applied|discarded, decision, turn}
+  errUsed: false, driftUsed: false,
+  instrKept: false,
+  attach: null,
+  run: null                // ejecución en curso {cancelled}
+};
+
+/* =====================================================================
+   Datos de ejemplo (§1.2)
+   ===================================================================== */
+const N = {
+  'n-instr': { name: 'Instrucciones', sub: 'CLAUDE.md · AGENTS.md', type: 'Instrucciones de CLAUDE.md y AGENTS.md', layer: 'Política + Perfil', clients: ['claude', 'codex'] },
+  'n-main': { name: 'Agente principal', sub: 'opus · gpt-5.6', type: 'Orquestador', layer: 'Política y Perfil', clients: ['claude', 'codex'] },
+  'n-rev': { name: 'reviewer', sub: 'sonnet · gpt-5.6-luna', type: 'Subagente', layer: 'Perfil', clients: ['claude', 'codex'] },
+  'n-ui': { name: 'ui-designer', sub: 'Subagente', type: 'Subagente', layer: 'Perfil', clients: ['claude', 'codex'] },
+  'n-bt': { name: 'browser-tester', sub: 'Solo Claude Code', type: 'Subagente', layer: 'Perfil', clients: ['claude'] },
+  'n-c7': { name: 'context7', sub: 'MCP · http', type: 'Servidor MCP http', layer: 'Política', clients: ['claude', 'codex'] },
+  'n-eng': { name: 'engram', sub: 'MCP · stdio', type: 'Servidor MCP stdio', layer: 'Perfil', clients: ['claude', 'codex'] },
+  'n-skills': { name: 'Skills', group: true, type: 'Grupo de skills', layer: 'Política + Perfil', clients: ['claude', 'codex'] },
+  'n-hooks': { name: 'Hooks', group: true, type: 'Grupo de hooks', layer: 'Perfil + Ajeno', clients: ['claude', 'codex'] },
+  'n-plug': { name: 'codex-plugin-cc', sub: 'No gestionado', ajeno: true, type: 'Plugin de Claude Code (solo lectura)', layer: 'Ajeno', clients: ['claude'] },
+  's-pytest': { name: 'pytest-skill', parent: 'n-skills', type: 'Skill', layer: 'Política', clients: ['claude', 'codex'] },
+  's-pdf': { name: 'pdf-tools', parent: 'n-skills', type: 'Skill', layer: 'Perfil', clients: ['claude', 'codex'] },
+  's-prsc': { name: 'pr-security-check', parent: 'n-skills', type: 'Skill · propuesta', layer: 'Perfil', clients: ['claude', 'codex'] },
+  'h-fmt': { name: 'fmt-on-save', parent: 'n-hooks', type: 'Hook · PostToolUse', layer: 'Perfil', clients: ['claude', 'codex'] },
+  'h-prettier': { name: 'prettier', parent: 'n-hooks', ajeno: true, type: 'Hook ajeno · PostToolUse', layer: 'Ajeno', clients: ['claude'] }
+};
+const REV_OLD = 'Revisa diffs antes de un commit. Úsalo cuando haya cambios listos.';
+const REV_NEW = 'Revisa diffs buscando errores de lógica antes de un commit. No cubre seguridad: para eso está pr-security-check.';
+
+/* Escenarios del asistente */
+const SC = {
+  skill: {
+    id: 'skill',
+    reads: [
+      { t: 'Leyendo reviewer en Claude Code y Codex', d: 'reviewer en Claude Code y Codex', place: ['rev'] },
+      { t: 'Leyendo tus skills', d: 'Skills: pytest-skill y pdf-tools', place: ['c-skills', 's-pytest', 's-pdf'] },
+      { t: 'Leyendo codex-plugin-cc', d: 'Plugin codex-plugin-cc', place: ['plug'] },
+      { t: 'Leyendo los hooks de PostToolUse', d: 'Hooks de PostToolUse: fmt-on-save y prettier', place: ['c-hooks', 'h-fmt', 'h-prettier'] },
+      { t: 'Leyendo CLAUDE.md y AGENTS.md', d: 'CLAUDE.md y AGENTS.md combinados', place: ['instr'] },
+      { t: 'Leyendo la política v1.2.0', d: 'Política del equipo v1.2.0' },
+      { t: 'Importando pr-security-check a cuarentena', d: 'pr-security-check, en cuarentena para leerla' }
+    ],
+    summary: 'Leyó reviewer, 2 skills, el plugin y tus hooks',
+    explain: 'Te propongo añadir pr-security-check y tocar dos cosas para que no choque con reviewer ni con tu hook de formato.',
+    changes: [
+      { id: 'P1', text: 'Añadir la skill pr-security-check', pieces: ['s-prsc'], diff: [['+', '[[skills]]'], ['+', 'name = "pr-security-check"']] },
+      { id: 'P2', text: 'Acotar la descripción de reviewer', pieces: ['rev'], diff: [['-', 'description: ' + REV_OLD], ['+', 'description: ' + REV_NEW]] },
+      { id: 'P3', text: 'Dejar fmt-on-save solo en Codex', pieces: ['h-fmt'], diff: [[' ', '[[hooks]]'], [' ', 'name = "fmt-on-save"'], ['+', 'providers = ["codex"]']] }
+    ],
+    security: { busy: 'Comprobando seguridad de pr-security-check', title: 'Seguridad: usa la red (api.osv.dev)', status: 'Revisar', decision: true, pieces: ['s-prsc'] },
+    conflicts: {
+      busy: 'Buscando conflictos con tus hooks', title: '2 conflictos, resueltos por P2 y P3', pieces: ['rev', 's-prsc', 'h-fmt', 'h-prettier'],
+      items: [
+        { id: 'C1', text: 'pr-security-check y reviewer se solapan: los dos dicen «revisa diffs». P2 lo resuelve.', pieces: ['rev', 's-prsc'], open: 's-prsc' },
+        { id: 'C2', text: 'fmt-on-save y prettier formatean lo mismo tras Edit o Write en Claude Code. P3 lo resuelve.', pieces: ['h-fmt', 'h-prettier'], open: 'h-fmt' }
+      ]
+    },
+    sub: 'skill'
+  },
+  hooks: {
+    id: 'hooks',
+    reads: [
+      { t: 'Leyendo los hooks de PostToolUse', d: 'Hooks de PostToolUse: fmt-on-save y prettier', place: ['c-hooks', 'h-fmt', 'h-prettier'] },
+      { t: 'Leyendo ~/.claude/settings.json', d: 'settings.json de Claude Code' }
+    ],
+    summary: 'Leyó tus hooks y settings.json',
+    explain: 'Te propongo dejar fmt-on-save solo en Codex. En Claude Code ya formatea prettier, que no gestiona Reins y no se toca.',
+    changes: [{ id: 'P1', text: 'Dejar fmt-on-save solo en Codex', pieces: ['h-fmt'], diff: [[' ', '[[hooks]]'], [' ', 'name = "fmt-on-save"'], ['+', 'providers = ["codex"]']] }],
+    security: { busy: 'Comprobando seguridad del cambio', title: 'Seguridad: nada que revisar', status: null, decision: false, pieces: [] },
+    conflicts: { busy: 'Buscando otros conflictos', title: '1 conflicto, resuelto por P1', pieces: ['h-fmt', 'h-prettier'], items: [{ id: 'C1', text: 'fmt-on-save y prettier formatean lo mismo tras Edit o Write en Claude Code. P1 lo resuelve.', pieces: ['h-fmt', 'h-prettier'], open: 'h-fmt' }] },
+    sub: 'hooks'
+  },
+  instr: {
+    id: 'instr',
+    reads: [
+      { t: 'Leyendo CLAUDE.md y AGENTS.md', d: 'CLAUDE.md y AGENTS.md combinados', place: ['c-instr', 'i1', 'i2', 'i3', 'i4'] },
+      { t: 'Leyendo la política v1.2.0', d: 'Política del equipo v1.2.0' }
+    ],
+    summary: 'Leyó tus instrucciones y la política',
+    explain: 'Te propongo reescribir tu línea para que no contradiga a la política, que pide revisión humana antes de cada commit.',
+    changes: [{ id: 'P1', text: 'Reescribir «Haz commit al terminar cada tarea»', pieces: ['i5'], diff: [['-', 'Haz commit al terminar cada tarea.'], ['+', 'Al terminar cada tarea, prepara el commit y espera mi revisión.']] }],
+    security: { busy: 'Comprobando seguridad del cambio', title: 'Seguridad: nada que revisar', status: null, decision: false, pieces: [] },
+    conflicts: { busy: 'Buscando otras contradicciones', title: '1 contradicción, resuelta por P1', pieces: ['i2', 'i4'], items: [{ id: 'C1', text: '«Haz commit al terminar cada tarea» contradice a la política (línea 2). P1 lo resuelve.', pieces: ['i2', 'i4'], open: 'n-instr' }] },
+    sub: 'instr'
+  },
+  policy: {
+    id: 'policy', question: true,
+    reads: [
+      { t: 'Leyendo la política v1.2.0', d: 'Política del equipo v1.2.0', place: ['c-pol', 'p-opus', 'p-pytest'] },
+      { t: 'Comparando con el perfil Personal', d: 'Perfil Personal', place: ['c-per', 'q-sonnet', 'q-pytest'] }
+    ],
+    summary: 'Leyó la política y tu perfil',
+    answer: '<p>La política gana en 2 valores: el modelo de Claude Code (<b>opus</b> en lugar de tu sonnet) y <b>pytest-skill</b>, que usa la suya.</p><p>Además añade context7 y dos instrucciones que van antes de las tuyas.</p>',
+    after: '<button class="link" data-act="admin-policy">Administrar la política</button>',
+    sub: 'policy'
+  },
+  overlap: {
+    id: 'overlap', question: true,
+    reads: [
+      { t: 'Leyendo tus skills', d: 'Skills: pytest-skill y pdf-tools', place: ['c-skills', 's-pytest', 's-pdf'] },
+      { t: 'Comparando con las descripciones de tus subagentes', d: 'reviewer, ui-designer y browser-tester', place: ['rev'] }
+    ],
+    summary: 'Leyó 2 skills y tus subagentes',
+    answer: '<p>No se pisan. pytest-skill está en la política y en tu perfil: Reins usa la de la política.</p><p>pdf-tools no comparte descripción con ninguna skill ni subagente.</p>',
+    sub: 'overlap'
+  },
+  dupHooks: {
+    id: 'dupHooks', question: true,
+    reads: [{ t: 'Leyendo la propuesta pendiente', d: 'Propuesta pendiente', place: ['c-hooks', 'h-fmt', 'h-prettier'] }],
+    summary: 'Leyó la propuesta pendiente',
+    answer: '<p>Ya está en la propuesta pendiente: P3 deja fmt-on-save solo en Codex y el hook de prettier no se toca.</p>',
+    sub: 'hooks'
+  },
+  fallback: {
+    id: 'fallback', question: true,
+    reads: [{ t: 'Leyendo la política v1.2.0', d: 'Política del equipo v1.2.0' }],
+    summary: 'Leyó la política',
+    answer: '<p>En esta maqueta solo está simulado el perfil Personal. Cambia a «Personal» en el selector para probar el asistente.</p>',
+    sub: null
+  }
+};
+
+/* Subgrafos de la zona derecha: coordenadas de mundo (centro de cada nodo) */
+const ROWX = {
+  'p-opus': { name: 'Claude Code · opus', ref: 'n-main' },
+  'p-pytest': { name: 'pytest-skill', ref: 's-pytest' },
+  'q-sonnet': { name: 'Claude Code · sonnet', strike: true, sub: 'Anulado', ref: 'n-main' },
+  'q-pytest': { name: 'pytest-skill', strike: true, sub: 'Anulada', ref: 's-pytest' },
+  'i1': { name: 'Valida antes de declarar algo terminado.', line: true, ref: 'n-instr' },
+  'i2': { name: 'No hagas commit sin revisión humana.', line: true, ref: 'n-instr' },
+  'i3': { name: 'Responde en español.', line: true, ref: 'n-instr' },
+  'i4': { name: 'Haz commit al terminar cada tarea.', line: true, ref: 'n-instr' },
+  'i5': { name: 'Al terminar cada tarea, prepara el commit y espera mi revisión.', line: true, ref: 'n-instr', propSub: 'Propuesta' }
+};
+const SUB = {
+  skill: {
+    nodes: { main: { ref: 'n-main', x: 440, y: 50, w: 220, h: 60 }, rev: { ref: 'n-rev', x: 150, y: 80 }, plug: { ref: 'n-plug', x: 150, y: 200, temp: true }, instr: { ref: 'n-instr', x: 150, y: 320, w: 200, temp: true } },
+    conts: { 'c-skills': { title: 'Skills', x: 610, y: 24, w: 236, rows: ['s-pytest', 's-pdf', 's-prsc'] }, 'c-hooks': { title: 'Hooks · tras Edit o Write', x: 440, y: 250, w: 200, rows: ['h-fmt', 'h-prettier'] } },
+    prop: ['s-prsc'],
+    edges: [{ a: 'main', b: 'rev', fa: 'left', fb: 'right@.3' }, { a: 'main', b: 'c-skills', fa: 'right', fb: 'left@.12' }, { a: 'c-hooks', b: 'main', fa: 'top', fb: 'bottom@.95' }],
+    conflicts: [{ a: 'rev', b: 's-prsc', fa: 'right@.72', fb: 'left', label: 'Se solapan · P2 lo resuelve' }, { a: 'h-fmt', b: 'h-prettier', fa: 'right', fb: 'right', label: 'Mismo evento · P3 lo resuelve', start: true }]
+  },
+  hooks: {
+    nodes: { main: { ref: 'n-main', x: 300, y: 50, w: 220, h: 60 } },
+    conts: { 'c-hooks': { title: 'Hooks · tras Edit o Write', x: 200, y: 180, w: 200, rows: ['h-fmt', 'h-prettier'] } },
+    prop: [],
+    edges: [{ a: 'c-hooks', b: 'main', fa: 'top', fb: 'bottom' }],
+    conflicts: [{ a: 'h-fmt', b: 'h-prettier', fa: 'right', fb: 'right', label: 'Mismo evento · P1 lo resuelve', start: true }]
+  },
+  instr: {
+    nodes: { main: { ref: 'n-main', x: 270, y: 380, w: 220, h: 60 } },
+    conts: { 'c-instr': { title: 'Instrucciones', x: 30, y: 24, w: 480, rows: ['i1', 'i2', 'i3', 'i4', 'i5'] } },
+    prop: ['i5'], strikeOnProp: ['i4'],
+    edges: [{ a: 'c-instr', b: 'main', fa: 'bottom', fb: 'top' }],
+    conflicts: [{ a: 'i2', b: 'i4', fa: 'right', fb: 'right', label: 'Contradice · P1 lo resuelve', start: true }]
+  },
+  policy: {
+    nodes: {},
+    conts: { 'c-pol': { title: 'Política del equipo', x: 30, y: 24, w: 280, rows: ['p-opus', 'p-pytest'] }, 'c-per': { title: 'Perfil Personal', x: 530, y: 24, w: 280, rows: ['q-sonnet', 'q-pytest'] } },
+    prop: [], edges: [], conflicts: [],
+    wins: [{ a: 'p-opus', b: 'q-sonnet', fa: 'right', fb: 'left', label: 'gana la política' }, { a: 'p-pytest', b: 'q-pytest', fa: 'right', fb: 'left', label: 'gana la política' }]
+  },
+  overlap: {
+    nodes: { main: { ref: 'n-main', x: 400, y: 50, w: 220, h: 60 }, rev: { ref: 'n-rev', x: 150, y: 190 } },
+    conts: { 'c-skills': { title: 'Skills', x: 560, y: 140, w: 200, rows: ['s-pytest', 's-pdf'] } },
+    prop: [], edges: [{ a: 'main', b: 'rev', fa: 'bottom@.2', fb: 'top' }, { a: 'main', b: 'c-skills', fa: 'bottom@.8', fb: 'top' }], conflicts: [],
+    rowSub: { 's-pytest': 'Gana la política' }
+  }
+};
+
+/* Archivos que cambian al aplicar la propuesta principal (§1.2) */
+const LIB = '~/.config/reins/library/skills/pr-security-check';
+const RV_FILES = [
+  { id: 'f1', p: 'P1', name: 'skills/pr-security-check', client: 'Claude Code', path: '~/.claude/skills/pr-security-check', op: 'Crear', why: 'P1: Claude Code carga la skill desde tu biblioteca.', diff: [['+', 'pr-security-check -> ' + LIB, 'Perfil · Personal']] },
+  { id: 'f2', p: 'P1', name: 'skills/pr-security-check', client: 'Codex', path: '~/.agents/skills/pr-security-check', op: 'Crear', why: 'P1: Codex lee las skills de ~/.agents/skills.', diff: [['+', 'pr-security-check -> ' + LIB, 'Perfil · Personal']] },
+  { id: 'f3', p: 'P2', name: 'agents/reviewer.md', client: 'Claude Code', path: '~/.claude/agents/reviewer.md', op: 'Actualizar', why: 'P2: para que no se solape con pr-security-check.', diff: [[' ', '---', 'Reins'], [' ', 'name: reviewer', 'Perfil · Personal'], ['-', 'description: ' + REV_OLD, 'Perfil · Personal'], ['+', 'description: ' + REV_NEW, 'Perfil · Personal'], [' ', 'model: sonnet', 'Perfil · Personal'], [' ', '---', 'Reins']] },
+  { id: 'f4', p: 'P2', name: 'agents/reviewer.toml', client: 'Codex', path: '~/.codex/agents/reviewer.toml', op: 'Actualizar', why: 'P2: la misma descripción en Codex.', diff: [[' ', 'name = "reviewer"', 'Perfil · Personal'], ['-', 'description = "' + REV_OLD + '"', 'Perfil · Personal'], ['+', 'description = "' + REV_NEW + '"', 'Perfil · Personal'], [' ', 'model = "gpt-5.6-luna"', 'Perfil · Personal'], [' ', 'model_reasoning_effort = "medium"', 'Perfil · Personal']] },
+  { id: 'f5', p: 'P3', name: 'settings.json', client: 'Claude Code', path: '~/.claude/settings.json', op: 'Actualizar', why: 'P3: fmt-on-save queda solo en Codex; el hook de prettier no se toca.', diff: [
+    [' ', '{', null], [' ', '  "model": "opus",', 'Política · v1.2.0'], [' ', '  "hooks": {', 'Reins'], [' ', '    "PostToolUse": [', 'Reins'],
+    ['-', '      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "prettier --write ." }] },', 'No gestionado'],
+    ['-', '      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "~/bin/fmt.sh" }] }', 'Perfil · fmt-on-save'],
+    ['+', '      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "prettier --write ." }] }', 'No gestionado'],
+    [' ', '    ]', 'Reins'], [' ', '  }', 'Reins'], [' ', '}', null]] }
+];
+const RV_HOOKS = [RV_FILES[4]];
+const RV_INSTR = [
+  { id: 'g1', p: 'P1', name: 'CLAUDE.md', client: 'Claude Code', path: '~/.claude/CLAUDE.md', op: 'Actualizar', why: 'P1: tu línea ya no contradice a la política.', diff: instrDiff() },
+  { id: 'g2', p: 'P1', name: 'AGENTS.md', client: 'Codex', path: '~/.codex/AGENTS.md', op: 'Actualizar', why: 'P1: el mismo bloque en Codex.', diff: instrDiff() }
+];
+function instrDiff() {
+  return [[' ', '<!-- reins:begin (gestionado por Reins; no editar a mano) -->', 'Reins'], [' ', 'Valida antes de declarar algo terminado.', 'Política · v1.2.0'], [' ', 'No hagas commit sin revisión humana.', 'Política · v1.2.0'], [' ', 'Responde en español.', 'Perfil · Personal'], ['-', 'Haz commit al terminar cada tarea.', 'Perfil · Personal'], ['+', 'Al terminar cada tarea, prepara el commit y espera mi revisión.', 'Perfil · Personal'], [' ', '<!-- reins:end -->', 'Reins']];
+}
+
+/* Archivos generados (pestaña Archivos) */
+const INSTR_LINES = () => {
+  const l4 = applied('instr') ? 'Al terminar cada tarea, prepara el commit y espera mi revisión.' : 'Haz commit al terminar cada tarea.';
+  return [['<!-- reins:begin (gestionado por Reins; no editar a mano) -->', 'Reins'], ['Valida antes de declarar algo terminado.', 'Política · v1.2.0'], ['No hagas commit sin revisión humana.', 'Política · v1.2.0'], ['Responde en español.', 'Perfil · Personal'], [l4, 'Perfil · Personal'], ['<!-- reins:end -->', 'Reins']];
+};
+function filesData() {
+  const revDesc = applied('skill') && skillIncl('P2') ? REV_NEW : REV_OLD;
+  const settings = [['{', null], ['  "model": "opus",', 'Política · v1.2.0'], ['  "hooks": {', 'Reins'], ['    "PostToolUse": [', 'Reins']];
+  if (p3Applied()) settings.push(['      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "prettier --write ." }] }', 'No gestionado']);
+  else settings.push(['      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "prettier --write ." }] },', 'No gestionado'], ['      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "~/bin/fmt.sh" }] }', 'Perfil · fmt-on-save']);
+  settings.push(['    ]', 'Reins'], ['  }', 'Reins'], ['}', null]);
+  const prscLive = applied('skill') && skillIncl('P1');
+  const F = [
+    { id: 'c-claude', client: 'Claude Code', name: 'CLAUDE.md', path: '~/.claude/CLAUDE.md', node: 'n-instr', lines: INSTR_LINES() },
+    { id: 'c-settings', client: 'Claude Code', name: 'settings.json', path: '~/.claude/settings.json', node: 'n-main', lines: settings, review: 'f5' },
+    { id: 'c-mcp', client: 'Claude Code', name: '.claude.json', path: '~/.claude.json (fragmento mcpServers)', node: 'n-c7', lines: [['{', null], ['  "mcpServers": {', 'Reins'], ['    "context7": { "type": "http", "url": "https://mcp.context7.com/mcp", "headers": { "Authorization": "Bearer ${CONTEXT7_API_KEY}" } },', 'Política · v1.2.0'], ['    "engram": { "type": "stdio", "command": "/opt/homebrew/bin/engram", "args": ["mcp", "--tools=agent"] }', 'Perfil · Personal'], ['  }', 'Reins'], ['}', null]] },
+    { id: 'c-rev', client: 'Claude Code', name: 'agents/reviewer.md', path: '~/.claude/agents/reviewer.md', node: 'n-rev', lines: [['---', 'Reins'], ['name: reviewer', 'Perfil · Personal'], ['description: ' + revDesc, 'Perfil · Personal'], ['model: sonnet', 'Perfil · Personal'], ['---', 'Reins'], ['Revisa el diff buscando errores de lógica. No edites archivos.', 'Perfil · Personal']], review: 'f3' },
+    { id: 'c-ui', client: 'Claude Code', name: 'agents/ui-designer.md', path: '~/.claude/agents/ui-designer.md', node: 'n-ui', lines: [['---', 'Reins'], ['name: ui-designer', 'Perfil · Personal'], ['description: Propone estados y criterios de interfaz.', 'Perfil · Personal'], ['---', 'Reins']] },
+    { id: 'c-bt', client: 'Claude Code', name: 'agents/browser-tester.md', path: '~/.claude/agents/browser-tester.md', node: 'n-bt', lines: [['---', 'Reins'], ['name: browser-tester', 'Perfil · Personal'], ['description: Comprueba flujos en el navegador.', 'Perfil · Personal'], ['---', 'Reins']] },
+    { id: 'c-pytest', client: 'Claude Code', name: 'skills/pytest-skill', path: '~/.claude/skills/pytest-skill', node: 's-pytest', lines: [['pytest-skill -> ~/.config/reins/corporate/skills/pytest-skill', 'Política · v1.2.0']] },
+    { id: 'c-pdf', client: 'Claude Code', name: 'skills/pdf-tools', path: '~/.claude/skills/pdf-tools', node: 's-pdf', lines: [['pdf-tools -> ~/.config/reins/library/skills/pdf-tools', 'Perfil · Personal']] },
+    { id: 'c-prsc', client: 'Claude Code', name: 'skills/pr-security-check', path: '~/.claude/skills/pr-security-check', node: 's-prsc', isNew: !prscLive, lines: [['pr-security-check -> ' + LIB, 'Perfil · Personal']], review: 'f1' },
+    { id: 'x-agents', client: 'Codex', name: 'AGENTS.md', path: '~/.codex/AGENTS.md', node: 'n-instr', lines: INSTR_LINES() },
+    { id: 'x-config', client: 'Codex', name: 'config.toml', path: '~/.codex/config.toml', node: 'n-main', lines: [['model = "gpt-5.6"', 'Perfil · Personal'], ['model_reasoning_effort = "high"', 'Perfil · Personal'], ['', null], ['[mcp_servers.context7]', 'Política · v1.2.0'], ['url = "https://mcp.context7.com/mcp"', 'Política · v1.2.0'], ['bearer_token_env_var = "CONTEXT7_API_KEY"', 'Política · v1.2.0'], ['', null], ['[mcp_servers.engram]', 'Perfil · Personal'], ['command = "/opt/homebrew/bin/engram"', 'Perfil · Personal'], ['args = ["mcp", "--tools=agent"]', 'Perfil · Personal']] },
+    { id: 'x-hooks', client: 'Codex', name: 'hooks.json', path: '~/.codex/hooks.json', node: 'h-fmt', lines: [['{', null], ['  "hooks": {', 'Reins'], ['    "PostToolUse": [', 'Reins'], ['      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "~/bin/fmt.sh" }] }', 'Perfil · fmt-on-save'], ['    ]', 'Reins'], ['  }', 'Reins'], ['}', null]] },
+    { id: 'x-rev', client: 'Codex', name: 'agents/reviewer.toml', path: '~/.codex/agents/reviewer.toml', node: 'n-rev', lines: [['name = "reviewer"', 'Perfil · Personal'], ['description = "' + revDesc + '"', 'Perfil · Personal'], ['developer_instructions = "Revisa el diff buscando errores de lógica. No edites archivos."', 'Perfil · Personal'], ['model = "gpt-5.6-luna"', 'Perfil · Personal'], ['model_reasoning_effort = "medium"', 'Perfil · Personal']], review: 'f4' },
+    { id: 'x-ui', client: 'Codex', name: 'agents/ui-designer.toml', path: '~/.codex/agents/ui-designer.toml', node: 'n-ui', lines: [['name = "ui-designer"', 'Perfil · Personal'], ['description = "Propone estados y criterios de interfaz."', 'Perfil · Personal']] },
+    { id: 'x-pytest', client: 'Codex', name: 'skills/pytest-skill', path: '~/.agents/skills/pytest-skill', node: 's-pytest', lines: [['pytest-skill -> ~/.config/reins/corporate/skills/pytest-skill', 'Política · v1.2.0']] },
+    { id: 'x-pdf', client: 'Codex', name: 'skills/pdf-tools', path: '~/.agents/skills/pdf-tools', node: 's-pdf', lines: [['pdf-tools -> ~/.config/reins/library/skills/pdf-tools', 'Perfil · Personal']] },
+    { id: 'x-prsc', client: 'Codex', name: 'skills/pr-security-check', path: '~/.agents/skills/pr-security-check', node: 's-prsc', isNew: !prscLive, lines: [['pr-security-check -> ' + LIB, 'Perfil · Personal']], review: 'f2' }
+  ];
+  return F.filter(f => !f.isNew || (f.isNew && pendingSkill() && skillIncl('P1')));
+}
+
+/* =====================================================================
+   Consultas de estado derivadas
+   ===================================================================== */
+const pending = () => S.prop && (S.prop.status === 'draft' || S.prop.status === 'saved');
+const pendingSkill = () => pending() && S.prop.sc.id === 'skill';
+const applied = id => S.prop && S.prop.status === 'applied' && S.prop.sc.id === id ? true : (S.history && S.history.includes(id) && (id !== 'skill' || true));
+function skillIncl(p) { // qué cambios quedan tras la decisión de seguridad
+  const d = S.prop && S.prop.sc.id === 'skill' ? S.prop.decision : S.skillDecision;
+  if (d === 'quarantine') return p === 'P3';
+  return true;
+}
+function p3Applied() { return applied('hooks') || (applied('skill') && skillIncl('P3')); }
+function c2Active() { return !p3Applied(); }
+function changeCount() { if (!S.prop) return 0; const sc = S.prop.sc; if (sc.id === 'skill') return sc.changes.filter(c => skillIncl(c.id)).length; return sc.changes.length; }
+function reviewFiles() { if (!S.prop) return []; const id = S.prop.sc.id; if (id === 'skill') return RV_FILES.filter(f => skillIncl(f.p)); if (id === 'hooks') return RV_HOOKS; if (id === 'instr') return RV_INSTR; return []; }
+const plural = (n, s, p) => n + ' ' + (n === 1 ? s : p);
+
+/* =====================================================================
+   Geometría de aristas
+   ===================================================================== */
+function anchor(r, side) {
+  const [s, f0] = side.split('@'); const f = f0 ? +f0 : .5;
+  const L = r.x - r.w / 2, T = r.y - r.h / 2;
+  if (s === 'top') return [L + r.w * f, T, 0, -1];
+  if (s === 'bottom') return [L + r.w * f, T + r.h, 0, 1];
+  if (s === 'left') return [L, T + r.h * f, -1, 0];
+  return [L + r.w, T + r.h * f, 1, 0];
+}
+function bez(p, q, kind) {
+  const dist = Math.hypot(q[0] - p[0], q[1] - p[1]);
+  const d = kind === 'arc' ? 46 : Math.max(36, dist * .42);
+  const c1 = [p[0] + p[2] * d, p[1] + p[3] * d], c2 = [q[0] + q[2] * d, q[1] + q[3] * d];
+  const B = t => { const u = 1 - t; return [u * u * u * p[0] + 3 * u * u * t * c1[0] + 3 * u * t * t * c2[0] + t * t * t * q[0], u * u * u * p[1] + 3 * u * u * t * c1[1] + 3 * u * t * t * c2[1] + t * t * t * q[1]]; };
+  return { d: `M${p[0]},${p[1]} C${c1[0]},${c1[1]} ${c2[0]},${c2[1]} ${q[0]},${q[1]}`, mid: B(.5) };
+}
+function autoSides(a, b) {
+  const dx = b.x - a.x, dy = b.y - a.y;
+  if (Math.abs(dy) > (a.h + b.h) / 2 + 10 && Math.abs(dx) < Math.abs(dy) * 3) return dy > 0 ? ['bottom', 'top'] : ['top', 'bottom'];
+  return dx > 0 ? ['right', 'left'] : ['left', 'right'];
+}
+function drawPath(svg, d, cls) { const p = document.createElementNS('http://www.w3.org/2000/svg', 'path'); p.setAttribute('d', d); p.setAttribute('class', 'e ' + (cls || '')); svg.appendChild(p); return p; }
+function drawIn(path, ms, delay = 0, after) {
+  if (reduced() || !path.getTotalLength) { if (after) after(); return; }
+  const len = path.getTotalLength(); const keep = path.style.strokeDasharray;
+  path.style.strokeDasharray = len; path.style.strokeDashoffset = len;
+  const a = path.animate([{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: ms, delay, easing: OUT, fill: 'forwards' });
+  const done = () => { a.cancel(); path.style.strokeDasharray = keep; path.style.strokeDashoffset = ''; if (after) after(); };
+  a.onfinish = done; a.oncancel = () => { path.style.strokeDasharray = keep; path.style.strokeDashoffset = ''; };
+}
+function popIn(el, delay = 0) { anim(el, [{ opacity: 0, transform: 'scale(.96)' }, { opacity: 1, transform: 'none' }], { duration: 180, delay, easing: OUT, fill: 'backwards' }); }
+function mintIn(el, delay = 0) { const f = el.querySelector('.mfill'); if (f) anim(f, [{ clipPath: 'inset(0 100% 0 0)' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 360, delay, easing: OUT, fill: 'backwards' }); }
+
+/* =====================================================================
+   Barra superior, pestañas y menús
+   ===================================================================== */
+hydrateIcons();
+const TABS = ['asistente', 'estructura', 'archivos', 'reglas'];
+function setTab(t, opts = {}) {
+  if (S.tab === t && !opts.force) return;
+  closeFloating();
+  S.tab = t;
+  $$('.tab').forEach(b => { const on = b.dataset.tab === t; b.setAttribute('aria-selected', on); b.tabIndex = on ? 0 : -1; });
+  TABS.forEach(x => { $('#v-' + x).hidden = x !== t; });
+  if (t === 'estructura') renderGraphView(opts);
+  if (t === 'archivos') renderFiles(opts.file);
+  if (t === 'reglas') renderRules();
+  if (t === 'asistente') renderAssistant();
+  anim($('#v-' + t), [{ opacity: 0 }, { opacity: 1 }], { duration: 150, easing: OUT });
+}
+$('.tabs').addEventListener('click', e => { const b = e.target.closest('.tab'); if (b) setTab(b.dataset.tab); });
+$('.tabs').addEventListener('keydown', e => {
+  if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
+  const i = TABS.indexOf(S.tab); let n = i;
+  if (e.key === 'ArrowRight') n = (i + 1) % 4; if (e.key === 'ArrowLeft') n = (i + 3) % 4; if (e.key === 'Home') n = 0; if (e.key === 'End') n = 3;
+  setTab(TABS[n]); $('#t-' + TABS[n]).focus(); e.preventDefault();
+});
+function updateTopbar() {
+  const b = $('#applyTop');
+  const show = S.mode !== 'empty' && S.prop && S.prop.status === 'saved';
+  const was = !b.hidden;
+  b.hidden = !show;
+  if (show) { const n = changeCount(); b.textContent = 'Aplicar ' + plural(n, 'cambio', 'cambios'); if (!was) anim(b, [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT }); }
+  $('#profileLabel').textContent = S.ctx === 'politica' ? 'Política del equipo' : S.profile;
+  $('#t-asistente').textContent = S.ctx === 'politica' ? 'Asistente · Política' : 'Asistente';
+}
+$('#applyTop').addEventListener('click', () => { setTab('asistente'); openReview(); });
+
+/* Menú flotante genérico */
+let floating = null;
+function closeFloating(restore) { if (floating) { const f = floating; floating = null; f.el.remove(); if (f.btn) f.btn.setAttribute('aria-expanded', 'false'); if (restore && f.btn) f.btn.focus(); } }
+function openMenu(btn, html, onPick, align = 'right') {
+  if (floating && floating.btn === btn) { closeFloating(); return; }
+  closeFloating();
+  const m = document.createElement('div'); m.className = 'menu'; m.setAttribute('role', 'menu'); m.innerHTML = html; document.body.appendChild(m);
+  const r = btn.getBoundingClientRect();
+  m.style.top = (r.bottom + 6) + 'px';
+  if (align === 'right') m.style.left = Math.max(8, r.right - m.offsetWidth) + 'px'; else m.style.left = r.left + 'px';
+  if (r.bottom + 6 + m.offsetHeight > innerHeight) m.style.top = (r.top - 6 - m.offsetHeight) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  floating = { el: m, btn };
+  const items = $$('[role^="menuitem"]:not([aria-disabled="true"])', m);
+  if (items[0]) items[0].focus();
+  m.addEventListener('click', e => { const it = e.target.closest('[role^="menuitem"]'); if (!it || it.getAttribute('aria-disabled') === 'true') return; closeFloating(true); onPick(it.dataset.v); });
+  m.addEventListener('keydown', e => {
+    const i = items.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { items[(i + 1) % items.length].focus(); e.preventDefault(); }
+    if (e.key === 'ArrowUp') { items[(i - 1 + items.length) % items.length].focus(); e.preventDefault(); }
+    if (e.key === 'Tab') closeFloating();
+  });
+  anim(m, [{ opacity: 0, transform: 'translateY(-4px)' }, { opacity: 1, transform: 'none' }], { duration: 120, easing: OUT });
+}
+document.addEventListener('pointerdown', e => {
+  if (floating && !floating.el.contains(e.target) && e.target !== floating.btn && !floating.btn.contains(e.target)) closeFloating();
+  if (!$('#mockPop').hidden && !$('#mock').contains(e.target)) toggleMock(false);
+});
+
+$('#profileBtn').addEventListener('click', e => {
+  const cur = S.ctx === 'politica' ? 'pol' : S.profile;
+  const it = (v, label, on) => `<button role="menuitemradio" aria-checked="${on}" data-v="${v}">${label}${on ? '<span class="check">' + I.check + '</span>' : ''}</button>`;
+  const off = l => `<button role="menuitem" aria-disabled="true" title="No incluido en esta maqueta">${l}</button>`;
+  openMenu(e.currentTarget, `<div class="menu-note">Perfiles</div>${it('Personal', 'Personal', cur === 'Personal')}${it('Revisión', 'Revisión', cur === 'Revisión')}<hr>${it('pol', 'Política del equipo', cur === 'pol')}<hr>${off('Biblioteca')}${off('Variables')}${off('Adopción')}${off('Historial')}${off('Ajustes')}<div class="menu-note">Los atenuados no están en esta maqueta.</div>`, v => {
+    if (v === 'pol') { S.ctx = 'politica'; } else { S.ctx = 'perfil'; S.profile = v; }
+    resetConversation(); updateTopbar(); setTab('asistente', { force: true });
+  });
+});
+
+/* =====================================================================
+   Asistente: inicio y caja de petición
+   ===================================================================== */
+const SUGS = [
+  { t: 'Revisa si mis skills se pisan', sc: 'overlap' },
+  { t: '¿Qué cambia la política del equipo?', sc: 'policy' },
+  { t: 'Añade un subagente', fill: 'Añade un subagente que ' }
+];
+function composerHTML(id, ph, small) {
+  return `<form class="composer${small ? ' small' : ''}" id="${id}" autocomplete="off">
+    <div class="attach-slot"></div>
+    <label class="sr" for="${id}-ta">Petición al asistente</label>
+    <textarea id="${id}-ta" rows="${small ? 1 : 2}" placeholder="${ph}"></textarea>
+    <div class="composer-row">
+      <button type="button" class="icon-btn" data-act="clip" aria-label="Adjuntar enlace o imagen" aria-haspopup="menu" aria-expanded="false">${I.clip}</button>
+      <button type="button" class="agent-btn" data-act="agent" aria-haspopup="menu" aria-expanded="false" aria-label="Agente: ${S.agent}">${S.agent}${I.chev}</button>
+      <button type="submit" class="send" aria-label="Enviar" disabled>${I.send}</button>
+    </div>
+  </form>`;
+}
+function renderHome() {
+  const h = $('#home');
+  const pol = S.ctx === 'politica';
+  const q = pol ? '¿Qué quieres cambiar en la política del equipo?' : '¿Qué quieres cambiar en tu harness?';
+  let sugs, status;
+  if (S.mode === 'empty') {
+    sugs = `<div class="sugs"><button class="btn btn-outline" data-act="adopt">Adopta mi configuración actual</button></div>`;
+    status = 'Aún no gestionas nada con Reins';
+  } else if (S.mode === 'loading') {
+    sugs = `<div class="home-wait">Las sugerencias aparecen al terminar de leer.</div>`;
+    status = 'Leyendo tu configuración · Codex (2 de 3)';
+  } else {
+    sugs = `<div class="sugs">${(pol ? [] : SUGS).map((s, i) => (i ? '<span class="sug-sep" aria-hidden="true">·</span>' : '') + `<button class="sug" data-sug="${i}">${s.t}</button>`).join('')}</div>`;
+    status = pol ? 'Política del equipo v1.2.0 · se aplica a tus perfiles' : `${S.profile} · Política del equipo v1.2.0 · al día`;
+  }
+  h.innerHTML = `<div class="home-in"><h1 class="home-q">${q}</h1>${composerHTML('homeBox', 'Pide un cambio, pega un enlace o pregunta…', false)}${sugs}<p class="home-status">${status}</p></div>`;
+  wireComposer($('#homeBox'));
+}
+function renderAssistant() {
+  const working = S.started;
+  $('#home').hidden = working || S.view === 'review';
+  $('#work').hidden = !working || S.view === 'review';
+  $('#review').hidden = S.view !== 'review';
+  if (!working && S.view !== 'review') renderHome();
+  updateTopbar();
+}
+function wireComposer(form) {
+  const ta = $('textarea', form), send = $('.send', form);
+  const sync = () => {
+    send.disabled = !ta.value.trim() || S.mode === 'loading' || !!S.run;
+    send.title = S.mode === 'loading' ? 'Espera a que termine de leer tu configuración' : '';
+    ta.style.height = 'auto'; ta.style.height = Math.min(160, ta.scrollHeight) + 'px';
+  };
+  ta.addEventListener('input', sync);
+  ta.addEventListener('keydown', e => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); if (!send.disabled) form.requestSubmit(); } });
+  form.addEventListener('submit', e => { e.preventDefault(); const t = ta.value.trim(); if (!t || send.disabled) return; ta.value = ''; sync(); submitRequest(t, form); });
+  form.addEventListener('click', e => {
+    const b = e.target.closest('[data-act]'); if (!b) return;
+    if (b.dataset.act === 'agent') {
+      openMenu(b, `<div class="menu-note">Agente</div><button role="menuitemradio" aria-checked="${S.agent === 'Claude Code'}" data-v="Claude Code">Claude Code${S.agent === 'Claude Code' ? '<span class="check">' + I.check + '</span>' : ''}</button><button role="menuitemradio" aria-checked="${S.agent === 'Codex'}" data-v="Codex">Codex${S.agent === 'Codex' ? '<span class="check">' + I.check + '</span>' : ''}</button><hr><button role="menuitem" data-v="sent">¿Qué se envía?</button>`, v => {
+        if (v === 'sent') { showSent(b); return; }
+        S.agent = v; $$('.agent-btn').forEach(x => { x.innerHTML = v + I.chev; x.setAttribute('aria-label', 'Agente: ' + v); });
+      });
+    }
+    if (b.dataset.act === 'clip') {
+      openMenu(b, `<button role="menuitem" data-v="link">Pegar el enlace de ejemplo</button><button role="menuitem" aria-disabled="true" title="No incluido en esta maqueta">Adjuntar imagen</button><div class="menu-note">Hasta 4 imágenes de 5 MB.</div>`, v => {
+        if (v === 'link') { ta.value = (ta.value ? ta.value + ' ' : '') + 'github.com/[org-de-ejemplo]/agent-skills/tree/main/pr-security-check'; sync(); ta.focus(); }
+      }, 'left');
+    }
+    if (b.dataset.act === 'rm-attach') { S.attach = null; renderAttach(); ta.focus(); }
+  });
+  renderAttach();
+  sync();
+  form._sync = sync;
+}
+function renderAttach() {
+  $$('.attach-slot').forEach(s => {
+    s.innerHTML = S.attach ? `<span class="attach">Sobre ${esc(N[S.attach].name)}<button type="button" data-act="rm-attach" aria-label="Quitar la pieza adjunta">${I.x}</button></span>` : '';
+  });
+}
+function showSent(btn) {
+  openMenu(btn, `<div class="menu-note" style="max-width:300px;font-size:13px;color:var(--ink);padding:8px 10px">El asistente envía tu perfil (sin secretos), tus reglas y la petición a ${S.agent} con tu cuenta. No escribe nada: tú decides.</div><button role="menuitem" data-v="ok">Entendido</button>`, () => {});
+}
+$('#home').addEventListener('click', e => {
+  const s = e.target.closest('[data-sug]');
+  if (s) { const sg = SUGS[+s.dataset.sug]; if (sg.fill) { const ta = $('#homeBox-ta'); ta.value = sg.fill; $('#homeBox')._sync(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); } else submitRequest(sg.t, $('#homeBox'), sg.sc); return; }
+  if (e.target.closest('[data-act="adopt"]')) adoptSimulated();
+});
+function adoptSimulated() { setMode('normal'); setTab('estructura'); live('Configuración adoptada (simulado en la maqueta).'); }
+
+/* =====================================================================
+   Asistente: conversación
+   ===================================================================== */
+const SAMPLE = 'Quiero una skill que revise la seguridad de los PR, a partir de github.com/[org-de-ejemplo]/agent-skills/tree/main/pr-security-check, y que no choque con lo que ya tengo.';
+function route(text) {
+  if (S.ctx === 'politica') return 'fallback';
+  const t = text.toLowerCase();
+  if (S.attach === 'h-fmt' || S.attach === 'h-prettier' || /fmt-on-save|prettier/.test(t)) return pendingSkill() ? 'dupHooks' : 'hooks';
+  if (S.attach === 'n-instr' || /contradic|commit al terminar/.test(t)) return 'instr';
+  if (/pol[ií]tica/.test(t)) return 'policy';
+  if (/pisan|solap/.test(t)) return 'overlap';
+  return 'skill';
+}
+function startWork(fromForm, text) {
+  const fromRect = fromForm ? fromForm.getBoundingClientRect() : null;
+  const first = !S.started;
+  S.started = true; S.view = 'chat';
+  $('#home').hidden = true; $('#review').hidden = true; $('#work').hidden = false;
+  if (!$('#compWrap').firstChild) { $('#compWrap').innerHTML = composerHTML('chatBox', 'Pide un ajuste o pregunta…', true); wireComposer($('#chatBox')); }
+  const cin = $('#convoIn');
+  if (!S.noticeShown) { S.noticeShown = true; cin.insertAdjacentHTML('beforeend', `<p class="notice">El asistente envía tu perfil (sin secretos) a ${S.agent} con tu cuenta. No escribe nada: tú decides.</p>`); }
+  const turn = document.createElement('div'); turn.className = 'turn';
+  const att = S.attach ? `<span class="att">Sobre ${esc(N[S.attach].name)}</span>` : '';
+  turn.innerHTML = `<div class="msg-user">${att}${esc(text)}</div><ol class="steps" aria-label="Pasos del asistente"></ol>`;
+  cin.appendChild(turn);
+  S.attach = null; renderAttach();
+  const bubble = $('.msg-user', turn);
+  if (first && fromRect && !reduced()) {
+    const to = bubble.getBoundingClientRect();
+    const g = document.createElement('div'); g.className = 'ghost';
+    Object.assign(g.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px' });
+    document.body.appendChild(g);
+    bubble.style.opacity = '0';
+    const a = g.animate([{ transform: `translate(${fromRect.left - to.left}px,${fromRect.top - to.top}px) scale(${fromRect.width / to.width},${fromRect.height / to.height})` }, { transform: 'none' }], { duration: 360, easing: OUT });
+    const end = () => { g.remove(); bubble.style.opacity = ''; };
+    a.onfinish = end; a.oncancel = end;
+    anim($('#zone'), [{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 120, easing: OUT, fill: 'backwards' });
+    anim($('#compWrap'), [{ opacity: 0 }, { opacity: 1 }], { duration: 240, delay: 200, easing: OUT, fill: 'backwards' });
+  }
+  scrollConvo();
+  return turn;
+}
+function scrollConvo() { const c = $('#convo'); c.scrollTop = c.scrollHeight; }
+function submitRequest(text, form, forced) {
+  if (S.run) return;
+  if (S.tab !== 'asistente') setTab('asistente');
+  const id = forced || route(text);
+  const turn = startWork(form, text);
+  runScenario(SC[id], turn);
+}
+
+function stepHTML(o) {
+  return `<li class="step ${o.cls || ''}">
+    <span class="dot">${I.dotcheck}</span>
+    <div class="step-row">
+      <button class="step-toggle" aria-expanded="false"><span class="step-title">${o.title}</span><span class="step-meta">${o.meta || ''}</span></button>
+      <span class="step-extra">${o.extra || ''}</span>
+    </div>
+    <div class="step-body" inert><div><div class="step-inner">${o.body || ''}</div></div></div>
+  </li>`;
+}
+function addStep(turn, o) {
+  const ol = $('.steps', turn); ol.insertAdjacentHTML('beforeend', stepHTML(o));
+  const st = ol.lastElementChild; st._pieces = o.pieces || [];
+  if (!o.noPop) anim(st, [{ opacity: 0, transform: 'translateY(4px)' }, { opacity: 1, transform: 'none' }], { duration: 180, easing: OUT });
+  scrollConvo();
+  return st;
+}
+function setStep(st, o) {
+  if (o.title != null) $('.step-title', st).innerHTML = o.title;
+  if (o.meta != null) $('.step-meta', st).innerHTML = o.meta;
+  if (o.extra != null) $('.step-extra', st).innerHTML = o.extra;
+  if (o.body != null) $('.step-inner', st).innerHTML = o.body;
+}
+function openStep(st, open) {
+  const turn = st.closest('.turn');
+  if (open) $$('.step.open', turn).forEach(s => { if (s !== st) openStep(s, false); });
+  st.classList.toggle('open', open);
+  const body = $('.step-body', st); if (open) body.removeAttribute('inert'); else body.setAttribute('inert', '');
+  $('.step-toggle', st).setAttribute('aria-expanded', open);
+  const more = $('.step-more', st); if (more) more.textContent = open ? 'Ocultar' : more.dataset.label;
+}
+function markDone(st, title, meta) {
+  st.classList.remove('active'); st.classList.add('done');
+  setStep(st, { title, meta });
+  const p = $('.dot svg path', st); if (p) anim(p, [{ strokeDashoffset: 10 }, { strokeDashoffset: 0 }], { duration: 200, easing: OUT, fill: 'backwards' });
+}
+$('#convo').addEventListener('click', e => {
+  const tg = e.target.closest('.step-toggle');
+  if (tg) { const st = tg.closest('.step'); if (st.classList.contains('active')) return; openStep(st, !st.classList.contains('open')); return; }
+  const a = e.target.closest('[data-act]'); if (!a) return;
+  const act = a.dataset.act;
+  if (act === 'review') openReview();
+  if (act === 'discard') discardProposal();
+  if (act === 'cancel' && S.run) S.run.cancelled = true;
+  if (act === 'retry') { const turn = a.closest('.turn'); a.closest('.actions')?.remove(); $$('.step', turn).forEach(s => s.remove()); runScenario(SC[a.dataset.sc], turn); }
+  if (act === 'diff') { const li = a.closest('.change'); const d = $('.cdiff', li); const open = d.hidden; d.hidden = !open; a.setAttribute('aria-expanded', open); $('.hint', a).textContent = open ? 'Ocultar' : 'Ver diferencia'; }
+  if (act === 'conf') { setTab('estructura', { inspect: a.dataset.open }); }
+  if (act === 'admin-policy') { S.ctx = 'politica'; resetConversation(); updateTopbar(); setTab('asistente', { force: true }); }
+  if (act === 'zone') { const w = $('#work'); const on = !w.classList.contains('zone-open'); w.classList.toggle('zone-open', on); a.setAttribute('aria-expanded', on); a.textContent = on ? 'Ocultar la estructura' : 'Ver en la estructura'; if (on) fitZone(); }
+});
+$('#convo').addEventListener('pointerover', e => {
+  const st = e.target.closest('.step'); const r = e.target.closest('[data-piece]');
+  if (r) return highlightZone([r.dataset.piece]);
+  const cf = e.target.closest('[data-pieces]'); if (cf) return highlightZone(cf.dataset.pieces.split(','));
+  highlightZone(st && st._pieces && st._pieces.length ? st._pieces : null);
+});
+$('#convo').addEventListener('pointerleave', () => highlightZone(null));
+$('#convo').addEventListener('focusin', e => { const st = e.target.closest('.step'); highlightZone(st && st._pieces && st._pieces.length ? st._pieces : null); });
+
+async function runScenario(sc, turn) {
+  const run = { cancelled: false }; S.run = run; syncComposers();
+  const t0 = performance.now(); const secs = () => Math.max(1, Math.round((performance.now() - t0) / 1000));
+  // La propuesta anterior queda sustituida si llega otra
+  if (!sc.question && pending() && S.prop.turn && S.prop.turn !== turn) {
+    const old = S.prop.turn; $('.actions', old)?.remove(); old.insertAdjacentHTML('beforeend', '<p class="replaced">Sustituida por la propuesta siguiente.</p>');
+    S.prop = null; updateTopbar();
+  }
+  setupZone(sc.sub);
+  $('#zoneTitle').textContent = sc.question ? 'Lo que consulta' : 'Lo que lee';
+  zonePlace(['main']);
+  const doneReads = [];
+  const st = addStep(turn, { cls: 'active', title: sc.reads[0].t, meta: '0 s', extra: '<button class="link" data-act="cancel">Cancelar</button>', pieces: [] });
+  openStep(st, true);
+  const tick = setInterval(() => { if (st.classList.contains('active')) setStep(st, { meta: secs() + ' s' }); }, 250);
+  const failNow = S.mode === 'error' && !S.errUsed && !sc.question;
+  for (let i = 0; i < sc.reads.length; i++) {
+    const r = sc.reads[i];
+    if (run.cancelled) break;
+    setStep(st, { title: r.t });
+    live(r.t);
+    if (r.place) zonePlace(r.place, true);
+    await wait(i === 0 ? 700 : 620);
+    if (run.cancelled) break;
+    doneReads.push(r);
+    setStep(st, { body: readsHTML(doneReads) });
+    if (failNow && i === 2) break;
+  }
+  clearInterval(tick);
+  if (run.cancelled || failNow) {
+    if (failNow) S.errUsed = true;
+    st.classList.remove('active'); st.classList.add('fail');
+    const msg = failNow ? 'El asistente no respondió en 120 s. Tu harness no ha cambiado: reinténtalo o acorta la petición.' : 'Cancelado. Tu harness no ha cambiado.';
+    setStep(st, { title: failNow ? 'Sin respuesta' : 'Cancelado', meta: secs() + ' s', extra: '', body: `<div class="errbox" role="alert">${failNow ? I.tri.replace('warn', '') : ''}<span>${msg}</span></div>` });
+    openStep(st, true);
+    turn.insertAdjacentHTML('beforeend', `<div class="actions"><button class="btn btn-primary" data-act="retry" data-sc="${sc.id}">Reintentar</button></div>`);
+    $('#zoneTitle').textContent = 'Sin cambios';
+    S.run = null; syncComposers(); live(msg); return;
+  }
+  markDone(st, sc.summary, `Hecho · ${secs()} s`);
+  st._pieces = sc.reads.flatMap(r => r.place || []).filter(p => !p.startsWith('c-'));
+  setStep(st, { extra: '', body: readsHTML(doneReads) });
+  openStep(st, false);
+  live(sc.summary);
+
+  if (sc.question) {
+    await wait(200);
+    turn.insertAdjacentHTML('beforeend', `<div class="answer">${sc.answer}${sc.after ? `<p>${sc.after}</p>` : ''}</div>`);
+    anim($('.answer', turn), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT });
+    zoneFinal(sc);
+    $('#zoneTitle').textContent = 'Lo que consulta';
+    S.run = null; syncComposers(); scrollConvo(); live('Respuesta lista'); return;
+  }
+
+  // Propuesta
+  await wait(250);
+  const n = sc.changes.length;
+  const sp = addStep(turn, { cls: 'done', title: `Propone ${plural(n, 'cambio', 'cambios')}`, meta: '<span class="tag-new">Propuesta</span>', body: proposalHTML(sc), pieces: sc.changes.flatMap(c => c.pieces), noPop: false });
+  openStep(sp, true);
+  $('#zoneTitle').textContent = 'Lo que toca la propuesta';
+  zoneProposal(sc);
+  live(`Propone ${plural(n, 'cambio', 'cambios')}`);
+  await wait(700);
+
+  // Seguridad
+  const ss = addStep(turn, { cls: 'active', title: sc.security.busy, meta: '', pieces: sc.security.pieces });
+  live(sc.security.busy);
+  await wait(900);
+  markDone(ss, sc.security.title, sc.security.status ? `<span class="st warn">${I.tri} ${sc.security.status}</span>` : '');
+  if (sc.security.decision) { setStep(ss, { extra: '<span class="step-more" data-label="Ver análisis">Ver análisis</span>', body: reportHTML() }); }
+  else setStep(ss, { body: '<p style="margin:0;font-size:14px">No añade skills, scripts ni acceso a la red.</p>' });
+  wireStepMore(ss);
+
+  // Conflictos
+  const sk = addStep(turn, { cls: 'active', title: sc.conflicts.busy, meta: '', pieces: sc.conflicts.pieces });
+  live(sc.conflicts.busy);
+  await wait(900);
+  markDone(sk, sc.conflicts.title, '');
+  setStep(sk, { extra: '<span class="step-more" data-label="Ver">Ver</span>', body: `<ul class="cflist">${sc.conflicts.items.map(c => `<li><button data-act="conf" data-open="${c.open}" data-pieces="${c.pieces.join(',')}">${I.tri}<span>${c.text}</span></button></li>`).join('')}</ul>` });
+  wireStepMore(sk);
+  zoneConflicts();
+  openStep(sp, true);
+
+  S.prop = { sc, status: 'draft', decision: sc.security.decision ? null : 'none', turn };
+  turn.insertAdjacentHTML('beforeend', `<div class="actions"><button class="btn btn-primary" data-act="review">Revisar la propuesta</button><button class="btn btn-quiet" data-act="discard">Descartar</button><button class="btn btn-quiet zone-toggle" data-act="zone" aria-expanded="false">Ver en la estructura</button></div>`);
+  anim($('.actions', turn), [{ opacity: 0 }, { opacity: 1 }], { duration: 220, easing: OUT });
+  S.run = null; syncComposers(); scrollConvo();
+  live('Propuesta lista para revisar.');
+}
+function wireStepMore(st) { const m = $('.step-more', st); if (m) m.addEventListener('click', () => { if (!st.classList.contains('active')) openStep(st, !st.classList.contains('open')); }); }
+function syncComposers() { $$('form.composer').forEach(f => f._sync && f._sync()); }
+function readsHTML(list) { return `<ul class="reads">${list.map(r => { const p = (r.place || []).find(x => !x.startsWith('c-')); return `<li>${I.check}${p ? `<button data-piece="${p}">${r.d}</button>` : `<span>${r.d}</span>`}</li>`; }).join('')}</ul>`; }
+function proposalHTML(sc) {
+  return `<p class="explain">${sc.explain}</p><ul class="changes">${sc.changes.map(c => `<li class="change" data-pieces="${c.pieces.join(',')}"><button class="change-btn" data-act="diff" aria-expanded="false"><span class="pid">${c.id}</span><span>${c.text}</span><span class="hint">Ver diferencia</span></button><div class="cdiff" hidden><div class="code fcode" style="margin:4px 0 8px">${c.diff.map(([s, t]) => codeLine(s, t, null)).join('')}</div></div></li>`).join('')}</ul>`;
+}
+function reportHTML() {
+  return `<div class="report">
+    <details><summary>${I.check} Estructura correcta ${I.chev}</summary><p>SKILL.md con name y description.</p></details>
+    <details><summary>${I.tri} Reglas automáticas: 1 para revisar ${I.chev}</summary>
+      <p>Usa la red con un dominio que no está en tus dominios permitidos.</p>
+      <div class="codeline"><span class="cpath">scripts/osv-check.sh · línea 12</span>curl -s https://api.osv.dev/v1/query</div>
+      <p class="muted">Sin credenciales, ofuscación, comandos destructivos ni instrucciones que manipulen al agente.</p></details>
+    <details><summary>Opinión del agente (Claude Code) ${I.chev}</summary><p>«Consulta vulnerabilidades conocidas en OSV con los nombres y versiones del lockfile; no envía código.»</p><p class="muted">Telemetría: no · Red: sí · Recomendación: revisar</p></details>
+    <p class="muted" style="margin-top:8px">Decides qué hacer al revisar la propuesta.</p></div>`;
+}
+function discardProposal() {
+  if (!S.prop) return;
+  const t = S.prop.turn; $('.actions', t)?.remove();
+  t.insertAdjacentHTML('beforeend', '<p class="replaced">Descartada. Tu harness no ha cambiado.</p>');
+  S.prop.status = 'discarded'; S.prop = null;
+  $$('#zworld .gnode, #zworld .gcont').forEach(el => el.classList.add('faded'));
+  $('#zoneTitle').textContent = 'Propuesta descartada';
+  updateTopbar(); live('Propuesta descartada. Tu harness no ha cambiado.');
+}
+function resetConversation() {
+  if (S.run) S.run.cancelled = true;
+  S.run = null; S.started = false; S.view = 'chat'; S.noticeShown = S.noticeShown;
+  if (pending() && S.prop.status === 'draft') S.prop = null;
+  $('#convoIn').innerHTML = ''; $('#compWrap').innerHTML = ''; $('#zworld').innerHTML = '';
+}
+
+/* =====================================================================
+   Zona derecha: subgrafo que se va dibujando
+   ===================================================================== */
+const Z = { def: null, placed: new Set(), propOn: false, conflictsOn: false, z: 1, px: 0, py: 0, off: {}, sel: null, selRef: null };
+const offOf = id => Z.off[id] || [0, 0];
+function subPieces(def) {
+  const P = {};
+  Object.entries(def.nodes).forEach(([k, n]) => { P[k] = { id: k, kind: 'node', ref: n.ref, x: n.x, y: n.y, w: n.w || 176, h: n.h || 52, temp: n.temp }; });
+  Object.entries(def.conts).forEach(([k, c]) => {
+    P[k] = { id: k, kind: 'cont', title: c.title, x0: c.x, y0: c.y, w: c.w, rows: c.rows };
+  });
+  return P;
+}
+function contLayout(c, def) {
+  const rows = c.rows.filter(r => !(def.prop.includes(r) && !Z.propOn));
+  const h = 36 + rows.length * 46; const [ox, oy] = offOf(c.id);
+  return { x: c.x0 + ox + c.w / 2, y: c.y0 + oy + h / 2, w: c.w, h, rows };
+}
+function rowRect(c, def, id) {
+  const L = contLayout(c, def); const i = L.rows.indexOf(id); if (i < 0) return null;
+  const [ox, oy] = offOf(c.id);
+  return { x: c.x0 + ox + c.w / 2, y: c.y0 + oy + 36 + 20 + i * 46, w: c.w - 24, h: 40 };
+}
+function setupZone(subId) {
+  Z.def = subId ? SUB[subId] : null; Z.placed = new Set(); Z.propOn = false; Z.conflictsOn = false; Z.off = {}; Z.sel = null; Z.selRef = null;
+  renderZoneInspector();
+  $('#zworld').innerHTML = '';
+  closeBalloon();
+  if (Z.def) { Z.P = subPieces(Z.def); renderZone(); fitZone(); }
+}
+function pieceRect(id) {
+  const def = Z.def, P = Z.P;
+  if (P[id]) { const p = P[id]; if (p.kind === 'cont') return contLayout(p, def); const [ox, oy] = offOf(id); return { ...p, x: p.x + ox, y: p.y + oy }; }
+  for (const c of Object.values(P)) if (c.kind === 'cont' && c.rows.includes(id)) return rowRect(c, def, id);
+  return null;
+}
+function rowInfo(id) { if (ROWX[id]) return ROWX[id]; return { name: N[id].name, ref: id }; }
+function renderZone(fresh = []) {
+  const def = Z.def; if (!def) return;
+  const W = $('#zworld'); const old = new Set($$('[data-zid]', W).map(e => e.dataset.zid));
+  let html = '<svg width="1" height="1" aria-hidden="true"></svg>';
+  const lbl = [];
+  for (const p of Object.values(Z.P)) {
+    if (!Z.placed.has(p.id)) continue;
+    if (p.kind === 'cont') {
+      const L = contLayout(p, def);
+      const cref = contRef(p.id);
+      html += `<div class="gcont${Z.sel === p.id ? ' sel' : ''}" data-zid="${p.id}"${cref ? ` data-ref="${cref}" role="button" tabindex="0" aria-label="${esc(p.title)}, grupo"` : ''} style="left:${L.x - L.w / 2}px;top:${L.y - L.h / 2}px;width:${L.w}px;height:${L.h}px"><span class="ct">${p.title}</span></div>`;
+      for (const r of L.rows) {
+        if (!Z.placed.has(r) && !(def.prop.includes(r) && Z.propOn)) continue;
+        const R = rowRect(p, def, r); const info = rowInfo(r);
+        const isProp = def.prop.includes(r);
+        const ajeno = N[r] && N[r].ajeno;
+        const strike = info.strike || (def.strikeOnProp && def.strikeOnProp.includes(r) && Z.propOn);
+        let sub = info.sub || (def.rowSub && def.rowSub[r]) || (isProp ? 'Propuesta' : ajeno ? 'No gestionado' : '');
+        const cls = ['gnode', 'row', isProp ? 'prop' : '', ajeno ? 'ajeno' : '', info.line ? 'line' : '', strike ? 'strike' : '', Z.sel === r ? 'sel' : ''].join(' ');
+        html += `<button class="${cls}" data-zid="${r}" data-ref="${info.ref}" style="left:${R.x - R.w / 2}px;top:${R.y - R.h / 2}px;width:${R.w}px;height:${R.h}px" aria-label="${esc(info.name)}${sub ? ', ' + sub : ''}">${isProp ? '<span class="mfill"></span>' : ''}<span class="gname">${esc(info.name)}</span>${sub ? `<span class="gsub">${sub}</span>` : ''}</button>`;
+      }
+    } else {
+      const d = N[p.ref]; const R = pieceRect(p.id);
+      const sub = d.ajeno ? 'No gestionado' : d.sub;
+      html += `<button class="gnode${d.ajeno ? ' ajeno' : ''}${Z.sel === p.id ? ' sel' : ''}" data-zid="${p.id}" data-ref="${p.ref}" style="left:${R.x - R.w / 2}px;top:${R.y - R.h / 2}px;width:${R.w}px;height:${R.h}px" aria-label="${esc(d.name)}, ${esc(d.type)}"><span class="gname">${esc(d.name)}</span><span class="gsub">${sub}</span></button>`;
+    }
+  }
+  W.innerHTML = html;
+  const svg = $('svg', W);
+  const vis = id => { if (Z.placed.has(id)) return true; return def.prop.includes(id) && Z.propOn; };
+  const edge = (e, cls, label, start) => {
+    if (!vis(e.a) || !vis(e.b)) return;
+    const A = pieceRect(e.a), B = pieceRect(e.b); if (!A || !B) return;
+    const kind = e.fa === e.fb ? 'arc' : '';
+    const g = bez(anchor(A, e.fa), anchor(B, e.fb), kind);
+    const path = drawPath(svg, g.d, cls); path.dataset.k = e.a + '>' + e.b;
+    path.dataset.ends = e.a + ',' + e.b;
+    if (label) { const lx = start ? g.mid[0] + 10 : g.mid[0]; lbl.push(`<span class="elabel ${cls} ${start ? 'start' : ''}" data-ends="${e.a},${e.b}" style="left:${lx}px;top:${g.mid[1]}px">${cls === 'cf' ? I.tri : ''}${label}</span>`); }
+    return path;
+  };
+  def.edges.forEach(e => edge(e, ''));
+  (def.wins || []).forEach(e => edge(e, 'win', e.label));
+  if (Z.conflictsOn) def.conflicts.forEach(e => edge(e, 'cf', e.label, e.start));
+  W.insertAdjacentHTML('beforeend', lbl.join(''));
+  // animación de lo que acaba de aparecer
+  $$('[data-zid]', W).forEach(el => { if (!old.has(el.dataset.zid) && fresh.includes(el.dataset.zid)) popIn(el); });
+  $$('path', svg).forEach(p => { const [a, b] = p.dataset.ends.split(','); if (fresh.includes(a) || fresh.includes(b) || fresh.includes('*edges')) drawIn(p, p.classList.contains('cf') ? 300 : 260); });
+  if (fresh.includes('*labels')) $$('.elabel', W).forEach(l => anim(l, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 300, easing: OUT, fill: 'backwards' }));
+}
+function zonePlace(ids, animate) { if (!Z.def) return; const fresh = []; ids.forEach(i => { if (pieceRect(i) || Z.P[i]) { if (!Z.placed.has(i)) fresh.push(i); Z.placed.add(i); } }); renderZone(animate ? fresh : []); }
+function zoneFinal(sc) { if (!Z.def) return; Object.keys(Z.P).forEach(k => Z.placed.add(k)); Object.values(Z.P).forEach(c => c.rows && c.rows.forEach(r => Z.placed.add(r))); renderZone(['*edges']); fitZone(); }
+function zoneProposal(sc) {
+  if (!Z.def) return;
+  // Las piezas leídas que la propuesta no toca se retiran
+  const temps = Object.values(Z.P).filter(p => p.temp).map(p => p.id);
+  const els = temps.map(t => $(`[data-zid="${t}"]`, $('#zworld'))).filter(Boolean);
+  const finish = () => { temps.forEach(t => Z.placed.delete(t)); Z.propOn = true; renderZone(Z.def.prop); Z.def.prop.forEach((p, i) => { const el = $(`[data-zid="${p}"]`, $('#zworld')); if (el) mintIn(el, 60); }); };
+  if (els.length && !reduced()) { let n = els.length; els.forEach(el => { const a = el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: OUT, fill: 'forwards' }); a.onfinish = () => { if (--n === 0) finish(); }; }); }
+  else finish();
+}
+function zoneConflicts() { if (!Z.def) return; Z.conflictsOn = true; renderZone([]); $$('#zworld path.cf').forEach(p => drawIn(p, 300)); $$('#zworld .elabel.cf').forEach(l => anim(l, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 300, easing: OUT, fill: 'backwards' })); }
+function fitZone() {
+  if (!Z.def) return;
+  const zone = $('#zone'); const W = zone.clientWidth, H = zone.clientHeight; if (!W || !H) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  const inc = r => { x0 = Math.min(x0, r.x - r.w / 2); y0 = Math.min(y0, r.y - r.h / 2); x1 = Math.max(x1, r.x + r.w / 2); y1 = Math.max(y1, r.y + r.h / 2); };
+  const saveProp = Z.propOn; Z.propOn = true;
+  Object.values(Z.P).forEach(p => { if (p.kind === 'cont') inc(contLayout(p, Z.def)); else inc(p); });
+  Z.propOn = saveProp;
+  const labelPad = Z.def.conflicts.some(c => c.start) ? 220 : 0; x1 += labelPad;
+  const top = 56, pad = 32;
+  const z = clamp(Math.min((W - pad * 2) / (x1 - x0), (H - top - pad) / (y1 - y0)), .5, 1.1);
+  const px = (W - (x1 - x0) * z) / 2 - x0 * z, py = top + Math.max(0, (H - top - pad - (y1 - y0) * z) / 2.4) - y0 * z;
+  Z.z = z; Z.px = px; Z.py = py; applyZone(false);
+}
+function applyZone(animate) {
+  const w = $('#zworld');
+  if (animate && !reduced()) { w.style.transition = 'transform 320ms cubic-bezier(.4,0,.2,1)'; setTimeout(() => w.style.transition = '', 340); } else w.style.transition = '';
+  w.style.transform = `translate(${Z.px}px,${Z.py}px) scale(${Z.z})`;
+}
+function highlightZone(ids) {
+  const W = $('#zworld');
+  $$('[data-zid]', W).forEach(el => { const id = el.dataset.zid; const on = !ids || ids.includes(id) || (el.classList.contains('gcont') && ids.some(i => (Z.P[id].rows || []).includes(i))); el.classList.toggle('faded', !on && !!ids); });
+}
+/* Subgrafo interactivo: arrastrar piezas e inspeccionar con un solo inspector (como en Estructura) */
+function contRef(zid) { return { 'c-skills': 'n-skills', 'c-hooks': 'n-hooks', 'c-instr': 'n-instr' }[zid] || null; }
+function closeBalloon() { closeZoneInspector(false); }
+function selectZone(zid, ref) {
+  const opening = !Z.sel;
+  Z.sel = zid; Z.selRef = ref; G.prov = false; G.extra = null;
+  renderZone([]); renderZoneInspector(opening); zoneEnsureVisible(zid);
+  const h = $('#zone .insp h2'); if (h) h.focus();
+}
+function closeZoneInspector(restore) {
+  const id = Z.sel; if (!id) return;
+  Z.sel = null; Z.selRef = null; renderZone([]); renderZoneInspector();
+  if (restore) { const el = $(`#zworld [data-zid="${id}"]`); if (el) el.focus(); }
+}
+function renderZoneInspector(animateIn) {
+  const zone = $('#zone'); const old = $('.insp', zone); if (old) old.remove();
+  zone.classList.toggle('with-insp', !!Z.sel);
+  if (!Z.sel || !Z.selRef || !N[Z.selRef]) return;
+  const ref = Z.selRef, d = N[ref];
+  const title = ROWX[Z.sel] ? ROWX[Z.sel].name : nodeView(ref).name;
+  const el = document.createElement('aside'); el.className = 'insp'; el.setAttribute('aria-label', 'Inspector de ' + title);
+  el.innerHTML = `<div class="insp-in"><button class="xbtn" data-i="close" aria-label="Cerrar el inspector">${I.x}</button><h2 tabindex="-1">${esc(title)}</h2><div class="type">${esc(d.type)}</div>${inspBody(ref, 'zone')}<p style="margin:4px 0 0"><button class="link" data-i="full">Ver en la estructura completa</button></p></div>`;
+  zone.appendChild(el);
+  if (animateIn) anim(el, [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: OUT });
+}
+function zoneEnsureVisible(zid) {
+  const r = pieceRect(zid); if (!r) return;
+  const zone = $('#zone'); const right = zone.clientWidth - (Z.sel ? Math.min(380, zone.clientWidth) : 0) - 24;
+  const rx = Z.px + (r.x + r.w / 2) * Z.z, lx = Z.px + (r.x - r.w / 2) * Z.z;
+  let dx = 0; if (rx > right) dx = right - rx; if (lx + dx < 16) dx = 16 - lx;
+  if (dx) { Z.px += dx; applyZone(true); }
+}
+function dragKey(zid) { // una fila mueve su grupo entero
+  if (Z.P[zid]) return zid;
+  for (const c of Object.values(Z.P)) if (c.kind === 'cont' && c.rows.includes(zid)) return c.id;
+  return null;
+}
+function zoneBase(key) { const p = Z.P[key]; return p.kind === 'cont' ? [p.x0, p.y0] : [p.x, p.y]; }
+function zoneElsOf(key) { const p = Z.P[key]; const ids = p.kind === 'cont' ? [key, ...p.rows] : [key]; return ids.map(i => $(`#zworld [data-zid="${i}"]`)).filter(Boolean); }
+function moveZone(key, ox, oy, snapIt) {
+  let [nx, ny] = [ox, oy];
+  if (snapIt) { const [bx, by] = zoneBase(key); nx = Math.round((bx + ox) / 8) * 8 - bx; ny = Math.round((by + oy) / 8) * 8 - by; }
+  const [px, py] = offOf(key); Z.off[key] = [nx, ny]; renderZone([]);
+  if (snapIt) zoneElsOf(key).forEach(el => anim(el, [{ transform: `translate(${ox - nx}px,${oy - ny}px)` }, { transform: 'none' }], { duration: 140, easing: OUT }));
+  return [px, py];
+}
+const zd = { key: null, zid: null, sx: 0, sy: 0, ox: 0, oy: 0, moved: false, pan: false };
+$('#zone').addEventListener('pointerdown', e => {
+  if (e.button !== 0 || !Z.def || e.target.closest('.insp,.zone-head')) return;
+  const el = e.target.closest('#zworld [data-zid]');
+  zd.sx = e.clientX; zd.sy = e.clientY; zd.moved = false;
+  if (el) { zd.zid = el.dataset.zid; zd.key = dragKey(zd.zid); const o = offOf(zd.key); zd.ox = o[0]; zd.oy = o[1]; }
+  else { zd.pan = true; zd.ox = Z.px; zd.oy = Z.py; $('#zone').classList.add('panning'); }
+  $('#zone').setPointerCapture(e.pointerId);
+});
+$('#zone').addEventListener('pointermove', e => {
+  if (!zd.pan && !zd.key) return;
+  const dx = e.clientX - zd.sx, dy = e.clientY - zd.sy;
+  if (!zd.moved && Math.hypot(dx, dy) < 3) return;
+  zd.moved = true;
+  if (zd.pan) { Z.px = zd.ox + dx; Z.py = zd.oy + dy; applyZone(false); return; }
+  Z.off[zd.key] = [zd.ox + dx / Z.z, zd.oy + dy / Z.z]; renderZone([]); edgeHover($('#zworld'), zd.zid);
+});
+$('#zone').addEventListener('pointerup', () => {
+  $('#zone').classList.remove('panning');
+  if (zd.pan) { zd.pan = false; return; }
+  if (!zd.key) return;
+  const key = zd.key, zid = zd.zid; zd.key = zd.zid = null;
+  if (zd.moved) { const o = offOf(key); moveZone(key, o[0], o[1], true); live('Pieza movida'); return; }
+  const el = $(`#zworld [data-zid="${zid}"]`); const ref = el && (el.dataset.ref || contRef(zid));
+  if (ref && N[ref]) selectZone(zid, ref);
+});
+// Teclado: Intro o espacio inspecciona; ⌥ + flechas mueve 8 px
+$('#zworld').addEventListener('click', e => {
+  if (e.detail !== 0) return; // los clics de ratón ya se atienden en pointerup
+  const el = e.target.closest('[data-zid]'); if (!el) return;
+  const ref = el.dataset.ref || contRef(el.dataset.zid); if (ref && N[ref]) selectZone(el.dataset.zid, ref);
+});
+$('#zworld').addEventListener('keydown', e => {
+  const el = e.target.closest('[data-zid]'); if (!el) return;
+  if (el.classList.contains('gcont') && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); const ref = contRef(el.dataset.zid); if (ref) selectZone(el.dataset.zid, ref); return; }
+  const dirs = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  if (e.altKey && dirs[e.key]) {
+    e.preventDefault(); const zid = el.dataset.zid, key = dragKey(zid); const o = offOf(key); const [dx, dy] = dirs[e.key];
+    moveZone(key, o[0] + dx * 8, o[1] + dy * 8, true);
+    const again = $(`#zworld [data-zid="${zid}"]`); if (again) again.focus();
+  }
+});
+$('#zworld').addEventListener('focusin', e => { const el = e.target.closest('[data-zid]'); edgeHover($('#zworld'), el ? el.dataset.zid : null); });
+$('#zworld').addEventListener('pointerover', e => { const n = e.target.closest('.gnode'); edgeHover($('#zworld'), n ? n.dataset.zid : null); });
+$('#zworld').addEventListener('pointerout', e => { if (!e.relatedTarget || !e.relatedTarget.closest || !e.relatedTarget.closest('.gnode')) edgeHover($('#zworld'), null); });
+function edgeHover(W, id) {
+  W.classList.toggle('dimmed', !!id);
+  $$(':scope > svg > path', W).forEach(p => p.classList.toggle('hi', !!id && p.dataset.ends.split(',').some(x => x === id || (Z.P && Z.P[x] && Z.P[x].rows && Z.P[x].rows.includes(id)))));
+}
+$('#zoneOpenFull').addEventListener('click', () => setTab('estructura', { fromZone: true }));
+function oneLine(id) {
+  const m = {
+    'n-main': 'Recibe tus instrucciones y delega en los subagentes.',
+    'n-rev': (applied('skill') && skillIncl('P2')) ? REV_NEW : REV_OLD,
+    'n-ui': 'Propone estados y criterios de interfaz.',
+    'n-bt': 'Comprueba flujos en el navegador.',
+    'n-c7': 'Documentación al día de librerías, por http.',
+    'n-eng': 'Memoria persistente entre sesiones, por stdio.',
+    'n-plug': 'Lo instalaste fuera de Reins. Reins lo ve, no lo gestiona.',
+    'n-instr': 'Cuatro líneas combinadas, primero las de la política.',
+    'n-skills': 'Skills que el agente puede cargar cuando encajan con su descripción.',
+    'n-hooks': 'Órdenes que se ejecutan tras Edit o Write.',
+    's-pytest': 'Gana la versión de la política.',
+    's-pdf': 'Skill de tu perfil.',
+    's-prsc': 'Revisa la seguridad de los PR y consulta vulnerabilidades conocidas en OSV.',
+    'h-fmt': 'Tras Edit o Write ejecuta ~/bin/fmt.sh.',
+    'h-prettier': 'Lo añadiste fuera de Reins. Reins lo ve, no lo gestiona.'
+  };
+  return m[id] || '';
+}
+function fileForNode(id) {
+  const map = { 'n-instr': 'c-claude', 'n-main': 'c-settings', 'n-rev': 'c-rev', 'n-ui': 'c-ui', 'n-bt': 'c-bt', 'n-c7': 'c-mcp', 'n-eng': 'c-mcp', 's-pytest': 'c-pytest', 's-pdf': 'c-pdf', 's-prsc': 'c-prsc', 'h-fmt': 'c-settings', 'h-prettier': 'c-settings', 'n-hooks': 'c-settings', 'n-skills': 'c-pytest', 'n-plug': null };
+  return map[id] || 'c-settings';
+}
+
+/* =====================================================================
+   Revisar la propuesta y aplicar
+   ===================================================================== */
+const RV = { applying: false, phase: 'review', drift: false, compare: false }; // review | saved | applying | done | drift
+function openReview() {
+  if (!S.prop) return;
+  closeBalloon();
+  RV.phase = S.prop.status === 'saved' ? 'saved' : 'review'; RV.compare = false;
+  const swap = () => { S.view = 'review'; renderReview(); $('#home').hidden = true; $('#work').hidden = true; $('#review').hidden = false; };
+  const zw = $('#zworld');
+  if (document.startViewTransition && !reduced() && !$('#work').hidden && zw.offsetParent) {
+    zw.style.viewTransitionName = 'sg';
+    const vt = document.startViewTransition(() => { zw.style.viewTransitionName = ''; swap(); const t = $('#review .thumb .world'); if (t) t.style.viewTransitionName = 'sg'; });
+    vt.finished.finally(() => { const t = $('#review .thumb .world'); if (t) t.style.viewTransitionName = ''; });
+    vt.updateCallbackDone.then(() => riseFiles());
+  } else {
+    const from = zw.offsetParent ? zw.getBoundingClientRect() : null;
+    swap();
+    const t = $('#review .thumb');
+    if (from && t && !reduced()) { const to = t.getBoundingClientRect(); anim(t, [{ transform: `translate(${from.left - to.left}px,${from.top - to.top}px) scale(${Math.min(3, from.width / to.width)})`, opacity: .6 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: OUT }); }
+    riseFiles();
+  }
+  $('#review h1')?.focus();
+}
+function riseFiles() { anim($('#review .rv-files'), [{ opacity: 0, transform: 'translateY(16px)' }, { opacity: 1, transform: 'none' }], { duration: 320, delay: 60, easing: OUT, fill: 'backwards' }); }
+function thumbHTML() {
+  const zw = $('#zworld');
+  if (!Z.def || !zw.innerHTML) return '';
+  return `<div class="world" style="transform:none">${zw.innerHTML.replace(/<button\b/g, '<div').replace(/<\/button>/g, '</div>')}</div>`;
+}
+function fitThumb() {
+  const t = $('#review .thumb'); if (!t) return; const w = $('.world', t); if (!w) return;
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  $$('.gnode,.gcont,.elabel', w).forEach(el => { const l = parseFloat(el.style.left), tp = parseFloat(el.style.top); const ww = el.classList.contains('elabel') ? 200 : parseFloat(el.style.width), hh = el.classList.contains('elabel') ? 20 : parseFloat(el.style.height); const lx = el.classList.contains('elabel') && !el.classList.contains('start') ? l - ww / 2 : l; x0 = Math.min(x0, lx); y0 = Math.min(y0, tp); x1 = Math.max(x1, lx + ww); y1 = Math.max(y1, tp + hh); });
+  // m7: miniatura mayor, recortada a lo que toca la propuesta, con hueco para su rótulo
+  const TW = 280, TH = 176, CAP = 30;
+  const z = Math.min((TW - 16) / (x1 - x0), (TH - CAP - 12) / (y1 - y0));
+  w.style.transform = `translate(${(TW - (x1 - x0) * z) / 2 - x0 * z}px,${(TH - CAP - (y1 - y0) * z) / 2 - y0 * z}px) scale(${z})`;
+  w.setAttribute('aria-hidden', 'true');
+  $$('[tabindex],button', w).forEach(b => { b.tabIndex = -1; b.setAttribute('aria-hidden', 'true'); });
+}
+function renderReview() {
+  const p = S.prop; const R = $('#review');
+  if (!p) { R.innerHTML = ''; return; }
+  const files = reviewFiles(); const n = changeCount();
+  const needs = p.sc.security.decision && !p.decision;
+  const decided = p.decision && p.decision !== 'none';
+  const decText = { allow: 'Permitir api.osv.dev en tu perfil. La política no fija dominios.', remove: 'Quitar el script antes de añadir la skill. Dejará de consultar OSV.', quarantine: 'Dejar pr-security-check en cuarentena. Sin la skill, P2 deja de hacer falta.' }[p.decision];
+  let q = '';
+  if (needs) q = `<div class="question" role="group" aria-labelledby="qlbl"><p id="qlbl">pr-security-check consulta api.osv.dev. ¿Lo permites?</p><div class="qbtns"><button class="btn" data-d="allow">Permitir api.osv.dev</button><button class="btn" data-d="remove">Quitar el script</button><button class="btn" data-d="quarantine">Dejar en cuarentena</button><button class="link" data-r="analysis" aria-expanded="false" style="margin-left:4px">Ver análisis</button></div><div class="qreport" hidden style="margin-top:12px">${reportHTML().replace('<p class="muted" style="margin-top:8px">Decides qué hacer al revisar la propuesta.</p>', '')}</div></div>`;
+  else if (decided) q = `<div class="decided">${I.check}<span>${decText}</span><button class="link" data-r="change-dec">Cambiar</button></div>`;
+  R.innerHTML = `<div class="rv-scroll"><div class="rv">
+    <div class="rv-head">
+      <button class="thumb" data-r="full" aria-label="Abrir la estructura completa con la propuesta">${thumbHTML()}<span class="thumb-cap">Abrir en Estructura</span></button>
+      <div>
+        <button class="link" data-r="back">Volver a la conversación</button>
+        <h1 tabindex="-1">Revisar la propuesta</h1>
+        <p class="rv-sub">${plural(n, 'cambio', 'cambios')} en ${plural(files.length, 'archivo', 'archivos')}</p>
+        ${q}
+      </div>
+    </div>
+    <div class="rv-files">${files.map(fileBlock).join('')}</div>
+  </div></div>
+  <div class="rv-bar"><div class="rv-bar-in" id="rvBar"></div></div>`;
+  fitThumb(); renderBar();
+}
+function fileBlock(f) {
+  return `<section class="fblock" data-f="${f.id}" aria-label="${esc(f.path)}">
+    <div class="fhead"><button class="fname" data-r="path" aria-expanded="false" title="${esc(f.path)}">${esc(f.name)}</button><span class="fclient">${f.client}</span><span class="fop" data-op>${f.op}</span><button class="link why" data-r="why" aria-expanded="false">¿Por qué?</button></div>
+    <div class="whytext" hidden></div>
+    <div class="code">${f.diff.map(([s, t, l], i) => codeLine(s, t, l, i + 1)).join('')}</div>
+  </section>`;
+}
+function codeLine(sign, text, layer, n) {
+  const cls = sign === '+' ? 'add' : sign === '-' ? 'del' : '';
+  const sr = sign === '+' ? '<span class="sr">Añadida: </span>' : sign === '-' ? '<span class="sr">Quitada: </span>' : '';
+  return `<div class="cl ${cls}"${layer ? ` data-layer="${esc(layer)}"` : ''}><span class="ln">${n || ''}</span><span class="sg">${sign === ' ' ? '' : sign === '-' ? '−' : sign}</span><span class="tx">${sr}${esc(text)}</span></div>`;
+}
+function renderBar() {
+  const bar = $('#rvBar'); if (!bar) return; const p = S.prop; if (!p) return;
+  const n = changeCount();
+  const needs = p.sc.security.decision && !p.decision;
+  if (RV.phase === 'review') {
+    bar.innerHTML = `<span class="rv-bar-note">${needs ? 'Decide primero lo de api.osv.dev.' : 'Se guarda un respaldo antes de escribir. Puedes revertirlo en Historial.'}</span><button class="btn btn-quiet" data-r="discard">Descartar</button><button class="btn btn-outline" data-r="save">Solo guardar en el perfil</button><button class="btn btn-mint" data-r="apply" ${needs ? 'disabled aria-describedby="needsNote"' : ''}>Guardar y aplicar con respaldo</button>`;
+  } else if (RV.phase === 'saved') {
+    bar.innerHTML = `<span class="rv-bar-note">Guardado en el perfil. Aún no se ha escrito nada en tus clientes.</span><button class="btn btn-mint" data-r="apply" ${needs ? 'disabled' : ''}>Aplicar con respaldo</button>`;
+  } else if (RV.phase === 'applying') {
+    bar.innerHTML = `<span class="rv-bar-note" id="applyProg">Aplicando ${plural(n, 'cambio', 'cambios')}…</span>`;
+  } else if (RV.phase === 'drift') {
+    bar.innerHTML = `<div class="rv-err" role="alert">${I.tri.replace('warn', '')}<span>No se aplicó: ~/.claude/settings.json cambió fuera de Reins. Compara antes de sobrescribirlo. No se escribió nada.</span></div><button class="btn btn-primary" data-r="compare">Comparar</button><button class="btn btn-quiet" data-r="overwrite">Sobrescribir de todos modos</button>`;
+  } else if (RV.phase === 'done') {
+    bar.innerHTML = `<span class="rv-bar-note">Listo. Respaldo guardado; puedes revertirlo en Historial.</span><button class="btn btn-outline" data-r="see">Ver en Estructura</button><button class="btn btn-primary" data-r="back">Volver al asistente</button>`;
+  }
+  const nb = bar.querySelector('.rv-bar-note'); if (nb && needs) nb.id = 'needsNote';
+}
+$('#review').addEventListener('click', e => {
+  const d = e.target.closest('[data-d]');
+  if (d) { S.prop.decision = d.dataset.d; S.skillDecision = d.dataset.d; renderReview(); updateTopbar(); live('Decisión registrada. ' + changeCount() + ' cambios.'); $('#review [data-r="apply"]')?.focus(); return; }
+  const b = e.target.closest('[data-r]'); if (!b) return;
+  const r = b.dataset.r;
+  if (r === 'back') { S.view = 'chat'; if (S.prop && S.prop.status === 'applied') { /* se mantiene la conversación */ } renderAssistant(); fitZone(); return; }
+  if (r === 'analysis') { const q = $('#review .qreport'); q.hidden = !q.hidden; b.setAttribute('aria-expanded', !q.hidden); b.textContent = q.hidden ? 'Ver análisis' : 'Ocultar análisis'; return; }
+  if (r === 'change-dec') { S.prop.decision = null; renderReview(); return; }
+  if (r === 'why') { const blk = b.closest('.fblock'); const w = $('.whytext', blk); const f = reviewFiles().find(x => x.id === blk.dataset.f); w.textContent = f.why; w.hidden = !w.hidden; b.setAttribute('aria-expanded', !w.hidden); return; }
+  if (r === 'path') { const blk = b.closest('.fblock'); const f = reviewFiles().find(x => x.id === blk.dataset.f); const open = b.getAttribute('aria-expanded') !== 'true'; b.textContent = open ? f.path : f.name; b.setAttribute('aria-expanded', open); return; }
+  if (r === 'discard') { discardProposal(); S.view = 'chat'; renderAssistant(); return; }
+  if (r === 'save') { S.prop.status = 'saved'; RV.phase = 'saved'; renderBar(); updateTopbar(); live('Guardado en el perfil. Aún no se ha escrito nada.'); $('#review [data-r="apply"]')?.focus(); markTurnSaved(); return; }
+  if (r === 'apply') { applyNow(false); return; }
+  if (r === 'overwrite') { applyNow(true); return; }
+  if (r === 'compare') { showCompare(); return; }
+  if (r === 'see') { setTab('estructura', { force: true }); return; }
+  if (r === 'full') { setTab('estructura', { fromZone: true }); return; }
+});
+function markTurnSaved() { const t = S.prop.turn; if (!t) return; const a = $('.actions', t); if (a) a.innerHTML = '<button class="btn btn-primary" data-act="review">Aplicar la propuesta</button><span class="replaced" style="margin:0">Guardada en el perfil.</span>'; }
+async function applyNow(force) {
+  const files = reviewFiles(); const p = S.prop;
+  if (p.status === 'draft') p.status = 'saved';
+  RV.phase = 'applying'; renderBar(); updateTopbar();
+  $$('#review .question, #review .decided [data-r]').forEach(x => x.remove());
+  const drift = S.mode === 'error' && !S.driftUsed && !force;
+  const steps = ['Respaldo', 'Escritura', 'Verificación'];
+  const setOp = (f, html) => { const el = $(`#review .fblock[data-f="${f.id}"] [data-op]`); if (el) el.innerHTML = html; };
+  for (const f of files) setOp(f, '<span class="muted">En espera</span>');
+  if (drift) {
+    for (const f of files) {
+      setOp(f, '<span class="prog">Respaldo</span>'); await wait(260);
+      if (f.path === '~/.claude/settings.json' || f === files[files.length - 1]) { setOp(f, `<span class="st warn">${I.dia} Cambió fuera de Reins</span>`); break; }
+      setOp(f, `<span class="muted">Respaldo hecho</span>`);
+    }
+    for (const f of files) { const el = $(`#review .fblock[data-f="${f.id}"] [data-op]`); if (el && /Respaldo hecho|En espera/.test(el.textContent)) el.innerHTML = '<span class="muted">Sin escribir</span>'; }
+    S.driftUsed = true; RV.phase = 'drift'; renderBar(); live('No se aplicó: settings.json cambió fuera de Reins.'); $('#review [data-r="compare"]')?.focus(); return;
+  }
+  let k = 0;
+  for (const f of files) {
+    for (const s of steps) { setOp(f, `<span class="prog">${s}</span>`); const pg = $('#applyProg'); if (pg) pg.textContent = `Aplicando ${k + 1} de ${files.length} · ${s.toLowerCase()}`; await wait(220); }
+    setOp(f, `<span class="st ok">${I.check} Verificado</span>`);
+    const ck = $(`#review .fblock[data-f="${f.id}"] [data-op] svg path`); if (ck) anim(ck, [{ strokeDasharray: 10, strokeDashoffset: 10 }, { strokeDasharray: 10, strokeDashoffset: 0 }], { duration: 200, easing: OUT });
+    k++;
+  }
+  p.status = 'applied';
+  S.history = (S.history || []).concat(p.sc.id);
+  if (p.sc.id === 'skill') S.skillDecision = p.decision;
+  RV.phase = 'done'; renderBar(); updateTopbar();
+  const t = p.turn; if (t) { $('.actions', t)?.remove(); t.insertAdjacentHTML('beforeend', '<p class="replaced">Aplicada con respaldo.</p>'); }
+  $$('#zworld .gnode.prop').forEach(el => { el.classList.remove('prop'); el.querySelector('.mfill')?.remove(); const s = el.querySelector('.gsub'); if (s && s.textContent === 'Propuesta') s.textContent = ''; });
+  $$('#zworld path.cf, #zworld .elabel.cf').forEach(el => el.remove());
+  $('#zoneTitle').textContent = 'Aplicado';
+  const th = $('#review .thumb'); if (th) { th.innerHTML = thumbHTML() + '<span class="thumb-cap">Abrir en Estructura</span>'; fitThumb(); }
+  toast('Listo. Respaldo guardado; puedes revertirlo en Historial.');
+  $('#review [data-r="see"]')?.focus();
+}
+function showCompare() {
+  const blk = $('#review .fblock[data-f="f5"]') || $('#review .fblock:last-child');
+  if (!blk || $('.cmp', blk)) return;
+  blk.insertAdjacentHTML('beforeend', `<div class="cmp"><div style="margin-bottom:6px">En disco hay un valor que no escribió Reins:</div><div class="code">${codeLine('-', '  "model": "sonnet",', null, 2)}${codeLine('+', '  "model": "opus",', 'Política · v1.2.0', 2)}</div><div class="muted" style="margin-top:6px">Arriba, lo que hay en disco; abajo, lo que escribiría Reins (la política fija opus).</div></div>`);
+  $('.cmp', blk).scrollIntoView({ block: 'nearest', behavior: reduced() ? 'auto' : 'smooth' });
+}
+let toastT = null;
+function toast(msg) {
+  $$('.toast').forEach(t => t.remove());
+  const t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); t.innerHTML = I.check + '<span>' + msg + '</span>'; document.body.appendChild(t);
+  anim(t, [{ opacity: 0, transform: 'translate(-50%,8px)' }, { opacity: 1, transform: 'translate(-50%,0)' }], { duration: 220, easing: OUT });
+  clearTimeout(toastT); toastT = setTimeout(() => t.remove(), 4200);
+}
+
+/* =====================================================================
+   Estructura: grafo completo a medida
+   ===================================================================== */
+const LAYOUT = { 'n-instr': [632, 64], 'n-main': [632, 192], 'n-bt': [408, 344], 'n-ui': [632, 344], 'n-rev': [856, 344], 'n-c7': [152, 152], 'n-eng': [152, 248], 'n-plug': [1128, 64], 'n-hooks': [1128, 168], 'n-skills': [1128, 344] };
+const G = { pos: JSON.parse(JSON.stringify(LAYOUT)), rel: {}, z: 1, px: 0, py: 0, exp: { 'n-main': true, 'n-skills': false, 'n-hooks': false }, sel: null, focus: 'n-main', filter: 'both', layers: false, list: false, showProp: true, keys: false, autoExpFor: null, prov: false, extra: null, fitted: false };
+function size(id) { if (id === 'n-main') return [220, 60]; if (id === 'n-instr') return [200, 52]; if (N[id].parent) return [160, 40]; return [176, 52]; }
+function kids(g) {
+  if (g === 'n-skills') { const a = ['s-pytest', 's-pdf']; if (showPrsc()) a.push('s-prsc'); return a; }
+  return ['h-fmt', 'h-prettier'];
+}
+function showPrsc() { if (applied('skill') && skillIncl('P1')) return true; return pendingSkill() && skillIncl('P1') && G.showProp; }
+function prscIsProp() { return pendingSkill() && !applied('skill'); }
+function visibleIds() {
+  if (S.mode === 'empty') return ['n-main'];
+  const ids = Object.keys(LAYOUT);
+  ['n-skills', 'n-hooks'].forEach(g => { if (G.exp[g]) ids.push(...kids(g)); });
+  return ids;
+}
+function nodePos(id) {
+  const d = N[id];
+  if (d.parent) { const [gx, gy] = G.pos[d.parent]; const i = kids(d.parent).indexOf(id); const r = G.rel[id]; if (r) return [gx + r[0], gy + r[1]]; return d.parent === 'n-skills' ? [gx + 24, gy + 72 + 48 * i] : [gx + 224, gy - 24 + 48 * i]; }
+  return G.pos[id];
+}
+function rectOf(id) { const [x, y] = nodePos(id); const [w, h] = size(id); return { x, y, w, h }; }
+function nodeView(id) {
+  const d = N[id]; let name = d.name, sub = d.sub || '', cls = ['gnode'], marks = [];
+  if (id === 'n-skills') name = `Skills · ${kids(id).length}`;
+  if (id === 'n-hooks') name = 'Hooks · 2';
+  if (d.parent) sub = '';
+  if (id === 'n-ui' || id === 'n-rev') sub = d.sub;
+  const instrBad = !S.instrKept && !applied('instr');
+  if (id === 'n-instr' && instrBad) { sub = `${I.tri} Conflicto`; marks.push('conflicto'); }
+  if (id === 'n-hooks' && c2Active() && !G.exp['n-hooks']) { sub = `${I.tri} Conflicto`; marks.push('conflicto'); }
+  if (id === 'h-fmt' && c2Active()) { sub = `${I.tri} Conflicto`; marks.push('conflicto'); }
+  if (id === 'h-fmt' && p3Applied()) sub = 'Solo Codex';
+  if (id === 'n-skills' && showPrsc() && prscIsProp() && !G.exp['n-skills']) { sub = 'Propuesta'; marks.push('propuesta'); }
+  if (id === 's-prsc' && prscIsProp()) { cls.push('prop'); sub = 'Propuesta'; marks.push('propuesta'); }
+  if (d.ajeno) { cls.push('ajeno'); sub = 'No gestionado'; marks.push('no gestionado'); }
+  if (id === 'n-rev' && pendingSkill() && skillIncl('P2')) { sub = `${I.tri} Puede solaparse`; marks.push('conflicto'); }
+  if (G.layers) {
+    sub = d.layer; const L = d.layer;
+    if (/^Política/.test(L) && !/Perfil/.test(L)) cls.push('layer-pol'); else if (/Perfil/.test(L) && !/Política/.test(L)) cls.push('layer-per');
+  }
+  if (S.mode === 'empty') { cls.push('grey'); sub = 'Sin configurar'; }
+  const f = G.filter; if (f !== 'both' && !d.clients.includes(f)) cls.push('off');
+  if (id === 'h-fmt' && f === 'claude' && p3Applied()) cls.push('off');
+  if (G.sel === id) cls.push('sel');
+  return { name, sub, cls, marks };
+}
+function fullEdges() {
+  const E = [
+    { a: 'n-instr', b: 'n-main', fa: 'bottom', fb: 'top', label: 'Recibe estas instrucciones al empezar' },
+    { a: 'n-main', b: 'n-bt', fa: 'bottom@.3', fb: 'top', label: 'Delega cuando: comprueba flujos en el navegador' },
+    { a: 'n-main', b: 'n-ui', fa: 'bottom', fb: 'top', label: 'Delega cuando: propone estados y criterios de interfaz' },
+    { a: 'n-main', b: 'n-rev', fa: 'bottom@.7', fb: 'top', label: 'Delega cuando: ' + ((applied('skill') && skillIncl('P2')) ? 'revisa diffs buscando errores de lógica' : 'revisa diffs antes de un commit') },
+    { a: 'n-main', b: 'n-c7', fa: 'left@.35', fb: 'right', label: 'Puede usar sus herramientas' },
+    { a: 'n-main', b: 'n-eng', fa: 'left@.65', fb: 'right', label: 'Puede usar sus herramientas' },
+    { a: 'n-main', b: 'n-skills', fa: 'right@.8', fb: 'left', label: 'Puede cargarlas cuando encajan con su descripción' },
+    { a: 'n-hooks', b: 'n-main', fa: 'left', fb: 'right@.5', label: 'Se ejecutan tras Edit o Write' },
+    { a: 'n-plug', b: 'n-main', fa: 'left', fb: 'right@.2', label: 'Añade lo suyo; Reins no lo gestiona' }
+  ];
+  if (G.exp['n-skills']) kids('n-skills').forEach(k => E.push({ a: 'n-skills', b: k, spine: true }));
+  if (G.exp['n-hooks']) kids('n-hooks').forEach(k => E.push({ a: 'n-hooks', b: k, fa: 'right', fb: 'left', child: true }));
+  if (G.exp['n-skills'] && showPrsc() && prscIsProp() && skillIncl('P2')) E.push({ a: 'n-rev', b: 's-prsc', fa: 'bottom', fb: 'left', cf: true, label: 'Se solapan · P2 lo resuelve' });
+  if (G.exp['n-hooks'] && c2Active()) E.push({ a: 'h-fmt', b: 'h-prettier', fa: 'right', fb: 'right', cf: true, start: true, label: 'Mismo evento' + (pendingSkill() && skillIncl('P3') ? ' · P3 lo resuelve' : pending() && S.prop.sc.id === 'hooks' ? ' · P1 lo resuelve' : '') });
+  return E;
+}
+function edgeGeom(e) {
+  const A = rectOf(e.a), B = rectOf(e.b);
+  if (e.spine) { const sx = A.x - A.w / 2 + 14, top = A.y + A.h / 2; const L = B.x - B.w / 2; return { d: `M${sx},${top} L${sx},${B.y - 8} Q${sx},${B.y} ${sx + 8},${B.y} L${L},${B.y}`, mid: [sx, B.y] }; }
+  const [fa, fb] = e.fa ? [e.fa, e.fb] : autoSides(A, B);
+  return bez(anchor(A, fa), anchor(B, fb), fa === fb ? 'arc' : '');
+}
+function gbarHTML() {
+  const f = G.filter; const segb = (v, l) => `<button data-f="${v}" aria-pressed="${f === v}">${l}</button>`;
+  const lay = G.layers ? `<span class="layer-line">La política gana en 2 valores.<button class="link" data-g="why2">Ver cuáles</button></span>` : '';
+  const prop = pending() && S.prop.sc.id === 'skill' ? `<button class="switch" role="switch" aria-checked="${G.showProp}" data-g="prop"><span class="sw"></span>Con la propuesta</button>` : '';
+  return `<div class="seg" role="group" aria-label="Cliente">${segb('both', 'Ambos')}${segb('claude', 'Claude Code')}${segb('codex', 'Codex')}</div>${prop}<span class="spacer"></span>${lay}
+    <button class="tb" data-g="layers" aria-pressed="${G.layers}" title="Capas (C)">Capas</button>
+    <button class="tb" data-g="list" aria-pressed="${G.list}" title="Ver como lista (L)">Ver como lista</button>
+    <button class="tb" data-g="order" title="Ordenar (O)">Ordenar</button>
+    <span class="zoomgrp"><button data-g="zout" aria-label="Alejar">−</button><button data-g="fit" aria-label="Encajar todo" id="zpct">${Math.round(G.z * 100)} %</button><button data-g="zin" aria-label="Acercar">+</button></span>
+    <button class="tb" data-g="keys" aria-pressed="${G.keys}" aria-label="Atajos de teclado">?</button>`;
+}
+function renderGraphView(opts = {}) {
+  $('#gbar').innerHTML = gbarHTML();
+  if (pendingSkill() && G.autoExpFor !== S.prop) { G.autoExpFor = S.prop; G.exp['n-skills'] = true; G.exp['n-hooks'] = true; G.fitted = false; }
+  if (opts.inspect) { const id = opts.inspect; if (N[id] && N[id].parent) G.exp[N[id].parent] = true; G.sel = id; G.focus = id; G.fitted = false; }
+  renderGraph();
+  if (!G.fitted || opts.fromZone) { fitGraph(false); G.fitted = true; }
+  renderInspector();
+  if (opts.inspect) { if (G.z < .9) { G.z = .9; const r = rectOf(opts.inspect); const C = $('#canvas'); G.px = (C.clientWidth - 380) / 2 - r.x * G.z; G.py = C.clientHeight * .45 - r.y * G.z; applyWorld(false); } ensureVisible(opts.inspect, false); }
+}
+function renderGraph() {
+  const C = $('#canvas'), W = $('#gworld');
+  $$('.graph-msg, .glist, .keys, .ask-mini', C).forEach(x => x.remove());
+  if (S.mode === 'loading') { W.innerHTML = ''; C.insertAdjacentHTML('beforeend', `<div class="graph-msg"><div><p>Leyendo la configuración efectiva · Codex (2 de 3)</p><div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2" aria-label="Lectura de la configuración"><i style="width:66%"></i></div></div></div>`); return; }
+  const ids = visibleIds();
+  let html = '<svg width="1" height="1" aria-hidden="true"></svg>';
+  for (const id of ids) {
+    const v = nodeView(id); const r = rectOf(id); const d = N[id];
+    const isProp = v.cls.includes('prop');
+    const lab = `${v.name}, ${d.type}${v.marks.length ? ', ' + v.marks.join(', ') : ''}${d.group ? (G.exp[id] ? ', desplegado' : ', plegado') : ''}`;
+    html += `<div class="${v.cls.join(' ')}" role="button" tabindex="${G.focus === id ? 0 : -1}" data-id="${id}" aria-label="${esc(lab)}"${d.group ? ` aria-expanded="${!!G.exp[id]}"` : ''} style="left:${r.x - r.w / 2}px;top:${r.y - r.h / 2}px;width:${r.w}px;height:${r.h}px">${isProp ? '<span class="mfill"></span>' : ''}<span class="gname">${esc(v.name)}</span>${v.sub ? `<span class="gsub">${v.sub}</span>` : ''}</div>`;
+  }
+  W.innerHTML = html;
+  drawGraphEdges();
+  if (S.mode === 'empty') {
+    C.insertAdjacentHTML('beforeend', `<div class="graph-msg" style="top:auto;bottom:22%;height:auto"><div><p>Aún no gestionas nada con Reins. Adopta tu configuración actual o pide al asistente el primer subagente.</p><div style="display:flex;gap:8px;justify-content:center"><button class="btn btn-primary" data-g="adopt">Adoptar mi configuración actual</button><button class="btn btn-quiet" data-g="assist">Empezar con el asistente</button></div></div></div>`);
+  } else {
+    C.insertAdjacentHTML('beforeend', `<button class="ask-mini" data-g="ask">${G.sel ? 'Pregunta sobre ' + esc(N[G.sel].name) + '…' : 'Pregunta sobre esto…'}</button>`);
+  }
+  if (G.list) C.insertAdjacentHTML('beforeend', listHTML());
+  if (G.keys) C.insertAdjacentHTML('beforeend', `<div class="keys" role="dialog" aria-label="Atajos"><h3>Atajos del lienzo</h3><dl><dt>Tab</dt><dd>Entra en el lienzo</dd><dt>Flechas</dt><dd>Recorre los vecinos</dd><dt>Intro</dt><dd>Inspecciona o despliega</dd><dt>⌥ + flechas</dt><dd>Mueve la pieza 8 px</dd><dt>Esc</dt><dd>Cierra el inspector</dd><dt>⌘ + / ⌘ − / ⌘0</dt><dd>Zoom y encajar</dd><dt>Espacio + arrastrar</dt><dd>Desplaza el lienzo</dd><dt>C · L · O</dt><dd>Capas · lista · ordenar</dd></dl></div>`);
+  applyWorld(false);
+}
+function drawGraphEdges() {
+  const W = $('#gworld'); const svg = $('svg', W); if (!svg) return;
+  svg.innerHTML = ''; $$('.elabel', W).forEach(l => l.remove());
+  if (S.mode === 'empty') return;
+  const ids = new Set(visibleIds()); const lbl = [];
+  for (const e of fullEdges()) {
+    if (!ids.has(e.a) || !ids.has(e.b)) continue;
+    const g = edgeGeom(e);
+    const cls = e.cf ? 'cf' : (e.spine || e.child) ? 'child' : '';
+    const p = drawPath(svg, g.d, cls); p.dataset.ends = e.a + ',' + e.b;
+    const offA = nodeView(e.a).cls.includes('off') || nodeView(e.b).cls.includes('off'); if (offA) p.style.opacity = .3;
+    let lx = g.mid[0], ly = g.mid[1];
+    if (e.start) { const B = rectOf(e.b); lx = B.x; ly = B.y + B.h / 2 + 16; }
+    if (e.label) lbl.push(`<span class="elabel ${e.cf ? 'cf' : ''}" data-ends="${e.a},${e.b}" style="left:${lx}px;top:${ly}px">${e.cf ? I.tri : ''}${esc(e.label)}</span>`);
+  }
+  W.insertAdjacentHTML('beforeend', lbl.join(''));
+}
+function applyWorld(animate) {
+  const W = $('#gworld');
+  if (animate && !reduced()) { W.style.transition = 'transform 320ms cubic-bezier(.4,0,.2,1)'; setTimeout(() => W.style.transition = '', 340); } else W.style.transition = '';
+  W.style.transform = `translate(${G.px}px,${G.py}px) scale(${G.z})`;
+  const zp = $('#zpct'); if (zp) zp.textContent = Math.round(G.z * 100) + ' %';
+}
+function fitGraph(animate) {
+  const C = $('#canvas'); const ids = visibleIds();
+  let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
+  ids.forEach(id => { const r = rectOf(id); x0 = Math.min(x0, r.x - r.w / 2); y0 = Math.min(y0, r.y - r.h / 2); x1 = Math.max(x1, r.x + r.w / 2); y1 = Math.max(y1, r.y + r.h / 2); });
+  $$('#gworld .elabel.cf').forEach(l => { x1 = Math.max(x1, parseFloat(l.style.left) + l.offsetWidth / 2); y1 = Math.max(y1, parseFloat(l.style.top) + 12); });
+  const availW = C.clientWidth - (G.sel ? 380 : 0) - 64, availH = C.clientHeight - 64 - 76;
+  G.z = clamp(Math.min(availW / (x1 - x0), availH / (y1 - y0), S.mode === 'empty' ? 1 : 1.15), .5, 2);
+  G.px = 32 + (availW - (x1 - x0) * G.z) / 2 - x0 * G.z;
+  G.py = 32 + (availH - (y1 - y0) * G.z) / 2 - y0 * G.z;
+  applyWorld(animate);
+}
+function zoomBy(f, cx, cy) {
+  const C = $('#canvas'); if (cx == null) { cx = (C.clientWidth - (G.sel ? 380 : 0)) / 2; cy = C.clientHeight / 2; }
+  const nz = clamp(G.z * f, .5, 2); const k = nz / G.z;
+  G.px = cx - (cx - G.px) * k; G.py = cy - (cy - G.py) * k; G.z = nz; applyWorld(false);
+}
+function ensureVisible(id, animate = true) {
+  const C = $('#canvas'); const r = rectOf(id);
+  const sx = G.px + r.x * G.z, sy = G.py + r.y * G.z; const right = C.clientWidth - (G.sel ? 380 : 0) - 40;
+  let dx = 0, dy = 0;
+  if (sx + r.w * G.z / 2 > right) dx = right - (sx + r.w * G.z / 2);
+  if (sx - r.w * G.z / 2 < 40) dx = 40 - (sx - r.w * G.z / 2);
+  if (sy - r.h * G.z / 2 < 20) dy = 20 - (sy - r.h * G.z / 2);
+  if (sy + r.h * G.z / 2 > C.clientHeight - 80) dy = C.clientHeight - 80 - (sy + r.h * G.z / 2);
+  if (dx || dy) { G.px += dx; G.py += dy; applyWorld(animate); }
+}
+function focusNode(id) { G.focus = id; $$('#gworld .gnode').forEach(n => n.tabIndex = n.dataset.id === id ? 0 : -1); const el = $(`#gworld [data-id="${id}"]`); if (el) { el.focus({ preventScroll: true }); ensureVisible(id); } }
+function hoverGraph(id) {
+  const W = $('#gworld'); W.classList.toggle('dimmed', !!id);
+  $$(':scope > svg > path', W).forEach(p => p.classList.toggle('hi', !!id && p.dataset.ends.split(',').includes(id)));
+  $$('.elabel:not(.cf)', W).forEach(l => l.classList.toggle('on', !!id && l.dataset.ends.split(',').includes(id)));
+}
+function select(id) {
+  const opening = !G.sel;
+  G.sel = id; renderGraph(); renderInspector(opening);
+  if (id) ensureVisible(id);
+}
+/* Arrastre, desplazamiento y zoom */
+const drag = { id: null, sx: 0, sy: 0, ox: 0, oy: 0, moved: false, pan: false };
+$('#canvas').addEventListener('pointerdown', e => {
+  if (e.button !== 0 || G.list) return;
+  const n = e.target.closest('#gworld .gnode');
+  if (e.target.closest('.ask-mini,.graph-msg button,.keys,.insp')) return;
+  if (n && !G.space) {
+    const id = n.dataset.id; const d = N[id];
+    drag.id = id; drag.sx = e.clientX; drag.sy = e.clientY; drag.moved = false;
+    const p = d.parent ? (G.rel[id] || (() => { const [x, y] = nodePos(id); const [gx, gy] = G.pos[d.parent]; return [x - gx, y - gy]; })()) : G.pos[id];
+    drag.ox = p[0]; drag.oy = p[1]; n.setPointerCapture(e.pointerId);
+  } else { drag.pan = true; drag.sx = e.clientX; drag.sy = e.clientY; drag.ox = G.px; drag.oy = G.py; $('#canvas').classList.add('panning'); $('#canvas').setPointerCapture(e.pointerId); }
+});
+$('#canvas').addEventListener('pointermove', e => {
+  if (drag.pan) { G.px = drag.ox + e.clientX - drag.sx; G.py = drag.oy + e.clientY - drag.sy; applyWorld(false); return; }
+  if (drag.id) {
+    const dx = (e.clientX - drag.sx) / G.z, dy = (e.clientY - drag.sy) / G.z;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    drag.moved = true; setNodePos(drag.id, drag.ox + dx, drag.oy + dy);
+    return;
+  }
+  const n = e.target.closest && e.target.closest('#gworld .gnode'); hoverGraph(n ? n.dataset.id : null);
+});
+function setNodePos(id, x, y) {
+  const d = N[id]; if (d.parent) G.rel[id] = [x, y]; else G.pos[id] = [x, y];
+  const moveEl = nid => { const el = $(`#gworld [data-id="${nid}"]`); if (!el) return; const r = rectOf(nid); el.style.left = (r.x - r.w / 2) + 'px'; el.style.top = (r.y - r.h / 2) + 'px'; };
+  moveEl(id); if (d.group && G.exp[id]) kids(id).forEach(moveEl);
+  drawGraphEdges(); hoverGraph(id);
+}
+function snap(id) {
+  const d = N[id]; const p = d.parent ? G.rel[id] : G.pos[id]; if (!p) return;
+  const nx = Math.round(p[0] / 8) * 8, ny = Math.round(p[1] / 8) * 8; const ddx = p[0] - nx, ddy = p[1] - ny;
+  setNodePos(id, nx, ny);
+  const el = $(`#gworld [data-id="${id}"]`); if (el) anim(el, [{ transform: `translate(${ddx}px,${ddy}px)` }, { transform: 'none' }], { duration: 140, easing: OUT });
+}
+$('#canvas').addEventListener('pointerup', e => {
+  $('#canvas').classList.remove('panning');
+  if (drag.pan) { drag.pan = false; return; }
+  if (!drag.id) return;
+  const id = drag.id; drag.id = null;
+  if (drag.moved) { snap(id); live(`${N[id].name} movido`); return; }
+  // Doble clic propio: el primer clic vuelve a dibujar el nodo y el navegador pierde el dblclick
+  // y en un grupo el primer clic espera un momento para no desplazar el lienzo antes del segundo
+  const now = performance.now();
+  if (N[id].group) {
+    if (lastUp.id === id && now - lastUp.t < 400) { clearTimeout(lastUp.timer); lastUp = {}; toggleGroup(id); return; }
+    lastUp = { id, t: now, timer: setTimeout(() => { lastUp = {}; G.focus = id; select(id); }, 260) };
+    return;
+  }
+  G.focus = id; select(id);
+});
+let lastUp = {};
+$('#canvas').addEventListener('pointerleave', () => hoverGraph(null));
+$('#canvas').addEventListener('wheel', e => {
+  if (G.list || e.target.closest('.insp,.glist')) return;
+  e.preventDefault();
+  const r = $('#canvas').getBoundingClientRect();
+  if (e.ctrlKey || e.metaKey) zoomBy(Math.exp(-e.deltaY * .01), e.clientX - r.left, e.clientY - r.top);
+  else { G.px -= e.deltaX; G.py -= e.deltaY; applyWorld(false); }
+}, { passive: false });
+function toggleGroup(id) {
+  const opening = !G.exp[id]; G.exp[id] = opening; renderGraph();
+  if (opening && !reduced()) {
+    const [gx, gy] = G.pos[id];
+    kids(id).forEach((k, i) => { const el = $(`#gworld [data-id="${k}"]`); if (!el) return; const r = rectOf(k); anim(el, [{ transform: `translate(${gx - r.x}px,${gy - r.y}px) scale(.6)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, delay: i * 40, easing: OUT, fill: 'backwards' }); });
+    $$('#gworld path.child, #gworld path.cf').forEach(p => drawIn(p, 260, 120));
+  }
+  live(`${N[id].name} ${opening ? 'desplegado' : 'plegado'}`);
+  const el = $(`#gworld [data-id="${id}"]`); if (el && document.activeElement !== el && G.focus === id) el.focus({ preventScroll: true });
+}
+function orderGraph() {
+  const before = {}; visibleIds().forEach(id => { before[id] = rectOf(id); });
+  G.pos = JSON.parse(JSON.stringify(LAYOUT)); G.rel = {}; renderGraph();
+  if (!reduced()) visibleIds().forEach(id => { const a = before[id], b = rectOf(id), el = $(`#gworld [data-id="${id}"]`); if (a && el && (a.x !== b.x || a.y !== b.y)) anim(el, [{ transform: `translate(${a.x - b.x}px,${a.y - b.y}px)` }, { transform: 'none' }], { duration: 260, easing: IO }); });
+  fitGraph(true); live('Disposición automática');
+}
+$('#gbar').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.f) { G.filter = b.dataset.f; $('#gbar').innerHTML = gbarHTML(); renderGraph(); renderInspector(); $(`#gbar [data-f="${G.filter}"]`).focus(); return; }
+  const g = b.dataset.g;
+  if (g === 'layers') toggleLayers();
+  if (g === 'list') toggleList();
+  if (g === 'order') orderGraph();
+  if (g === 'zin') zoomBy(1.2); if (g === 'zout') zoomBy(1 / 1.2); if (g === 'fit') fitGraph(true);
+  if (g === 'keys') { G.keys = !G.keys; $('#gbar').innerHTML = gbarHTML(); renderGraph(); $('#gbar [data-g="keys"]').focus(); }
+  if (g === 'prop') { G.showProp = !G.showProp; $('#gbar').innerHTML = gbarHTML(); renderGraph(); $('#gbar [data-g="prop"]').focus(); }
+  if (g === 'why2') submitRequest('¿Qué cambia la política del equipo?', null, 'policy');
+});
+function toggleLayers() {
+  G.layers = !G.layers; $('#gbar').innerHTML = gbarHTML(); renderGraph();
+  $$('#gworld .gsub').forEach(s => anim(s, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: OUT }));
+  live(G.layers ? 'Capas visibles' : 'Capas ocultas');
+}
+function toggleList() { G.list = !G.list; $('#gbar').innerHTML = gbarHTML(); renderGraph(); if (G.list) { const f = $('#canvas .glist [role="treeitem"]'); if (f) f.focus(); } else focusNode(G.focus); }
+$('#canvas').addEventListener('click', e => {
+  const b = e.target.closest('[data-g]'); if (!b) return;
+  if (b.dataset.g === 'ask') askAbout(G.sel);
+  if (b.dataset.g === 'adopt') adoptSimulated();
+  if (b.dataset.g === 'assist') { setTab('asistente'); $('#homeBox-ta')?.focus(); }
+});
+function askAbout(id) {
+  S.attach = id || null; S.view = 'chat'; setTab('asistente');
+  const ta = $(S.started ? '#chatBox-ta' : '#homeBox-ta'); renderAttach(); if (ta) ta.focus();
+}
+/* Teclado en el lienzo */
+$('#canvas').addEventListener('keydown', e => {
+  const n = e.target.closest('#gworld .gnode'); if (!n) return;
+  const id = n.dataset.id;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); if (N[id].group && e.key === 'Enter' && G.sel === id) toggleGroup(id); else select(id); if (N[id].group && e.key === 'Enter' && !G.exp[id]) toggleGroup(id); focusNode(id); return; }
+  const dirs = { ArrowRight: [1, 0], ArrowLeft: [-1, 0], ArrowDown: [0, 1], ArrowUp: [0, -1] };
+  if (dirs[e.key]) {
+    e.preventDefault(); const [dx, dy] = dirs[e.key];
+    if (e.altKey) { const d = N[id]; const p = d.parent ? (G.rel[id] || (() => { const [x, y] = nodePos(id); const [gx, gy] = G.pos[d.parent]; return [x - gx, y - gy]; })()) : G.pos[id]; setNodePos(id, Math.round((p[0] + dx * 8) / 8) * 8, Math.round((p[1] + dy * 8) / 8) * 8); focusNode(id); return; }
+    const a = rectOf(id); let best = null, bs = 1e9;
+    visibleIds().forEach(o => { if (o === id) return; const b = rectOf(o); const vx = b.x - a.x, vy = b.y - a.y; const along = vx * dx + vy * dy; if (along <= 8) return; const across = Math.abs(vx * dy) + Math.abs(vy * dx); const s = along + across * 2.2; if (s < bs) { bs = s; best = o; } });
+    if (best) { focusNode(best); hoverGraph(best); }
+  }
+});
+$('#canvas').addEventListener('focusin', e => { const n = e.target.closest('#gworld .gnode'); if (n) hoverGraph(n.dataset.id); });
+/* Vista de lista accesible */
+function listHTML() {
+  const ti = (id, rel, children) => { const v = nodeView(id); const marks = v.marks.length ? ' · ' + v.marks.join(', ') : ''; return `<li role="treeitem" tabindex="${id === 'n-main' ? 0 : -1}" data-id="${id}"${children ? ` aria-expanded="${!!G.exp[id]}"` : ''}><div class="ti"><span>${esc(v.name)}</span><span class="rel">${esc(rel)}${esc(marks)}</span></div>${children ? `<ul role="group"${G.exp[id] ? '' : ' hidden'}>${children}</ul>` : ''}</li>`; };
+  const k = g => kids(g).map(c => ti(c, N[c].type, null)).join('');
+  return `<div class="glist"><ul role="tree" aria-label="Estructura como lista">${ti('n-main', 'Orquestador · Claude Code opus · Codex gpt-5.6 alto',
+    ti('n-instr', 'Le da sus instrucciones al empezar', null) +
+    ti('n-rev', 'Subagente · delega cuando revisa diffs antes de un commit', null) +
+    ti('n-ui', 'Subagente · delega cuando propone estados y criterios de interfaz', null) +
+    ti('n-bt', 'Subagente · solo Claude Code', null) +
+    ti('n-c7', 'MCP http · puede usar sus herramientas', null) +
+    ti('n-eng', 'MCP stdio · puede usar sus herramientas', null) +
+    ti('n-skills', 'Puede cargarlas cuando encajan con su descripción', k('n-skills')) +
+    ti('n-hooks', 'Se ejecutan tras Edit o Write', k('n-hooks')) +
+    ti('n-plug', 'Plugin · añade lo suyo; Reins no lo gestiona', null))}</ul></div>`;
+}
+$('#canvas').addEventListener('keydown', e => {
+  const it = e.target.closest('.glist [role="treeitem"]'); if (!it) return;
+  const all = $$('.glist [role="treeitem"]').filter(x => !x.closest('ul[hidden]'));
+  const i = all.indexOf(it); const id = it.dataset.id;
+  const go = el => { if (el) { all.forEach(x => x.tabIndex = -1); el.tabIndex = 0; el.focus(); } };
+  if (e.key === 'ArrowDown') { go(all[i + 1]); e.preventDefault(); }
+  if (e.key === 'ArrowUp') { go(all[i - 1]); e.preventDefault(); }
+  if (e.key === 'ArrowRight' && it.hasAttribute('aria-expanded')) { if (it.getAttribute('aria-expanded') === 'false') { G.exp[id] = true; renderGraph(); go($(`.glist [data-id="${id}"]`)); } else go($('[role="treeitem"]', it)); e.preventDefault(); }
+  if (e.key === 'ArrowLeft') { if (it.getAttribute('aria-expanded') === 'true') { G.exp[id] = false; renderGraph(); go($(`.glist [data-id="${id}"]`)); } else go(it.parentElement.closest('[role="treeitem"]')); e.preventDefault(); }
+  if (e.key === 'Enter') { G.sel = id; renderInspector(true); e.preventDefault(); }
+});
+$('#canvas').addEventListener('click', e => { const it = e.target.closest('.glist [role="treeitem"]'); if (!it) return; e.stopPropagation(); const id = it.dataset.id; $$('.glist [role="treeitem"]').forEach(x => x.tabIndex = -1); it.tabIndex = 0; G.sel = id; renderInspector(true); });
+
+/* Inspector */
+function renderInspector(animateIn) {
+  const C = $('#canvas'); $('.insp', C)?.remove();
+  C.classList.toggle('with-insp', !!G.sel && S.mode !== 'loading');
+  const id = G.sel; if (!id || S.mode === 'loading') return;
+  const d = N[id]; const el = document.createElement('aside'); el.className = 'insp'; el.setAttribute('aria-label', 'Inspector de ' + d.name);
+  el.innerHTML = `<div class="insp-in"><button class="xbtn" data-i="close" aria-label="Cerrar el inspector">${I.x}</button><h2 tabindex="-1">${esc(nodeView(id).name)}</h2><div class="type">${esc(d.type)}</div>${inspBody(id)}</div>`;
+  C.appendChild(el);
+  if (animateIn) { anim(el, [{ opacity: 0, transform: 'translateX(24px)' }, { opacity: 1, transform: 'none' }], { duration: 220, easing: OUT }); }
+}
+function provBlock(id) { return G.prov === id ? `<div class="prov">${provText(id)}</div>` : ''; }
+function provText(id) {
+  return {
+    'n-main': 'Claude Code: opus, de la Política del equipo v1.2.0; anula sonnet de tu perfil. Codex: gpt-5.6 alto, del perfil Personal.',
+    'n-rev': 'Claude Code: sonnet, del perfil Personal. La política no fija este subagente.',
+    'n-ui': 'Del perfil Personal. La política no fija este subagente.',
+    'n-bt': 'Del perfil Personal, con providers = ["claude"].',
+    'n-c7': 'De la Política del equipo v1.2.0. Tu perfil no lo define.',
+    'n-eng': 'Del perfil Personal.',
+    's-pytest': 'Está en la política y en tu perfil. Gana la entrada completa de la política; la tuya queda anulada.',
+    's-pdf': 'Del perfil Personal, desde tu biblioteca.',
+    's-prsc': 'Importada desde github.com/[org-de-ejemplo]/agent-skills a cuarentena. Entraría en el perfil Personal.',
+    'h-fmt': 'Del perfil Personal. Reins lo escribe en settings.json (Claude Code) y en hooks.json (Codex).',
+    'n-instr': 'Primero la Política del equipo (líneas 1 y 2), después el perfil Personal (líneas 3 y 4).',
+    'n-skills': 'pytest-skill de la política; pdf-tools de tu perfil.',
+    'n-hooks': 'fmt-on-save de tu perfil; prettier lo añadiste fuera de Reins.'
+  }[id] || 'Detectado en tu configuración; Reins no lo gestiona.';
+}
+function insActions(primary, extras) { return `<div class="ins-actions">${primary}${extras}</div>`; }
+const PROV = id => `<button class="link" data-i="prov" aria-expanded="${G.prov === id}">¿De dónde sale?</button>`;
+const FILE = `<button class="btn btn-quiet btn-sm" data-i="file">Ver archivo</button>`;
+function inspBody(id, ctx = 'graph') {
+  const ask = `<button class="btn btn-primary btn-sm" data-i="ask">Preguntar al asistente</button>`;
+  const resolve = `<button class="btn btn-primary btn-sm" data-i="resolve">Resolver con el asistente</button>`;
+  const reviewBtn = `<button class="btn btn-primary btn-sm" data-i="review">Revisar la propuesta</button>`;
+  const kv = rows => `<dl class="kv">${rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join('')}</dl>`;
+  switch (id) {
+    case 'n-main': return `<p>${oneLine(id)}</p>${kv([['Claude Code', 'opus'], ['Codex', 'gpt-5.6 · alto']])}${insActions(ask, FILE + PROV(id))}${provBlock(id)}`;
+    case 'n-rev': {
+      const desc = (applied('skill') && skillIncl('P2')) ? REV_NEW : REV_OLD;
+      const cf = pendingSkill() && skillIncl('P2') ? `<div class="conf">${I.tri}<span>Puede solaparse con pr-security-check: las dos descripciones dicen «revisa diffs». P2 lo resuelve.</span></div><button class="link" data-i="descs" aria-expanded="${G.extra === 'descs'}" style="margin-bottom:12px">Ver las dos descripciones</button>${G.extra === 'descs' ? descCmp() : ''}` : '';
+      return `<p>${esc(desc)}</p>${kv([['Claude Code', 'sonnet'], ['Codex', 'gpt-5.6-luna · medio']])}${cf}${insActions(cf ? reviewBtn : ask, FILE + PROV(id))}${provBlock(id)}`;
+    }
+    case 'n-ui': return `<p>${oneLine(id)}</p>${kv([['Clientes', 'Claude Code y Codex']])}${insActions(ask, FILE + PROV(id))}${provBlock(id)}`;
+    case 'n-bt': return `<p>${oneLine(id)}</p>${kv([['Clientes', 'Solo Claude Code']])}${insActions(ask, FILE + PROV(id))}${provBlock(id)}`;
+    case 'n-c7': return `<p>Servidor MCP por http.</p>${kv([['URL', '<span class="mono" style="font-size:13px">https://mcp.context7.com/mcp</span>'], ['Credencial', 'variable <span class="mono" style="font-size:13px">CONTEXT7_API_KEY</span>']])}${insActions(ask, FILE + PROV(id))}${provBlock(id)}`;
+    case 'n-eng': return `<p>Servidor MCP por stdio.</p>${kv([['Orden', '<span class="mono" style="font-size:13px">/opt/homebrew/bin/engram mcp --tools=agent</span>']])}${insActions(ask, FILE + PROV(id))}${provBlock(id)}`;
+    case 'n-skills': case 'n-hooks': {
+      const list = kids(id).map(k => `<li><button class="btn btn-quiet btn-sm" data-i="go" data-go="${k}">${esc(N[k].name)}</button> <span class="muted" style="font-size:13px">${esc(oneLine(k))}</span></li>`).join('');
+      // M7: el conflicto del grupo se explica aquí y se resuelve con el asistente
+      let cf = '', primary = '';
+      if (id === 'n-hooks' && c2Active()) {
+        const byP3 = pendingSkill() && skillIncl('P3'), byP1 = pending() && S.prop.sc.id === 'hooks';
+        cf = `<div class="conf">${I.tri}<span>fmt-on-save y prettier formatean lo mismo tras Edit o Write en Claude Code.${byP3 ? ' P3 lo resuelve.' : byP1 ? ' P1 lo resuelve.' : ''}</span></div>`;
+        primary = (byP3 || byP1) ? reviewBtn : resolve;
+      }
+      if (id === 'n-skills' && showPrsc() && prscIsProp() && skillIncl('P2')) {
+        cf = `<div class="conf">${I.tri}<span>pr-security-check puede solaparse con reviewer: las dos descripciones dicen «revisa diffs». P2 lo resuelve.</span></div>`;
+        primary = reviewBtn;
+      }
+      const tog = ctx === 'graph' ? `<button class="btn btn-outline btn-sm" data-i="toggle">${G.exp[id] ? 'Plegar en el lienzo' : 'Desplegar en el lienzo'}</button>` : '';
+      return `<p>${oneLine(id)}</p>${cf}<ul style="list-style:none;padding:0;margin:0 0 14px">${list}</ul>${insActions(primary, tog + PROV(id))}${provBlock(id)}`;
+    }
+    case 's-pytest': return `<p>${oneLine(id)}</p>${insActions(ask, FILE + PROV(id))}${provBlock(id)}`;
+    case 's-pdf': return `<p>${oneLine(id)}</p>${insActions(ask, FILE + PROV(id))}${provBlock(id)}`;
+    case 's-prsc': {
+      const isProp = prscIsProp();
+      const q = isProp ? `<div class="conf" style="color:var(--ink)">${I.lock.replace('class="ic"', 'class="ic" style="margin-top:4px"')}<span>En cuarentena hasta que decidas.</span></div>` : '';
+      const cf = isProp && skillIncl('P2') ? `<div class="conf">${I.tri}<span>Puede solaparse con reviewer: las dos descripciones dicen «revisa diffs». P2 lo resuelve.</span></div><button class="link" data-i="descs" aria-expanded="${G.extra === 'descs'}" style="margin:0 12px 12px 0">Ver las dos descripciones</button>` : '';
+      const tree = G.extra === 'files' ? `<div class="tree"><ul><li><button aria-current="true">SKILL.md</button></li><li><button>scripts/osv-check.sh</button></li></ul><div class="skillcard"><dl><dt>name</dt><dd>pr-security-check</dd><dt>description</dt><dd>Revisa diffs de un PR buscando riesgos de seguridad y dependencias con vulnerabilidades conocidas.</dd></dl><div>Ejecuta <span class="mono">scripts/osv-check.sh</span> con el lockfile del repositorio y resume lo que encuentre.</div></div></div>` : '';
+      return `<p>${oneLine(id)}</p>${q}${cf}<button class="link" data-i="files" aria-expanded="${G.extra === 'files'}" style="margin-bottom:12px">Ver archivos</button>${G.extra === 'descs' ? descCmp() : ''}${tree}${insActions(isProp ? reviewBtn : ask, PROV(id))}${provBlock(id)}`;
+    }
+    case 'h-fmt': {
+      const cf = c2Active();
+      const solved = pendingSkill() && skillIncl('P3');
+      const scr = G.extra === 'script' ? `<div class="codeline"><span class="cpath">~/bin/fmt.sh</span>#!/bin/sh\nprettier --write "$CLAUDE_FILE_PATHS"</div>` : '';
+      return `<p>Tras Edit o Write ejecuta <span class="mono" style="font-size:13px">~/bin/fmt.sh</span> · ${p3Applied() ? 'solo Codex' : 'Claude Code y Codex'}</p>${cf ? `<div class="conf">${I.tri}<span>fmt-on-save y prettier formatean lo mismo tras Edit o Write en Claude Code.${solved ? ' P3 lo resuelve.' : ''}</span></div>` : ''}${insActions(cf ? (solved ? reviewBtn : resolve) : ask, `<button class="btn btn-quiet btn-sm" data-i="script" aria-expanded="${G.extra === 'script'}">Ver script</button>` + FILE + PROV(id))}${scr}${provBlock(id)}`;
+    }
+    case 'h-prettier': return `<p>${oneLine(id)}</p>${c2Active() ? `<div class="conf">${I.tri}<span>Comparte evento y matcher con fmt-on-save en Claude Code. Reins no toca este hook.</span></div>` : ''}${insActions(c2Active() && !(pendingSkill() && skillIncl('P3')) ? resolve : '', FILE)}`;
+    case 'n-plug': return `<p>${oneLine(id)}</p>${insActions(`<button class="btn btn-outline btn-sm" data-i="probe">${G.extra === 'probing' ? 'Probando con Claude Code…' : 'Probar'}</button>`, '')}${G.extra === 'probed' ? `<p class="muted" style="font-size:14px">Claude Code lo ve. Es ajeno: Reins no lo gestiona.</p>` : ''}`;
+    case 'n-instr': {
+      const bad = !S.instrKept && !applied('instr');
+      const lines = INSTR_LINES();
+      const blk = `<div class="instr-block" aria-label="Bloque gestionado de AGENTS.md">${lines.map(([t, l], i) => { const isBad = bad && i === 4; return `<div class="${i === 0 || i === 5 ? 'mk' : ''}${isBad ? ' bad' : ''}" data-layer="${l || ''}">${esc(t)}${isBad ? ` ${I.tri}` : ''}</div>`; }).join('')}</div>`;
+      return `<p>${oneLine(id)}</p>${blk}${bad ? `<div class="conf">${I.tri}<span>«Haz commit al terminar cada tarea» contradice a la política (línea 2).</span></div>` : ''}${insActions(bad ? resolve : ask, (bad ? `<button class="btn btn-quiet btn-sm" data-i="keep">Mantener</button>` : '') + FILE + PROV(id))}${provBlock(id)}`;
+    }
+  }
+  return '';
+}
+function descCmp() { return `<div class="desc-cmp"><div><b>reviewer</b><u>Revisa diffs</u> antes de un commit. Úsalo cuando haya cambios listos.</div><div><b>pr-security-check</b><u>Revisa diffs</u> de un PR buscando riesgos de seguridad y dependencias con vulnerabilidades conocidas.</div></div>`; }
+// Un mismo inspector para Estructura y para el subgrafo del asistente
+document.addEventListener('click', e => {
+  const b = e.target.closest('.insp [data-i]'); if (!b) return;
+  const inZone = !!b.closest('#zone');
+  const id = inZone ? Z.selRef : G.sel; const i = b.dataset.i;
+  const rerender = () => { if (inZone) renderZoneInspector(); else renderInspector(); };
+  const scope = inZone ? '#zone .insp' : '#canvas .insp';
+  if (i === 'close') { if (inZone) closeZoneInspector(true); else closeInspector(); return; }
+  if (i === 'full') { setTab('estructura', { inspect: id }); return; }
+  if (i === 'prov') { G.prov = G.prov === id ? false : id; }
+  if (i === 'descs') { G.extra = G.extra === 'descs' ? null : 'descs'; }
+  if (i === 'files') { G.extra = G.extra === 'files' ? null : 'files'; }
+  if (i === 'script') { G.extra = G.extra === 'script' ? null : 'script'; }
+  if (i === 'file') { const f = fileForNode(id); setTab('archivos', { file: f }); return; }
+  if (i === 'ask') { askAbout(id); return; }
+  if (i === 'review') { setTab('asistente'); openReview(); return; }
+  if (i === 'resolve') { resolveWithAssistant(id); return; }
+  if (i === 'go') {
+    const go = b.dataset.go;
+    if (inZone) { if ($(`#zworld [data-zid="${go}"]`)) selectZone(go, go); else setTab('estructura', { inspect: go }); return; }
+    G.sel = go; G.extra = null; G.prov = false; if (!G.exp[N[go].parent]) G.exp[N[go].parent] = true; renderGraph(); renderInspector(); ensureVisible(G.sel); $('#canvas .insp h2').focus(); return;
+  }
+  if (i === 'toggle') { toggleGroup(id); renderInspector(); return; }
+  if (i === 'keep') { S.instrKept = true; if (!inZone) renderGraph(); rerender(); live('Mantienes las dos líneas; la de la política va primero.'); return; }
+  if (i === 'probe') { G.extra = 'probing'; rerender(); setTimeout(() => { G.extra = 'probed'; if ((inZone ? Z.selRef : G.sel) === 'n-plug') rerender(); live('Claude Code lo ve.'); }, FAST ? 0 : 1600); return; }
+  rerender(); const again = $(`${scope} [data-i="${i}"]`); if (again) again.focus();
+});
+function closeInspector() { const id = G.sel; G.sel = null; G.prov = false; G.extra = null; renderGraph(); renderInspector(); if (id && !G.list) focusNode(id); }
+function resolveWithAssistant(id) {
+  const text = id === 'n-instr' ? 'Resuelve la contradicción de «Haz commit al terminar cada tarea» con la política' : 'Resuelve el conflicto entre fmt-on-save y prettier';
+  S.attach = null; S.view = 'chat'; setTab('asistente');
+  const ta = $(S.started ? '#chatBox-ta' : '#homeBox-ta'); if (ta) { ta.value = text; ta.closest('form')._sync(); ta.focus(); ta.setSelectionRange(ta.value.length, ta.value.length); }
+}
+/* Capa al pasar el puntero por una línea de código */
+document.addEventListener('pointerover', e => {
+  const l = e.target.closest && e.target.closest('[data-layer]'); const tip = $('#tip');
+  if (!l || !l.dataset.layer) { tip.hidden = true; return; }
+  tip.textContent = l.dataset.layer; tip.hidden = false;
+  const r = l.getBoundingClientRect(); const x = Math.min(innerWidth - tip.offsetWidth - 12, Math.max(12, e.clientX + 12));
+  tip.style.left = x + 'px'; tip.style.top = (r.top - tip.offsetHeight - 4) + 'px';
+});
+
+/* =====================================================================
+   Archivos generados
+   ===================================================================== */
+const FV = { sel: 'c-settings', preview: true, layers: false };
+function renderFiles(fileId) {
+  const V = $('#v-archivos');
+  if (S.mode === 'empty') { V.innerHTML = `<div class="empty-msg" style="grid-column:1/-1">Aún no hay archivos gestionados. Adopta tu configuración actual para verlos aquí.<div style="margin-top:16px"><button class="btn btn-primary" data-fa="adopt">Adoptar mi configuración actual</button></div></div>`; return; }
+  if (S.mode === 'loading') { V.innerHTML = `<div class="empty-msg" style="grid-column:1/-1">Leyendo la configuración efectiva · Codex (2 de 3)<div class="bar" role="progressbar" aria-valuemin="0" aria-valuemax="3" aria-valuenow="2" aria-label="Lectura de la configuración"><i style="width:66%"></i></div></div>`; return; }
+  const F = filesData();
+  if (fileId) FV.sel = fileId;
+  if (!F.find(f => f.id === FV.sel)) FV.sel = 'c-settings';
+  const groups = ['Claude Code', 'Codex'];
+  const list = groups.map(g => `<div class="fgroup-h" id="fg-${g === 'Codex' ? 'x' : 'c'}">${g}</div><div role="list" aria-labelledby="fg-${g === 'Codex' ? 'x' : 'c'}">${F.filter(f => f.client === g).map(f => `<div role="listitem"><button class="fitem" data-file="${f.id}" aria-current="${f.id === FV.sel}">${esc(f.name)}${f.isNew ? '<span class="tag-new">Nuevo</span>' : ''}</button></div>`).join('')}</div>`).join('');
+  const f = F.find(x => x.id === FV.sel);
+  const rv = pending() && f.review && reviewFiles().find(x => x.id === f.review);
+  const hasPrev = !!rv;
+  const showDiff = hasPrev && FV.preview;
+  const lines = showDiff ? rv.diff.map(([s, t, l], i) => codeLine(s, t, l, i + 1)).join('') : f.isNew ? '' : f.lines.map(([t, l], i) => codeLine(' ', t, l, i + 1)).join('');
+  const body = f.isNew && !showDiff ? `<div class="empty-msg muted">Este archivo solo existe en la propuesta. Activa la vista previa para verlo.</div>` : `<div class="code">${lines}</div>`;
+  V.innerHTML = `<nav class="flist" aria-label="Archivos generados">${list}</nav>
+    <div class="fview"><div class="fview-head"><h2>${esc(f.path)}</h2>${hasPrev ? `<button class="switch" role="switch" aria-checked="${FV.preview}" data-fa="prev"><span class="sw"></span>Vista previa de la propuesta</button>` : ''}<span style="flex:1"></span><button class="link" data-fa="layers" aria-pressed="${FV.layers}">${FV.layers ? 'Ocultar capas' : 'Mostrar capas'}</button></div>
+    <div class="fcode">${body}</div>
+    ${FV.layers ? `<p class="muted" style="font-size:13px;margin-top:10px">Pasa el puntero por una línea para ver de qué capa sale. Con el teclado: ${layerSummary(showDiff ? rv.diff.map(x => x[2]) : f.lines.map(x => x[1]))}</p>` : ''}</div>`;
+}
+function layerSummary(arr) { const u = [...new Set(arr.filter(Boolean))]; return u.join(' · ') + '.'; }
+$('#v-archivos').addEventListener('click', e => {
+  const b = e.target.closest('[data-file]'); if (b) { FV.sel = b.dataset.file; renderFiles(); $(`#v-archivos [data-file="${FV.sel}"]`).focus(); return; }
+  const a = e.target.closest('[data-fa]'); if (!a) return;
+  if (a.dataset.fa === 'prev') { FV.preview = !FV.preview; renderFiles(); $('#v-archivos [data-fa="prev"]').focus(); }
+  if (a.dataset.fa === 'layers') { FV.layers = !FV.layers; renderFiles(); $('#v-archivos [data-fa="layers"]').focus(); }
+  if (a.dataset.fa === 'adopt') adoptSimulated();
+});
+
+/* =====================================================================
+   Reglas del asistente
+   ===================================================================== */
+const RULES = {
+  can: [
+    ['Leer enlaces y buscar en la web', true, 'Claude Code recibe solo WebFetch y WebSearch; Codex, búsqueda con el sandbox de solo lectura.'],
+    ['Leer imágenes adjuntas', true, 'Hasta 4 imágenes de 5 MB (PNG, JPEG, GIF o WebP), validadas antes de enviarlas.'],
+    ['Importar skills de GitHub a cuarentena para analizarlas', true, 'Pasan las comprobaciones de la biblioteca y no se añaden a ningún perfil hasta que decidas.']
+  ],
+  check: [
+    ['Skills y subagentes con descripciones que se solapan', true, 'Compara descripciones y lo presenta como «puede solaparse», nunca como certeza.'],
+    ['Hooks propios y ajenos en el mismo evento y matcher', true, 'Incluye los hooks que no gestiona Reins, aunque nunca los modifica.'],
+    ['Instrucciones del perfil que contradicen a la política', true, 'La política va primero; avisa cuando una línea tuya dice lo contrario.'],
+    ['Red, scripts y credenciales en skills nuevas', true, 'Usa las mismas reglas automáticas que la biblioteca y la opinión del agente.'],
+    ['Valores que la política anula', true, 'Te dice qué valor tuyo no se usará porque la política fija otro.']
+  ],
+  never: [
+    ['Escribir archivos o configuración', 'Solo devuelve texto; Reins valida y tú decides qué se aplica.'],
+    ['Ver o pedir valores de secretos', 'Los perfiles solo guardan nombres de variables.'],
+    ['Tocar hooks o archivos que no gestiona Reins', 'Lo ajeno se lee para detectar conflictos, nunca se modifica.']
+  ],
+  mine: 'Prefiere sonnet para subagentes de revisión.\nEscribe las descripciones de skills en español y en una frase.',
+  agent: 'Claude Code', dirty: false, exp: null, saved: false
+};
+function renderRules() {
+  const V = $('#v-reglas');
+  const sw = (g, i, on, label) => `<button class="switch" role="switch" aria-checked="${on}" data-rs="${g}:${i}" aria-label="${esc(label)}"><span class="sw"></span></button>`;
+  const row = (g, i, r) => `<div class="rule"><button class="rname" data-rx="${g}:${i}" aria-expanded="${RULES.exp === g + ':' + i}">${esc(r[0])}</button>${sw(g, i, r[1], r[0])}</div>${RULES.exp === g + ':' + i ? `<div class="rexp">${esc(r[2])}</div>` : ''}`;
+  V.innerHTML = `<div class="doc">
+    <h1>Reglas del asistente</h1><p class="lead">Se envían con cada petición.</p>
+    <h2>Qué puede hacer</h2>${RULES.can.map((r, i) => row('can', i, r)).join('')}
+    <h2>Qué comprueba siempre antes de proponer</h2>${RULES.check.map((r, i) => row('check', i, r)).join('')}
+    <h2>Qué no hace nunca <span class="g">${I.lock} Garantía de Reins</span></h2>${RULES.never.map((r, i) => `<div class="rule"><button class="rname" data-rx="never:${i}" aria-expanded="${RULES.exp === 'never:' + i}">${esc(r[0])}</button><span class="st muted">${I.lock} Fija</span></div>${RULES.exp === 'never:' + i ? `<div class="rexp">${esc(r[1])}</div>` : ''}`).join('')}
+    <h2><label for="mine">Tus reglas</label></h2><textarea id="mine">${esc(RULES.mine)}</textarea>
+    <h2 id="agentH">Agente</h2><div class="radio" role="radiogroup" aria-labelledby="agentH"><label><input type="radio" name="agent" value="Claude Code" ${RULES.agent === 'Claude Code' ? 'checked' : ''}>Claude Code <span class="muted" style="font-size:13px">· por defecto, el último elegido</span></label><label><input type="radio" name="agent" value="Codex" ${RULES.agent === 'Codex' ? 'checked' : ''}>Codex</label></div>
+    <div class="doc-actions"><button class="btn btn-primary" data-ra="save" ${RULES.dirty ? '' : 'disabled'}>Guardar reglas</button><span class="muted" style="font-size:13px" role="status">${RULES.saved ? 'Reglas guardadas.' : ''}</span></div>
+  </div>`;
+  $('#mine').addEventListener('input', e => { RULES.mine = e.target.value; RULES.dirty = true; RULES.saved = false; $('[data-ra="save"]').disabled = false; });
+  $$('input[name="agent"]', V).forEach(r => r.addEventListener('change', () => { RULES.agent = r.value; RULES.dirty = true; RULES.saved = false; $('[data-ra="save"]').disabled = false; }));
+}
+$('#v-reglas').addEventListener('click', e => {
+  const s = e.target.closest('[data-rs]'); if (s) { const [g, i] = s.dataset.rs.split(':'); RULES[g][i][1] = !RULES[g][i][1]; RULES.dirty = true; RULES.saved = false; renderRules(); $(`[data-rs="${g}:${i}"]`).focus(); return; }
+  const x = e.target.closest('[data-rx]'); if (x) { RULES.exp = RULES.exp === x.dataset.rx ? null : x.dataset.rx; renderRules(); $(`[data-rx="${x.dataset.rx}"]`).focus(); return; }
+  if (e.target.closest('[data-ra="save"]')) { RULES.dirty = false; RULES.saved = true; S.agent = RULES.agent; renderRules(); $$('.agent-btn').forEach(b => { b.innerHTML = S.agent + I.chev; }); $('[data-ra="save"]').focus(); }
+});
+
+/* =====================================================================
+   Control de la maqueta y teclado global
+   ===================================================================== */
+function toggleMock(open) { const p = $('#mockPop'); p.hidden = !open; $('#mockBtn').setAttribute('aria-expanded', open); if (open) $('#modeSeg [aria-pressed="true"]').focus(); }
+$('#mockBtn').addEventListener('click', () => toggleMock($('#mockPop').hidden));
+function setMode(m) {
+  S.mode = m; S.errUsed = false; S.driftUsed = false;
+  $$('#modeSeg button').forEach(b => b.setAttribute('aria-pressed', b.dataset.mode === m));
+  if (m === 'empty' || m === 'loading') { resetConversation(); S.prop = null; S.history = []; G.sel = null; G.exp = { 'n-main': true, 'n-skills': false, 'n-hooks': false }; }
+  G.fitted = false; updateTopbar(); setTab(S.tab, { force: true });
+}
+$('#modeSeg').addEventListener('click', e => { const b = e.target.closest('[data-mode]'); if (b) setMode(b.dataset.mode); });
+$('#mockFill').addEventListener('click', () => {
+  toggleMock(false); if (S.mode !== 'normal' && S.mode !== 'error') setMode('normal');
+  S.ctx = 'perfil'; updateTopbar();
+  if (S.view === 'review') { S.view = 'chat'; }
+  setTab('asistente', { force: true });
+  const ta = $(S.started ? '#chatBox-ta' : '#homeBox-ta'); ta.value = SAMPLE; ta.closest('form')._sync(); ta.focus();
+});
+$('#mockReset').addEventListener('click', () => { location.hash = ''; location.reload(); });
+
+document.addEventListener('keydown', e => {
+  if (e.key === 'Escape') {
+    if (floating) { closeFloating(true); return; }
+    if (!$('#mockPop').hidden) { toggleMock(false); $('#mockBtn').focus(); return; }
+    if (S.tab === 'asistente' && Z.sel) { closeZoneInspector(true); return; }
+    if (S.tab === 'estructura' && G.keys) { G.keys = false; $('#gbar').innerHTML = gbarHTML(); renderGraph(); return; }
+    if (S.tab === 'estructura' && G.sel) { closeInspector(); return; }
+  }
+  if (S.tab !== 'estructura' || isTyping(e)) return;
+  const meta = e.metaKey || e.ctrlKey;
+  if (meta && (e.key === '=' || e.key === '+')) { e.preventDefault(); zoomBy(1.2); return; }
+  if (meta && e.key === '-') { e.preventDefault(); zoomBy(1 / 1.2); return; }
+  if (meta && e.key === '0') { e.preventDefault(); fitGraph(true); return; }
+  if (meta || e.altKey) return;
+  const k = e.key.toLowerCase();
+  if (k === 'l') { toggleList(); e.preventDefault(); }
+  if (k === 'o') { orderGraph(); e.preventDefault(); }
+  if (k === 'c') { toggleLayers(); e.preventDefault(); }
+  if (e.key === '?') { G.keys = !G.keys; $('#gbar').innerHTML = gbarHTML(); renderGraph(); }
+  if (e.key === ' ' && !e.target.closest('button,[role="button"],[role="switch"]')) { G.space = true; $('#canvas').classList.add('space'); e.preventDefault(); }
+});
+document.addEventListener('keyup', e => { if (e.key === ' ') { G.space = false; $('#canvas').classList.remove('space'); } });
+let rT; addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { fitZone(); if (S.tab === 'estructura') fitGraph(false); }, 120); });
+
+/* =====================================================================
+   Arranque y estados directos para capturas (#cap=…)
+   ===================================================================== */
+renderAssistant();
+(async function capture() {
+  const m = location.hash.match(/cap=([\w-]+)/); if (!m) return;
+  const c = m[1];
+  FAST = true;
+  const sk = async () => { submitRequest(SAMPLE, $('#homeBox'), 'skill'); for (let i = 0; i < 40 && S.run; i++) await new Promise(r => setTimeout(r, 5)); };
+  if (c === 'empty') setMode('empty');
+  if (c === 'loading') setMode('loading');
+  if (c === 'proposal' || c === 'review' || c === 'review-decided' || c === 'struct-prop' || c === 'insp-prsc' || c === 'files-prev' || c === 'applied') await sk();
+  if (c === 'review') openReview();
+  if (c === 'review-decided') { openReview(); S.prop.decision = 'allow'; renderReview(); }
+  if (c === 'applied') { openReview(); S.prop.decision = 'allow'; renderReview(); await applyNow(false); }
+  if (c === 'struct') setTab('estructura');
+  if (c === 'struct-prop') setTab('estructura', { fromZone: true });
+  if (c === 'insp-rev') setTab('estructura', { inspect: 'n-rev' });
+  if (c === 'insp-instr') setTab('estructura', { inspect: 'n-instr' });
+  if (c === 'insp-prsc') { setTab('estructura', { inspect: 's-prsc' }); }
+  if (c === 'layers') { setTab('estructura'); toggleLayers(); }
+  if (c === 'list') { setTab('estructura'); toggleList(); }
+  if (c === 'files') setTab('archivos');
+  if (c === 'files-prev') setTab('archivos', { file: 'c-settings' });
+  if (c === 'rules') setTab('reglas');
+  if (c === 'policy') { submitRequest('¿Qué cambia la política del equipo?', $('#homeBox'), 'policy'); }
+  setTimeout(() => { FAST = false; }, 300);
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,5 @@
+# Versión exacta de Rust para todo el repositorio (política de machine-context).
+[toolchain]
+channel = "1.100.1"
+components = ["clippy", "rustfmt", "llvm-tools"]
+profile = "minimal"

@@ -1,0 +1,177 @@
+/* Tokens del contrato «Lienzo» (DESIGN.md, «Color y tokens»).
+   El tema se elige con el atributo data-theme ("dark" | "light") en :root; App.tsx lo fija
+   según la preferencia «Sistema · Claro · Oscuro». Se cargan después de brand.css/theme.css y
+   redefinen sus variables (--theme-*), así las vistas existentes heredan el aspecto nuevo. */
+
+@font-face {
+  font-family: "Mona Sans";
+  src: url("../assets/fonts/MonaSans-VF.woff2") format("woff2");
+  font-weight: 200 900;
+  font-stretch: 75% 125%;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Geist Mono";
+  src: url("../assets/fonts/GeistMono-VF.woff2") format("woff2");
+  font-weight: 100 900;
+  font-display: swap;
+}
+
+:root {
+  --sans: "Mona Sans", "Helvetica Neue", Helvetica, Arial, system-ui, sans-serif;
+  --mono: "Geist Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --t-fast: 120ms;
+  --t-base: 220ms;
+  --t-slow: 360ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-io: cubic-bezier(.4, 0, .2, 1);
+  --r-node: 10px;
+  --r-child: 8px;
+  --r-ctl: 8px;
+  --r-menu: 10px;
+  --r-panel: 14px;
+  --brand-sans: var(--sans);
+  --brand-mono: var(--mono);
+}
+
+/* ---------- Oscuro (referencia aprobada) */
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #111111;
+  --surface: #1c1c1c;
+  --surface-2: #242424;
+  --code-bg: #151515;
+  --line: #2e2e2e;
+  --node-border: #2b2b2b;
+  --node-border-hover: #404040;
+  --edge: #4a4a4a;
+  --edge-hot: #9a9a9a;
+  --control-border: #707070;
+  --ink: #f2f2f2;
+  --muted: #8f8f8f;
+  --accent: #a08672;
+  --accent-hover: #b29a87;
+  --accent-ink: #111111;
+  --accent-tint: rgb(160 134 114 / .14);
+  --err: #dc6868;
+  --ok: #39c671;
+  --warn: #e69419;
+  --info: #5c8dd6;
+  --warn-tint: rgb(230 148 25 / .08);
+  --warn-line: rgb(230 148 25 / .30);
+  --err-tint: rgb(220 104 104 / .08);
+  --err-line: rgb(220 104 104 / .35);
+  --add-bg: rgb(57 198 113 / .10);
+  --del-bg: rgb(220 104 104 / .09);
+  --grid-dot: rgb(242 242 242 / .06);
+  --backdrop: rgb(0 0 0 / .55);
+  --shadow-float: 0 12px 40px rgb(0 0 0 / .5);
+  --layer-policy: #d6d6d6;
+  --layer-profile: #6e6e6e;
+  --layer-reins: #3d3d3d;
+}
+
+/* ---------- Claro (equivalente del oscuro) */
+:root[data-theme="light"] {
+  color-scheme: light;
+  --bg: #f5f5f4;
+  --surface: #ffffff;
+  --surface-2: #ebebea;
+  --code-bg: #fafaf9;
+  --line: #e2e2e0;
+  --node-border: #d9d9d7;
+  --node-border-hover: #bdbdbb;
+  --edge: #a8a8a6;
+  --edge-hot: #5e5e5e;
+  --control-border: #8a8a88;
+  --ink: #161616;
+  --muted: #5e5e5e;
+  --accent: #7a604f;
+  --accent-hover: #654f40;
+  --accent-ink: #ffffff;
+  --accent-tint: rgb(122 96 79 / .10);
+  --err: #b3392f;
+  --ok: #1d7343;
+  --warn: #975a00;
+  --info: #2f5fa8;
+  --warn-tint: rgb(151 90 0 / .08);
+  --warn-line: rgb(151 90 0 / .35);
+  --err-tint: rgb(179 57 47 / .07);
+  --err-line: rgb(179 57 47 / .35);
+  --add-bg: rgb(29 115 67 / .10);
+  --del-bg: rgb(179 57 47 / .09);
+  --grid-dot: rgb(22 22 22 / .07);
+  --backdrop: rgb(0 0 0 / .28);
+  --shadow-float: 0 10px 32px rgb(0 0 0 / .12);
+  --layer-policy: #3a3a3a;
+  --layer-profile: #8a8a88;
+  --layer-reins: #d0d0d0;
+}
+
+/* ---------- Compatibilidad: las vistas existentes usan --theme-* y sus alias (theme.css) */
+:root[data-theme="dark"],
+:root[data-theme="light"] {
+  --theme-canvas: var(--bg);
+  --theme-surface: var(--surface);
+  --theme-raised: var(--surface);
+  --theme-subtle: var(--surface-2);
+  --theme-sunken: var(--code-bg);
+  --theme-text: var(--ink);
+  --theme-secondary: var(--ink);
+  --theme-muted: var(--muted);
+  --theme-line: var(--line);
+  --theme-control-border: var(--control-border);
+  --theme-accent: var(--accent);
+  --theme-accent-hover: var(--accent-hover);
+  --theme-accent-soft: var(--accent-tint);
+  --theme-on-accent: var(--accent-ink);
+  --theme-link: var(--ink);
+  --theme-accent-line: var(--accent);
+  --theme-shadow-solid: var(--line);
+  --theme-inverse: var(--surface-2);
+  --theme-on-inverse: var(--ink);
+  --theme-inverse-raised: var(--surface);
+  --theme-inverse-muted: var(--muted);
+  --theme-inverse-line: var(--line);
+  --theme-shadow: var(--shadow-float);
+  --theme-success-text: var(--ok);
+  --theme-success-bg: var(--add-bg);
+  --theme-success-line: var(--ok);
+  --theme-warning-text: var(--warn);
+  --theme-warning-bg: var(--warn-tint);
+  --theme-warning-line: var(--warn-line);
+  --theme-danger-text: var(--err);
+  --theme-danger-bg: var(--err-tint);
+  --theme-danger-line: var(--err-line);
+  --theme-info-text: var(--info);
+  --theme-info-bg: var(--surface-2);
+  --theme-info-line: var(--line);
+  --theme-verify-text: var(--ok);
+  --theme-verify-bg: var(--add-bg);
+  --theme-verify-line: var(--ok);
+  --panel: var(--surface);
+  --raised: var(--surface);
+  --text: var(--ink);
+  --text-secondary: var(--ink);
+  --primary: var(--accent);
+  --primary-hover: var(--accent-hover);
+  --primary-text: var(--accent-ink);
+  --primary-border: var(--accent);
+  --focus: var(--accent);
+  --shadow: var(--shadow-float);
+}
+
+html,
+body {
+  background: var(--bg);
+  color: var(--ink);
+  font-family: var(--sans);
+}
+
+code,
+pre,
+kbd,
+.mono {
+  font-family: var(--mono);
+}

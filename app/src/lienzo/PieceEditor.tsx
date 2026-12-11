@@ -1,0 +1,1564 @@
+// Vista de una pieza con archivo (subagente, skill, MCP, hook o bloque de instrucciones): una
+// sola fuente por pieza (docs/spec/20-vista-pieza.md). El archivo es la verdad; los campos son
+// su cabecera y se sincronizan en los dos sentidos **a través del núcleo** (`piece_fields`,
+// `patch_piece_text`, `set_piece_body`): la interfaz nunca serializa YAML ni TOML.
+//
+// Guardar es explícito («Guardar» o ⌘S) y escribe solo esta pieza con `save_piece`, que se
+// niega si el archivo cambió desde que se leyó («Cambió mientras editabas»). Lo de «En este
+// perfil» (clientes de destino y modelo que sustituye) se guarda después con `edit_composition`.
+
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import type { ReactNode } from "react";
+import { api, errorText } from "../api";
+import { Tabs } from "../components";
+import { EFFORT_LABEL } from "../pickers";
+import type { CompositionEdit, Effort, FieldsReport, Op, PieceDoc, PieceFile, PieceKind, Provider } from "../types";
+import { Markdown } from "../views/LazyMarkdown";
+import { Code, compact, lineDiff } from "./Code";
+import { CodeEditor } from "./CodeEditor";
+import { Icon } from "./Icon";
+import type { GraphNode } from "./graph";
+import type { MenuItem } from "./Menus";
+import {
+  client,
+  Elapsed,
+  ExitConfirm,
+  layerName,
+  MarkNotes,
+  OriginBlock,
+  originText,
+  PieceHead,
+  ProbeBlock,
+  Row,
+  tildePath,
+  useInstructionBlocks,
+} from "./pieceParts";
+import type { PieceEnv, PieceIncoming } from "./pieceParts";
+import { entryState, entryView, usePieceFiles } from "./usePieceFiles";
+
+const PROVIDERS: Provider[] = ["claude", "codex"];
+const KIND_NAME: Record<PieceKind, string> = { agent: "Subagente", skill: "Skill", mcp: "MCP", hook: "Hook", instructions: "Bloque de instrucciones" };
+const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
+const EVENTS = [
+  "SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest",
+  "Notification", "SubagentStart", "SubagentStop", "Stop", "PreCompact", "PostCompact", "PreModelRequest", "PostModelRequest", "Interrupt",
+];
+
+/** Claves de cabecera que la vista sabe editar, por tipo y archivo. */
+function knownKeys(kind: PieceKind, file: PieceFile | null): string[] {
+  if (!file) return [];
+  if (kind === "agent") {
+    if (file.id === "agent") return ["description", "instructions", "models", "contract"];
+    if (file.id === "codex") return ["name", "description", "model", "model_reasoning_effort", "developer_instructions"];
+    return ["name", "description", "model", "effort"];
+  }
+  if (kind === "skill") return ["name", "description"];
+  if (kind === "mcp") return ["type", "url", "command", "args", "bearer_env", "env_vars"];
+  if (kind === "hook") return ["event", "matcher", "timeout", "command"];
+  return [];
+}
+
+/** Clave del modelo y del esfuerzo de un cliente en un archivo de subagente. */
+function modelKeys(file: PieceFile, p: Provider): { model: string; effort: string } {
+  if (file.id === "agent") return { model: `models.${p}.model`, effort: `models.${p}.effort` };
+  if (file.id === "codex") return { model: "model", effort: "model_reasoning_effort" };
+  return { model: "model", effort: "effort" };
+}
+
+/** Nombre en la interfaz de las claves que se enseñan en solo lectura. */
+const KEY_LABEL: Record<string, string> = {
+  model: "Modelo",
+  effort: "Esfuerzo",
+  model_reasoning_effort: "Esfuerzo",
+  type: "Transporte",
+  url: "URL",
+  command: "Orden",
+  args: "Argumentos",
+  bearer_env: "Credencial",
+  env_vars: "Variables",
+  event: "Evento",
+  matcher: "Filtro",
+  timeout: "Tiempo máximo",
+};
+
+const asText = (v: unknown): string => (v === undefined || v === null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
+const baseName = (path: string) => path.split("/").pop() ?? path;
+
+/** Un campo con etiqueta, ayuda y error enlazados (`aria-describedby`). */
+function Field({ label, wide, hint, error, children }: { label: string; wide?: boolean; hint?: ReactNode; error?: string | null; children: (id: string, describedBy: string | undefined) => ReactNode }) {
+  const id = useId();
+  const noteId = `${id}-note`;
+  return (
+    <div className={wide ? "f wide" : "f"}>
+      <label htmlFor={id}>{label}</label>
+      {children(id, error || hint ? noteId : undefined)}
+      {error ? (
+        <small id={noteId} className="lz-ferr">
+          {error}
+        </small>
+      ) : hint ? (
+        <small id={noteId} className="lz-hint lz-fhint">
+          {hint}
+        </small>
+      ) : null}
+    </div>
+  );
+}
+
+interface Props {
+  env: PieceEnv;
+  /** Nodo del lienzo (no lo hay para un bloque de instrucciones). */
+  node: GraphNode | null;
+  kind: PieceKind;
+  name: string;
+  initialTab?: string;
+  incoming?: PieceIncoming;
+}
+
+type SaveState = { phase: "idle" } | { phase: "saving"; since: number } | { phase: "error"; message: string };
+
+export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Props) {
+  const { status, model, target } = env;
+  const title = useRef<HTMLHeadingElement>(null);
+  const [reload, setReload] = useState(0);
+  const [doc, setDoc] = useState<PieceDoc | null>(null);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [loadingSince] = useState(Date.now());
+  const [texts, setTextsState] = useState<Record<string, string>>({});
+  const textsRef = useRef<Record<string, string>>({});
+  const [fields, setFields] = useState<Record<string, FieldsReport>>({});
+  const [bodies, setBodies] = useState<Record<string, string>>({});
+  const [pending, setPending] = useState<Set<string>>(new Set());
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [active, setActive] = useState<string | null>(null);
+  const [fullText, setFullText] = useState(false);
+  const [preview, setPreview] = useState(false);
+  const [diffOn, setDiffOn] = useState(false);
+  // Ventana baja: los campos de la cabecera se pliegan para dejar el editor a la vista.
+  const [short, setShort] = useState(() => window.innerHeight < 640);
+  useEffect(() => {
+    const onResize = () => setShort(window.innerHeight < 640);
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, []);
+  const [extra, setExtra] = useState<string | null>(null);
+  const [tab, setTab] = useState<string>(initialTab ?? "file");
+  const [providersEdit, setProvidersEdit] = useState<Provider[] | null | undefined>(undefined);
+  const [modelEdits, setModelEdits] = useState<Partial<Record<Provider, string | null>>>({});
+  const [save, setSave] = useState<SaveState>({ phase: "idle" });
+  const [changed, setChanged] = useState<{ ids: string[]; theirs: PieceDoc | null } | null>(null);
+  const [savedPending, setSavedPending] = useState(false);
+  // Guardado de archivos que los clientes ya usan desde el catálogo: activo sin aplicar.
+  const [savedLive, setSavedLive] = useState(false);
+  const [saveWarnings, setSaveWarnings] = useState<string[]>([]);
+  const [announce, setAnnounce] = useState("");
+  const [origin, setOrigin] = useState(false);
+  const [askRemove, setAskRemove] = useState(false);
+  const [contractOpen, setContractOpen] = useState(false);
+  const [incomingNote, setIncomingNote] = useState<string | null>(null);
+  const [suggested, setSuggested] = useState<Partial<Record<Provider, string[]>>>({});
+  const timers = useRef<Record<string, { t: number; run: () => void }>>({});
+  const chain = useRef<Promise<unknown>>(Promise.resolve());
+  const errId = useId();
+
+  const setText = useCallback((id: string, text: string) => {
+    textsRef.current = { ...textsRef.current, [id]: text };
+    setTextsState(textsRef.current);
+  }, []);
+  const enqueue = useCallback(<T,>(op: () => Promise<T>) => {
+    const next = chain.current.then(op, op);
+    chain.current = next.catch(() => undefined);
+    return next;
+  }, []);
+
+  useEffect(() => {
+    api.suggestedModels().then(setSuggested).catch(() => setSuggested({}));
+  }, []);
+
+  // ---------- lectura
+  useEffect(() => {
+    let cancelled = false;
+    setLoadError(null);
+    api
+      .readPiece(target, kind, name)
+      .then(async (d) => {
+        const reports: Record<string, FieldsReport> = {};
+        await Promise.all(
+          d.files
+            .filter((f) => f.format === "frontmatter" || f.format === "toml")
+            .map(async (f) => {
+              reports[f.id] = await api.pieceFields(f.format, f.body_key, f.text).catch(() => ({ values: {}, body: f.text, error: null }));
+            }),
+        );
+        if (cancelled) return;
+        textsRef.current = Object.fromEntries(d.files.map((f) => [f.id, f.text]));
+        setTextsState(textsRef.current);
+        setFields(reports);
+        setBodies(Object.fromEntries(Object.entries(reports).map(([id, r]) => [id, r.body])));
+        setPending(new Set());
+        setFieldErrors({});
+        setChanged(null);
+        setDiffOn(false);
+        setDoc(d);
+        setActive((a) => {
+          if (a && d.files.some((f) => f.id === a)) return a;
+          const ids = d.files.map((f) => f.id);
+          if (kind === "agent") return (env.filter === "codex" && ids.includes("codex") ? "codex" : ["claude", "codex", "agent"].find((i) => ids.includes(i))) ?? ids[0] ?? null;
+          return ids[0] ?? null;
+        });
+      })
+      .catch((err) => !cancelled && setLoadError(errorText(err)));
+    return () => {
+      cancelled = true;
+    };
+    // `env.filter` solo elige el archivo inicial.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [target, kind, name, reload]);
+
+  // Foco al título al abrir y al cambiar de pieza (§12).
+  useEffect(() => {
+    title.current?.focus({ preventScroll: true });
+  }, [kind, name]);
+
+  // ---------- archivos
+  const files = doc?.files ?? [];
+  const byId = (id: string | null) => files.find((f) => f.id === id) ?? null;
+  const agentFiles = files.filter((f) => ["claude", "codex", "agent"].includes(f.id));
+  const fieldsFile =
+    kind === "agent" ? byId(active) : kind === "skill" ? byId("skill") ?? files[0] ?? null : kind === "mcp" ? byId("mcp") ?? files[0] ?? null : kind === "hook" ? byId("hook") ?? files[0] ?? null : null;
+  const hasBody = (f: PieceFile | null) => !!f && (f.format === "frontmatter" || (f.format === "toml" && !!f.body_key));
+  const editorFile: PieceFile | null =
+    kind === "instructions"
+      ? byId("instructions") ?? files[0] ?? null
+      : fullText
+        ? fieldsFile
+        : kind === "hook"
+          ? byId("script")
+          : hasBody(fieldsFile)
+            ? fieldsFile
+            : null;
+  const bodyMode = !!editorFile && editorFile === fieldsFile && !fullText && hasBody(editorFile);
+  const extras = kind === "skill" ? files.filter((f) => f.id !== "skill") : [];
+  const editable = !!doc?.editable;
+  const report = fieldsFile ? fields[fieldsFile.id] : undefined;
+  const values = report?.values ?? {};
+  const headerBroken = !!report?.error;
+  const usage = doc?.usage ?? null;
+  const agentData = node?.data.kind === "agent" ? node.data.agent : null;
+
+  // ---------- sincronía campos ↔ texto (siempre por el núcleo)
+  const markPending = (id: string, on: boolean) =>
+    setPending((s) => {
+      const n = new Set(s);
+      if (on) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  const schedule = (id: string, run: () => Promise<void>) => {
+    const old = timers.current[id];
+    if (old) window.clearTimeout(old.t);
+    markPending(id, true);
+    const go = () => {
+      delete timers.current[id];
+      void enqueue(run).finally(() => markPending(id, false));
+    };
+    timers.current[id] = { t: window.setTimeout(go, 300), run: go };
+  };
+  /** Ejecuta ya lo que esperaba los 300 ms y espera a que el núcleo responda. */
+  const flush = async () => {
+    for (const { t, run } of Object.values(timers.current)) {
+      window.clearTimeout(t);
+      run();
+    }
+    await chain.current;
+  };
+
+  const applyField = (file: PieceFile, key: string, value: unknown) => {
+    setFields((f) => {
+      const cur = f[file.id] ?? { values: {}, body: "", error: null };
+      const nextValues = { ...cur.values };
+      if (value === null || value === undefined || value === "") delete nextValues[key];
+      else nextValues[key] = value as string;
+      return { ...f, [file.id]: { ...cur, values: nextValues } };
+    });
+    setFieldErrors(({ [key]: _gone, ...rest }) => rest);
+    markPending(file.id, true);
+    void enqueue(async () => {
+      const next = await api.patchPieceText(file.format, file.body_key, textsRef.current[file.id] ?? file.text, key, value === "" ? null : value);
+      setText(file.id, next);
+    })
+      .catch((err) => setFieldErrors((e) => ({ ...e, [key]: errorText(err) })))
+      .finally(() => markPending(file.id, false));
+  };
+
+  const onEditor = (value: string) => {
+    if (!editorFile) return;
+    const f = editorFile;
+    if (bodyMode) {
+      setBodies((b) => ({ ...b, [f.id]: value }));
+      schedule(f.id, async () => {
+        const next = await api.setPieceBody(f.format, f.body_key, textsRef.current[f.id] ?? f.text, value);
+        setText(f.id, next);
+      });
+      return;
+    }
+    setText(f.id, value);
+    if (f.format === "frontmatter" || f.format === "toml") {
+      schedule(f.id, async () => {
+        const r = await api.pieceFields(f.format, f.body_key, textsRef.current[f.id] ?? value);
+        setFields((all) => ({ ...all, [f.id]: r }));
+        setBodies((b) => ({ ...b, [f.id]: r.body }));
+      });
+    }
+  };
+
+  // Cambios que llegan de una propuesta del asistente (D10): se cargan como cambios sin guardar.
+  const incomingDone = useRef(false);
+  useEffect(() => {
+    if (!incoming || !doc || incomingDone.current || !fieldsFile) return;
+    incomingDone.current = true;
+    const f = fieldsFile;
+    void (async () => {
+      for (const p of incoming.patches) {
+        const next = await api.patchPieceText(f.format, f.body_key, textsRef.current[f.id], p.key, p.value).catch(() => null);
+        if (next !== null) setText(f.id, next);
+      }
+      if (incoming.body !== null && hasBody(f)) {
+        const next = await api.setPieceBody(f.format, f.body_key, textsRef.current[f.id], incoming.body).catch(() => null);
+        if (next !== null) setText(f.id, next);
+      }
+      const r = await api.pieceFields(f.format, f.body_key, textsRef.current[f.id]).catch(() => null);
+      if (r) {
+        setFields((all) => ({ ...all, [f.id]: r }));
+        setBodies((b) => ({ ...b, [f.id]: r.body }));
+      }
+      setIncomingNote(incoming.note);
+    })();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [incoming, doc]);
+
+  // ---------- estado de edición
+  const changedFiles = files.filter((f) => (texts[f.id] ?? f.text) !== f.text || pending.has(f.id));
+  const usageProviders = usage?.providers?.length ? usage.providers : null;
+  const providersNow = providersEdit !== undefined ? providersEdit : usageProviders;
+  const sameProviders = (a: Provider[] | null, b: Provider[] | null) => (a ?? []).slice().sort().join() === (b ?? []).slice().sort().join();
+  const profileOps: CompositionEdit[] = [];
+  if (providersEdit !== undefined && !sameProviders(providersEdit, usageProviders)) profileOps.push({ op: "set_providers", kind, name, providers: providersEdit });
+  for (const p of PROVIDERS) {
+    const edit = modelEdits[p];
+    if (edit === undefined) continue;
+    const was = usage?.models?.[p]?.model ?? null;
+    const now = edit && edit.trim() ? edit.trim() : null;
+    // Sin modelo ni esfuerzo, el núcleo quita la sustitución.
+    if (now !== was) profileOps.push({ op: "set_model", name, provider: p, model: now, effort: now ? ((usage?.models?.[p]?.effort as Effort | null) ?? null) : null });
+  }
+  const dirtyCount = changedFiles.length + profileOps.length;
+  const dirty = dirtyCount > 0;
+
+  const errors: string[] = [];
+  for (const f of files) if (fields[f.id]?.error) errors.push(`${f.label}: línea ${fields[f.id].error!.line}`);
+  const needsDescription = (kind === "agent" || kind === "skill") && fieldsFile && editable && !headerBroken && fieldsFile.id !== "agent" ? !asText(values.description).trim() : false;
+  const descriptionError = needsDescription ? (kind === "skill" ? "Explica cuándo debe cargarse." : "Explica cuándo debe usarse.") : null;
+  if (descriptionError) errors.push(descriptionError);
+  for (const e of Object.values(fieldErrors)) errors.push(e);
+
+  useEffect(() => {
+    env.onDirty(dirty);
+  }, [dirty, env]);
+  useEffect(() => () => env.onDirty(false), [env]);
+
+  // ---------- guardar
+  const doSave = async (force = false): Promise<boolean> => {
+    if (!doc || !editable) return false;
+    await flush();
+    if (errors.length > 0) return false;
+    setSave({ phase: "saving", since: Date.now() });
+    try {
+      const writes = doc.files.filter((f) => (textsRef.current[f.id] ?? f.text) !== f.text).map((f) => ({ id: f.id, text: textsRef.current[f.id], expected_hash: f.hash }));
+      // Archivo y «En este perfil» en una sola operación del núcleo: todo o nada.
+      let liveOnly = false;
+      if (writes.length > 0 || profileOps.length > 0) {
+        const outcome = await api.savePiece(target, kind, name, writes, profileOps, force);
+        if (!outcome.saved) {
+          setChanged({ ids: outcome.changed, theirs: null });
+          setSave({ phase: "idle" });
+          return false;
+        }
+        setSaveWarnings(outcome.warnings ?? []);
+        // Solo archivos que los clientes ya usan desde el catálogo: el cambio ya está activo.
+        liveOnly = !!outcome.live && profileOps.length === 0 && writes.every((w) => doc.files.find((f) => f.id === w.id)?.live);
+      }
+      setProvidersEdit(undefined);
+      setModelEdits({});
+      setChanged(null);
+      setIncomingNote(null);
+      setSave({ phase: "idle" });
+      setSavedPending(!liveOnly);
+      setSavedLive(liveOnly);
+      setAnnounce(liveOnly ? "Guardado: ya está activo en los clientes." : "Guardado en Reins. Falta aplicar.");
+      env.onDirty(false);
+      setReload((r) => r + 1);
+      env.actions.changed();
+      return true;
+    } catch (err) {
+      setSave({ phase: "error", message: errorText(err) });
+      return false;
+    }
+  };
+
+  const discard = () => {
+    for (const { t } of Object.values(timers.current)) window.clearTimeout(t);
+    timers.current = {};
+    setProvidersEdit(undefined);
+    setModelEdits({});
+    setIncomingNote(null);
+    env.onDirty(false);
+    setReload((r) => r + 1);
+  };
+
+  // Teclado global: ⌘S y Esc en el orden de §12 (con D9 para la pantalla completa).
+  const saveRef = useRef(doSave);
+  saveRef.current = doSave;
+  const escRef = useRef<() => void>(() => undefined);
+  escRef.current = () => {
+    if (askRemove) setAskRemove(false);
+    else if (env.exit) env.onExitCancel();
+    else if (env.full && !env.narrow) env.setFull(false);
+    else env.onClose();
+  };
+  useEffect(() => {
+    env.register({ escape: () => escRef.current(), save: () => void saveRef.current() });
+    return () => env.register(null);
+  }, [env]);
+
+  // ---------- derivas: comparar y traer lo del disco (D11)
+  const plan = env.plan;
+  const nodeId = node?.id ?? `instr:${name}`;
+  const literalFor = (op: Op) => files.find((f) => f.literal && f.id === op.provider) ?? null;
+  const bringDisk = async (op: Op) => {
+    const f = literalFor(op);
+    if (!f) return;
+    try {
+      const disk = await api.browsePreview(op.path, "");
+      if (disk.text === null) return;
+      setTab("file");
+      setActive(f.id);
+      setFullText(true);
+      setText(f.id, disk.text);
+      const r = await api.pieceFields(f.format, f.body_key, disk.text);
+      setFields((all) => ({ ...all, [f.id]: r }));
+      setBodies((b) => ({ ...b, [f.id]: r.body }));
+    } catch (err) {
+      setSave({ phase: "error", message: errorText(err) });
+    }
+  };
+  const out = usePieceFiles(nodeId, plan, true);
+  const compare = (op: Op) => {
+    setTab("out");
+    out.setCurrent(op.id);
+  };
+  const pendingApply = savedPending || out.entries.some((e) => e.op && e.op !== "unchanged" && e.op !== "conflict");
+
+  // ---------- resumen
+  const orch = new Map(status.effective.orchestrator);
+  const forClient = (p: Provider) => env.filter === "both" || p === env.filter;
+  const fileModel = (p: Provider): string | null => {
+    const f = files.find((x) => x.id === p) ?? byId("agent");
+    if (!f) return agentData?.models?.[p]?.model ?? null;
+    const v = fields[f.id]?.values[modelKeys(f, p).model];
+    const m = typeof v === "string" && v && v !== "inherit" ? v : null;
+    return m ?? (f.id === "agent" ? agentData?.models?.[p]?.model ?? null : null);
+  };
+  const overrideModel = (p: Provider): string | null => {
+    const e = modelEdits[p];
+    if (e !== undefined) return e && e.trim() ? e.trim() : null;
+    return usage?.models?.[p]?.model ?? null;
+  };
+  const installed = (p: Provider) => (node ? node.clients.includes(p) : true) && (!providersNow || providersNow.includes(p));
+
+  const summary: [string, ReactNode][] = [];
+  if (kind === "agent") {
+    for (const p of PROVIDERS.filter(forClient)) {
+      if (!installed(p)) {
+        summary.push([client[p], <span className="lz-muted">No se instala</span>]);
+        continue;
+      }
+      const over = overrideModel(p);
+      const own = fileModel(p);
+      summary.push([client[p], over ? `${over} · solo en este perfil` : own ? `${own} · del archivo` : `hereda · ${orch.get(p)?.value.model ?? "el del cliente"} del agente principal`]);
+    }
+  } else if (node?.data.kind === "mcp") {
+    const m = node.data.mcp;
+    summary.push(m.type === "http" ? ["URL", <span className="lz-mono">{m.url}</span>] : ["Orden", <span className="lz-mono">{[m.command, ...(m.args ?? [])].join(" ")}</span>]);
+    if (m.bearer_env) summary.push(["Credencial", <>variable <span className="lz-mono">{m.bearer_env}</span></>]);
+  } else if (node?.data.kind === "hook") {
+    const h = node.data.hook;
+    summary.push(["Evento", <span className="lz-mono">{h.event}</span>], ["Clientes", node.clients.map((p) => client[p]).join(", ")]);
+  } else if (node?.data.kind === "skill") {
+    summary.push(["Clientes", node.clients.map((p) => client[p]).join(", ")]);
+  }
+
+  // ---------- menú ⋯
+  const probeable = !!node && ["agent", "mcp", "skill"].includes(node.kind) && status.detections.some((d) => d.binary);
+  const menu: MenuItem[] = [
+    { kind: "item", label: "Pedir un cambio al asistente", run: () => env.actions.ask(node) },
+    ...(probeable && node ? [{ kind: "item", label: "Probar", run: () => env.actions.probe(node) } as MenuItem] : []),
+    ...(node ? [{ kind: "item", label: "¿De dónde sale?", run: () => setOrigin((o) => !o) } as MenuItem] : []),
+    { kind: "item", label: "Mostrar en Finder", disabled: !files[0], run: () => files[0] && api.revealPath(files[0].path).catch(() => undefined) },
+    ...(kind !== "instructions" && editable && usage
+      ? [{ kind: "separator" } as MenuItem, { kind: "item", label: "Quitar de este perfil", run: () => setAskRemove(true) } as MenuItem]
+      : []),
+  ];
+
+  const meta = doc
+    ? `${KIND_NAME[kind]} · ${doc.source === "corporate" ? (env.scope === "policy" ? "Política · catálogo corporativo" : `Política «${status.policy ?? "corporativa"}» · solo lectura`) : `${env.scope === "policy" ? "Política" : "Perfil"} · catálogo personal`}`
+    : `${KIND_NAME[kind]}${node ? ` · ${layerName(node)}` : ""}`;
+
+  // ---------- partes
+  const notes = (
+    <>
+      {node && <MarkNotes node={node} env={env} onCompare={compare} onBringDisk={(op) => (literalFor(op) && editable ? void bringDisk(op) : compare(op))} />}
+      {doc && !doc.editable && (
+        <div className="lz-note plain">
+          <Icon name="lock" />
+          <div className="grow">
+            {doc.readonly_reason ?? "No se puede editar desde aquí."}{" "}
+            {node && (
+              <button type="button" className="lz-link" aria-expanded={origin} onClick={() => setOrigin((o) => !o)}>
+                ¿De dónde sale?
+              </button>
+            )}
+          </div>
+        </div>
+      )}
+      {doc?.personal_version && (
+        <div className="lz-note plain">
+          <Icon name="tri" />
+          <div className="grow">Tienes una versión personal con este nombre; no se usa mientras la política la aporte.</div>
+        </div>
+      )}
+      {incomingNote && (
+        <div className="lz-note plain">
+          <Icon name="plus" />
+          <div className="grow">{incomingNote}</div>
+        </div>
+      )}
+      {askRemove && (
+        <div className="lz-ask1" role="group" aria-label="Quitar de este perfil">
+          <Icon name="tri" />
+          <span className="q">¿Quitar {name} de este perfil? No se borra del catálogo.</span>
+          <button
+            type="button"
+            className="lz-btn line"
+            autoFocus
+            onClick={async () => {
+              try {
+                await api.removeFromProfile(target, kind, name);
+                env.actions.removed(`«${name}» quitado de este perfil. Sigue en el catálogo.`);
+              } catch (err) {
+                setAskRemove(false);
+                setSave({ phase: "error", message: errorText(err) });
+              }
+            }}
+          >
+            Quitar
+          </button>
+          <button type="button" className="lz-link" onClick={() => setAskRemove(false)}>
+            Cancelar
+          </button>
+        </div>
+      )}
+    </>
+  );
+
+  const summaryBlock = (
+    <>
+      {summary.length > 0 && (
+        <dl className="lz-kv">
+          {summary.map(([k, v], i) => (
+            <Row key={i} k={k} v={v} />
+          ))}
+        </dl>
+      )}
+      {origin && node && <OriginBlock lines={originText(node, status)} />}
+      {node && <ProbeBlock node={node} env={env} />}
+    </>
+  );
+
+  // ---------- pestaña «Archivo»
+  const fileTab = () => {
+    if (!doc) return null;
+    if (diffOn) {
+      return (
+        <>
+          <p className="lz-hint" style={{ marginTop: 0 }}>
+            Lo guardado frente a lo que has editado (− guardado · + editado).
+          </p>
+          {changedFiles.map((f) => (
+            <div key={f.id} style={{ marginBottom: 12 }}>
+              <div className="lz-filecap">
+                <span className="lz-mono">{f.label}</span>
+              </div>
+              <Code lines={compact(lineDiff(f.text, texts[f.id] ?? f.text), 3)} label={`Cambios en ${f.label}`} />
+            </div>
+          ))}
+          {changedFiles.length === 0 && <p className="lz-hint">Los cambios son solo de «En este perfil».</p>}
+          <button type="button" className="lz-btn line" onClick={() => setDiffOn(false)}>
+            Seguir editando
+          </button>
+        </>
+      );
+    }
+    const ro = !editable;
+    return (
+      <>
+        {kind === "agent" && agentFiles.length > 1 && (
+          <div className="lz-seg lz-fileseg" role="group" aria-label="Archivo del cliente">
+            {agentFiles.map((f) => (
+              <button key={f.id} type="button" aria-pressed={(active ?? agentFiles[0].id) === f.id} onClick={() => setActive(f.id)}>
+                {f.id === "claude" ? "Claude Code" : f.id === "codex" ? "Codex" : "Reins"}
+              </button>
+            ))}
+          </div>
+        )}
+        {kind === "agent" && descriptionsDiffer() && editable && (
+          <div className="lz-note plain">
+            <Icon name="tri" />
+            <div className="grow">
+              Es distinta en {active === "codex" ? "Claude Code" : "Codex"}.{" "}
+              <button type="button" className="lz-link" onClick={useDescriptionInBoth}>
+                Usar esta en los dos
+              </button>
+            </div>
+          </div>
+        )}
+        {headerBroken && (
+          <div className="lz-note warn">
+            <Icon name="tri" />
+            <div className="grow">Corrige el archivo para editar los campos.</div>
+          </div>
+        )}
+        {fieldsFile &&
+          (short ? (
+            // En ventanas bajas los campos se pliegan para que el editor quede a la vista con un
+            // solo clic (criterio reins-piece-one-click a 860 × 560).
+            <details className="lz-fold">
+              <summary>Campos de la cabecera</summary>
+              {ro || headerBroken ? readonlyFields() : editableFields(fieldsFile)}
+            </details>
+          ) : ro || headerBroken ? (
+            readonlyFields()
+          ) : (
+            editableFields(fieldsFile)
+          ))}
+        {editorFile && (
+          <>
+            {editorFile.live && editable && (
+              <div className="lz-note warn">
+                <Icon name="tri" />
+                <div className="grow">Los clientes ya usan este archivo directamente: el cambio surte efecto al guardar, sin aplicar.</div>
+              </div>
+            )}
+            <div className="lz-filecap">
+              <span className="lz-mono" title={editorFile.path}>
+                {tildePath(editorFile.path)}
+              </span>
+              <span className="lz-actions" style={{ margin: 0 }}>
+                {kind === "instructions" && (
+                  <button type="button" className="lz-link muted" aria-pressed={preview} onClick={() => setPreview((v) => !v)}>
+                    Vista previa
+                  </button>
+                )}
+                {fieldsFile && fieldsFile.format !== "markdown" && (
+                  <button type="button" className="lz-link muted" aria-pressed={fullText} onClick={() => void flush().then(() => setFullText((v) => !v))}>
+                    Texto completo
+                  </button>
+                )}
+              </span>
+            </div>
+            {preview && kind === "instructions" ? (
+              <div className="lz-md">
+                <Markdown text={texts[editorFile.id] ?? editorFile.text} />
+              </div>
+            ) : ro ? (
+              <Code lines={(bodyMode ? fields[editorFile.id]?.body ?? "" : texts[editorFile.id] ?? editorFile.text).split("\n").map((text) => ({ text, op: " " as const }))} label={`${editorLabel(editorFile)} (solo lectura)`} />
+            ) : (
+              <CodeEditor
+                value={bodyMode ? bodies[editorFile.id] ?? fields[editorFile.id]?.body ?? "" : texts[editorFile.id] ?? editorFile.text}
+                onChange={onEditor}
+                label={editorLabel(editorFile)}
+                errorLine={!bodyMode ? fields[editorFile.id]?.error?.line ?? null : null}
+                describedBy={!bodyMode && fields[editorFile.id]?.error ? errId : undefined}
+                minHeight={short ? 180 : env.full && !env.sheet ? 520 : 300}
+              />
+            )}
+            {!bodyMode && fields[editorFile.id]?.error && (
+              <p id={errId} className="lz-ferr" style={{ marginTop: 6 }}>
+                Línea {fields[editorFile.id].error!.line}: {fields[editorFile.id].error!.message}
+              </p>
+            )}
+            {!preview && <p className="lz-hint">{editorHint(editorFile)}</p>}
+          </>
+        )}
+        {kind === "mcp" && !fullText && fieldsFile && (
+          <div className="lz-filecap">
+            <span className="lz-mono" title={fieldsFile.path}>
+              {tildePath(fieldsFile.path)}
+            </span>
+            <button type="button" className="lz-link muted" aria-pressed={false} onClick={() => setFullText(true)}>
+              Texto completo
+            </button>
+          </div>
+        )}
+        {kind === "hook" && !fullText && !byId("script") && fieldsFile && (
+          <div className="lz-filecap">
+            <span className="lz-muted">Sin script: el hook ejecuta la orden tal cual.</span>
+            <button type="button" className="lz-link muted" aria-pressed={false} onClick={() => setFullText(true)}>
+              Texto completo
+            </button>
+          </div>
+        )}
+        {kind === "agent" && agentData?.contract && (
+          <details className="lz-fold" open={contractOpen} onToggle={(e) => setContractOpen((e.target as HTMLDetailsElement).open)}>
+            <summary>Contrato · {contractText()}</summary>
+            <div className="in">
+              {(agentData.contract.receives ?? []).length > 0 && (
+                <p>
+                  Recibe: <span className="lz-mono">{agentData.contract.receives!.join(", ")}</span>
+                </p>
+              )}
+              {(agentData.contract.returns?.sections ?? []).length > 0 && (
+                <p>
+                  Devuelve: <span className="lz-mono">{agentData.contract.returns!.sections!.join(", ")}</span>
+                </p>
+              )}
+              <p className="lz-hint">El contrato se edita en el texto del archivo.</p>
+            </div>
+          </details>
+        )}
+        {extras.length > 0 && (
+          <div className="lz-block">
+            <h3>Otros archivos de la skill</h3>
+            <p className="lz-hint" style={{ marginTop: 0 }}>
+              Solo lectura en esta versión.{" "}
+              <button type="button" className="lz-link muted" onClick={() => files[0] && api.revealPath(files[0].path.replace(/\/[^/]+$/, "")).catch(() => undefined)}>
+                Mostrar en Finder
+              </button>
+            </p>
+            <ul className="lz-list">
+              {extras.map((f) => (
+                <li key={f.id}>
+                  <button type="button" aria-expanded={extra === f.id} onClick={() => setExtra(extra === f.id ? null : f.id)}>
+                    <span className="lz-mono">{f.label}</span>
+                    <span className="r">{extra === f.id ? "Ocultar" : "Ver"}</span>
+                  </button>
+                  {extra === f.id && <Code lines={f.text.split("\n").map((text) => ({ text, op: " " as const }))} label={`${f.label} (solo lectura)`} />}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </>
+    );
+  };
+
+  function editorLabel(f: PieceFile): string {
+    if (kind === "instructions") return `Texto del bloque ${name}`;
+    if (f.format === "script") return `Script de ${name} (${baseName(f.path)})`;
+    if (!bodyMode) return `Texto completo de ${baseName(f.path)} (${name})`;
+    return `Instrucciones de ${name} (cuerpo de ${baseName(f.path)})`;
+  }
+  function editorHint(f: PieceFile): string {
+    const dest = out.entries.find((e) => e.wholeFile && e.provider === f.id)?.path;
+    if (f.literal && dest) return `Se instala tal cual en ${tildePath(dest)}. Los campos de arriba son la cabecera de este mismo archivo.`;
+    if (kind === "instructions") return "Se suma a las instrucciones en el orden de la lista. Afecta a todos los perfiles que usan este bloque.";
+    if (f.format === "script") return "El hook ejecuta este script. Afecta a todos los perfiles que usan el hook.";
+    return fieldsFile && f === fieldsFile && bodyMode ? "Los campos de arriba son la cabecera de este mismo archivo." : "Es el mismo archivo que los campos: no son dos versiones.";
+  }
+  function contractText(): string {
+    const c = agentData?.contract;
+    const r = c?.receives?.length ?? 0;
+    const s = c?.returns?.sections?.length ?? 0;
+    return `Recibe ${r} ${r === 1 ? "campo" : "campos"} · devuelve ${s} ${s === 1 ? "sección" : "secciones"}`;
+  }
+  function descriptionsDiffer(): boolean {
+    const a = fields.claude?.values.description;
+    const b = fields.codex?.values.description;
+    return a !== undefined && b !== undefined && asText(a).trim() !== asText(b).trim() && (active === "claude" || active === "codex");
+  }
+  function useDescriptionInBoth() {
+    const other = byId(active === "claude" ? "codex" : "claude");
+    if (other) applyField(other, "description", values.description ?? null);
+  }
+
+  const otherKeys = Object.keys(values).filter((k) => !knownKeys(kind, fieldsFile).includes(k) && k !== fieldsFile?.body_key && !k.startsWith("models."));
+  const otherRow = otherKeys.length > 0 && (
+    <div className="f wide">
+      <span className="lz-flabel">Otros campos del archivo</span>
+      <div className="ro">
+        {otherKeys.map((k, i) => (
+          <span key={k}>
+            {i > 0 && " · "}
+            <span className="lz-mono">{k}</span>
+          </span>
+        ))}{" "}
+        <span className="lz-muted">— se editan en el texto</span>
+      </div>
+    </div>
+  );
+
+  function readonlyFields() {
+    const rows: [string, ReactNode][] = [];
+    if (values.description !== undefined) rows.push([kind === "skill" ? "Cuándo se carga" : "Cuándo usarlo", asText(values.description)]);
+    for (const k of knownKeys(kind, fieldsFile)) {
+      if (k === "description" || k === "name" || k === fieldsFile?.body_key || values[k] === undefined) continue;
+      rows.push([KEY_LABEL[k] ?? k, <span className="lz-mono">{asText(values[k])}</span>]);
+    }
+    if (otherKeys.length) rows.push(["Otros campos", <span className="lz-mono">{otherKeys.join(" · ")}</span>]);
+    return rows.length ? (
+      <dl className="lz-kv">
+        {rows.map(([k, v], i) => (
+          <Row key={i} k={k} v={v} />
+        ))}
+      </dl>
+    ) : null;
+  }
+
+  function editableFields(f: PieceFile) {
+    const set = (key: string) => (v: unknown) => applyField(f, key, v);
+    const str = (key: string) => asText(values[key]);
+    if (kind === "agent") {
+      // En agent.toml el modelo vive en la tabla `models`: el núcleo no edita tablas desde los
+      // campos, así que se cambia en el texto (y en «En este perfil» para este perfil).
+      const ps = f.id === "agent" ? [] : ([f.id] as Provider[]);
+      return (
+        <div className="lz-form lz-fields">
+          <Field label="Cuándo usarlo" wide error={descriptionError} hint="El agente principal lee esta frase para decidir si le delega una tarea.">
+            {(id, d) => <textarea id={id} rows={2} aria-describedby={d} aria-invalid={descriptionError ? true : undefined} value={str("description")} onChange={(e) => set("description")(e.target.value)} />}
+          </Field>
+          {ps.map((p) => {
+            const keys = modelKeys(f, p);
+            const over = overrideModel(p);
+            const mv = str(keys.model);
+            return [
+              <Field key={`m${p}`} label={`Modelo en ${client[p]}`} hint={over ? `En este perfil se usa ${over}. Cámbialo en «En este perfil».` : undefined} error={fieldErrors[keys.model]}>
+                {(id, d) => (
+                  <>
+                    <input
+                      id={id}
+                      aria-describedby={d}
+                      list={`${id}-models`}
+                      placeholder="Heredar del agente principal"
+                      value={mv === "inherit" ? "" : mv}
+                      onChange={(e) => set(keys.model)(e.target.value || null)}
+                    />
+                    <datalist id={`${id}-models`}>
+                      {(suggested[p] ?? []).filter((m) => m !== "inherit").map((m) => (
+                        <option key={m} value={m} />
+                      ))}
+                    </datalist>
+                  </>
+                )}
+              </Field>,
+              <Field key={`e${p}`} label={`Esfuerzo en ${client[p]}`} error={fieldErrors[keys.effort]}>
+                {(id, d) => (
+                  <select id={id} aria-describedby={d} value={str(keys.effort)} onChange={(e) => set(keys.effort)(e.target.value || null)}>
+                    <option value="">Heredar</option>
+                    {EFFORTS.map((x) => (
+                      <option key={x} value={x}>
+                        {EFFORT_LABEL[x] ?? x}
+                      </option>
+                    ))}
+                  </select>
+                )}
+              </Field>,
+            ];
+          })}
+          {f.id === "agent" && (
+            <div className="f wide">
+              <span className="lz-flabel">Modelo por cliente</span>
+              <div className="ro">
+                {PROVIDERS.filter((p) => installed(p))
+                  .map((p) => `${client[p]}: ${agentData?.models?.[p]?.model ?? "hereda"}`)
+                  .join(" · ")}{" "}
+                <span className="lz-muted">— tabla models, se edita en el texto</span>
+              </div>
+            </div>
+          )}
+          {otherRow}
+        </div>
+      );
+    }
+    if (kind === "skill") {
+      return (
+        <div className="lz-form lz-fields">
+          <div className="f wide">
+            <span className="lz-flabel">Nombre</span>
+            <div className="ro">
+              <span className="lz-mono">{name}</span> <span className="lz-muted">— es la carpeta de la skill</span>
+            </div>
+          </div>
+          <Field label="Cuándo se carga" wide error={descriptionError} hint="El cliente lee esta frase para decidir si carga la skill.">
+            {(id, d) => <textarea id={id} rows={2} aria-describedby={d} aria-invalid={descriptionError ? true : undefined} value={str("description")} onChange={(e) => set("description")(e.target.value)} />}
+          </Field>
+          {otherRow}
+        </div>
+      );
+    }
+    if (kind === "mcp") {
+      const type = str("type") === "stdio" ? "stdio" : "http";
+      return (
+        <div className="lz-form lz-fields">
+          <div className="f wide">
+            <span className="lz-flabel" id={`${errId}-type`}>
+              Transporte
+            </span>
+            <div className="lz-seg lz-fileseg" role="group" aria-labelledby={`${errId}-type`}>
+              {(["http", "stdio"] as const).map((t) => (
+                <button key={t} type="button" aria-pressed={type === t} onClick={() => set("type")(t)}>
+                  {t}
+                </button>
+              ))}
+            </div>
+          </div>
+          {type === "http" ? (
+            <Field label="URL" wide error={fieldErrors.url}>
+              {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} value={str("url")} onChange={(e) => set("url")(e.target.value || null)} />}
+            </Field>
+          ) : (
+            <>
+              <Field label="Orden" error={fieldErrors.command}>
+                {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} value={str("command")} onChange={(e) => set("command")(e.target.value || null)} />}
+              </Field>
+              <Field label="Argumentos" hint="Separados por espacios." error={fieldErrors.args}>
+                {(id, d) => (
+                  <input
+                    id={id}
+                    className="lz-mono"
+                    aria-describedby={d}
+                    value={Array.isArray(values.args) ? values.args.join(" ") : str("args")}
+                    onChange={(e) => set("args")(e.target.value.trim() ? e.target.value.split(/\s+/).filter(Boolean) : null)}
+                  />
+                )}
+              </Field>
+            </>
+          )}
+          <Field label="Credencial (nombre de la variable)" hint="Reins nunca guarda su valor." error={fieldErrors.bearer_env}>
+            {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} placeholder="MI_SERVICIO_TOKEN" value={str("bearer_env")} onChange={(e) => set("bearer_env")(e.target.value || null)} />}
+          </Field>
+          <Field label="Variables" hint="Separadas por comas." error={fieldErrors.env_vars}>
+            {(id, d) => (
+              <input
+                id={id}
+                className="lz-mono"
+                aria-describedby={d}
+                value={Array.isArray(values.env_vars) ? values.env_vars.join(", ") : str("env_vars")}
+                onChange={(e) => set("env_vars")(e.target.value.trim() ? e.target.value.split(",").map((x) => x.trim()).filter(Boolean) : null)}
+              />
+            )}
+          </Field>
+          {otherRow}
+        </div>
+      );
+    }
+    if (kind === "hook") {
+      return (
+        <div className="lz-form lz-fields">
+          <Field label="Evento" error={fieldErrors.event}>
+            {(id, d) => (
+              <>
+                <input id={id} className="lz-mono" list={`${id}-ev`} aria-describedby={d} value={str("event")} onChange={(e) => set("event")(e.target.value)} />
+                <datalist id={`${id}-ev`}>
+                  {EVENTS.map((ev) => (
+                    <option key={ev} value={ev} />
+                  ))}
+                </datalist>
+              </>
+            )}
+          </Field>
+          <Field label="Filtro" error={fieldErrors.matcher}>
+            {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} placeholder="cualquier herramienta" value={str("matcher")} onChange={(e) => set("matcher")(e.target.value || null)} />}
+          </Field>
+          <Field label="Tiempo máximo (segundos)" error={fieldErrors.timeout}>
+            {(id, d) => <input id={id} inputMode="numeric" aria-describedby={d} value={str("timeout")} onChange={(e) => set("timeout")(/^\d+$/.test(e.target.value) ? Number(e.target.value) : null)} />}
+          </Field>
+          <Field label="Orden" wide error={fieldErrors.command} hint="{dir} es la carpeta del hook en el catálogo.">
+            {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} value={str("command")} onChange={(e) => set("command")(e.target.value)} />}
+          </Field>
+          {otherRow}
+        </div>
+      );
+    }
+    return null;
+  }
+
+  // ---------- pestaña «En este perfil»
+  const profileTab = () => {
+    if (!doc) return null;
+    const ro = !editable;
+    const used = usage !== null;
+    const agentsUsing = (list: "skills" | "mcp" | "hooks") => status.effective.agents.filter((a) => (a.value[list] ?? []).includes(name)).map((a) => a.value.name);
+    const receivers = model.edges.filter((e) => e.to === node?.id && (e.kind === "base" || e.kind === "delegate")).map((e) => model.nodes[e.from]?.name ?? e.from);
+    return (
+      <>
+        <p className="lz-hint" style={{ marginTop: 0 }}>
+          Solo afecta a este perfil. El archivo de la pieza se cambia en «Archivo».
+        </p>
+        {!used && <p className="lz-lead">Este perfil no usa la pieza.</p>}
+        {used && kind !== "instructions" && (
+          <div className="lz-block" style={{ marginTop: 8 }}>
+            <h3>Se instala en</h3>
+            {PROVIDERS.map((p) => (
+              <label key={p} className="lz-check">
+                <input
+                  type="checkbox"
+                  // Al menos un cliente: «ninguno» no es un estado válido (el núcleo lo rechaza).
+                  disabled={ro || (!!providersNow && providersNow.length === 1 && providersNow.includes(p))}
+                  checked={!providersNow || providersNow.includes(p)}
+                  onChange={(e) => {
+                    const cur = providersNow ?? PROVIDERS;
+                    const next = e.target.checked ? [...new Set([...cur, p])] : cur.filter((x) => x !== p);
+                    setProvidersEdit(next.length === PROVIDERS.length ? null : next);
+                  }}
+                />{" "}
+                {client[p]}
+              </label>
+            ))}
+          </div>
+        )}
+        {used && kind === "agent" && (
+          <div className="lz-block">
+            <h3>Modelo en este perfil</h3>
+            {PROVIDERS.filter((p) => installed(p)).map((p) => (
+              <ModelOverride
+                key={p}
+                provider={p}
+                fileModel={fileModel(p)}
+                value={overrideModel(p)}
+                editing={modelEdits[p] !== undefined}
+                allowed={doc.model_override[p] && !ro}
+                suggestions={suggested[p] ?? []}
+                onChange={(v) => setModelEdits((m) => ({ ...m, [p]: v }))}
+              />
+            ))}
+          </div>
+        )}
+        {used && kind === "agent" && agentData && (
+          <div className="lz-block">
+            <h3>Conexiones</h3>
+            {connections(agentData).length === 0 && <p className="lz-hint" style={{ marginTop: 0 }}>Sin piezas propias: usa las del agente principal.</p>}
+            {connections(agentData).length > 0 && (
+              <ul className="lz-list with-actions lz-conn">
+                {connections(agentData).map((c) => (
+                  <li key={c.id}>
+                    <button type="button" onClick={() => model.nodes[c.id] && env.actions.open(c.id)}>
+                      <span>
+                        {c.name} <span className="lz-muted">· {c.what}</span>
+                      </span>
+                      <span className="r">{c.scope}</span>
+                    </button>
+                    {!ro && (
+                      <button
+                        type="button"
+                        className="lz-link muted"
+                        aria-label={`Desconectar ${c.name} de ${name}`}
+                        onClick={async () => {
+                          try {
+                            await api.editComposition(target, { op: "disconnect", kind: c.kind, name: c.name, from: name });
+                            env.actions.changed(`«${c.name}» desconectado de ${name}.`);
+                          } catch (err) {
+                            setSave({ phase: "error", message: errorText(err) });
+                          }
+                        }}
+                      >
+                        Desconectar
+                      </button>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            )}
+            {!ro && (
+              <button type="button" className="lz-btn line" onClick={env.actions.openCatalog}>
+                Añadir una pieza
+              </button>
+            )}
+          </div>
+        )}
+        {used && kind === "agent" && agentData && (
+          <div className="lz-block">
+            <h3>Delegación</h3>
+            <dl className="lz-kv">
+              <Row k="Recibe de" v={receivers.length ? receivers.join(", ") : <span className="lz-muted">Nadie</span>} />
+              <Row k="Delega en" v={agentData.delegates?.length ? agentData.delegates.join(", ") : <span className="lz-muted">Nadie</span>} />
+              {agentData.contract && (
+                <Row
+                  k="Contrato"
+                  v={
+                    <>
+                      {contractText()}{" "}
+                      <button
+                        type="button"
+                        className="lz-link"
+                        onClick={() => {
+                          setTab("file");
+                          setContractOpen(true);
+                        }}
+                      >
+                        Ver
+                      </button>
+                    </>
+                  }
+                />
+              )}
+            </dl>
+          </div>
+        )}
+        {used && kind !== "agent" && kind !== "instructions" && (
+          <div className="lz-block">
+            <h3>Para quién</h3>
+            {(() => {
+              const list = kind === "skill" ? agentsUsing("skills") : kind === "mcp" ? agentsUsing("mcp") : agentsUsing("hooks");
+              const exclusive = node?.data.kind === "mcp" && node.data.mcp.exclusive;
+              return (
+                <dl className="lz-kv">
+                  <Row k="Alcance" v={exclusive ? `Solo ${list.join(", ") || "un subagente"}` : "Para todos"} />
+                  {kind === "skill" && list.length > 0 && <Row k="Precargada en" v={list.join(", ")} />}
+                  {kind === "mcp" && node?.data.kind === "mcp" && node.data.mcp.codex_fallback && (
+                    <Row k="En Codex" v={node.data.mcp.codex_fallback === "global" ? "Para todos (Codex no lo limita a un subagente)" : "No se instala"} />
+                  )}
+                  {kind === "hook" && <Row k="En Codex" v="Solo para todos" />}
+                </dl>
+              );
+            })()}
+          </div>
+        )}
+      </>
+    );
+  };
+
+  function connections(a: NonNullable<typeof agentData>) {
+    const mcpAll = status.effective.mcp;
+    return [
+      ...(a.skills ?? []).map((s) => ({ id: `skill:${s}`, kind: "skill" as PieceKind, name: s, what: "skill precargada", scope: "Solo este subagente" })),
+      ...(a.mcp ?? []).map((m) => ({
+        id: `mcp:${m}`,
+        kind: "mcp" as PieceKind,
+        name: m,
+        what: "MCP",
+        scope: mcpAll.find((x) => x.value.name === m)?.value.exclusive ? "Solo este subagente · Codex no lo puede limitar" : "Para todos",
+      })),
+      ...(a.hooks ?? []).map((h) => ({ id: `hook:${h}`, kind: "hook" as PieceKind, name: h, what: "hook", scope: "Solo este subagente · Claude Code" })),
+    ];
+  }
+
+  // ---------- pie
+  const reasonId = `${errId}-reason`;
+  const saving = save.phase === "saving";
+  const reason = errors.length ? `Corrige ${errors.length} ${errors.length === 1 ? "error" : "errores"} para guardar` : "Sin cambios";
+  const footer = !doc ? null : !editable ? (
+    <div className="lz-pf">
+      <span className="state">Solo lectura</span>
+      {probeable && node && (
+        <button type="button" className="lz-btn line" onClick={() => env.actions.probe(node)}>
+          Probar
+        </button>
+      )}
+    </div>
+  ) : (
+    <div className="lz-pf">
+      {saveWarnings.length > 0 && (
+        <div className="lz-note warn" role="status">
+          <Icon name="tri" />
+          <div className="grow">Guardado, con avisos: {saveWarnings.join(" ")}</div>
+        </div>
+      )}
+      {doc.used_by.length > 0 && (
+        <p className="shared">
+          También la usa {doc.used_by.length === 1 ? "el perfil" : "los perfiles"} {doc.used_by.map((p) => `«${p}»`).join(", ")}: el cambio del archivo le llega también.
+        </p>
+      )}
+      {dirty ? (
+        <span className="state dirty">
+          {dirtyCount} {dirtyCount === 1 ? "cambio sin guardar" : "cambios sin guardar"}
+        </span>
+      ) : savedLive && !pendingApply ? (
+        <span className="state">Guardado · ya está activo en los clientes</span>
+      ) : pendingApply ? (
+        <span className="state">
+          Guardado en Reins · falta aplicar{" "}
+          <button type="button" className="lz-link" onClick={env.actions.review}>
+            Revisar y aplicar
+          </button>
+        </span>
+      ) : (
+        <span className="state">Al día en Reins</span>
+      )}
+      {dirty && (
+        <button type="button" className="lz-link" aria-pressed={diffOn} onClick={() => void flush().then(() => { setTab("file"); setDiffOn((v) => !v); })}>
+          Ver cambios
+        </button>
+      )}
+      {dirty ? (
+        <button type="button" className="lz-btn line" onClick={discard} disabled={saving}>
+          Descartar
+        </button>
+      ) : (
+        <button type="button" className="lz-btn" onClick={() => env.actions.ask(node)}>
+          Pedir un cambio
+        </button>
+      )}
+      {!(pendingApply && !dirty) && (
+        <button type="button" className="lz-btn primary" disabled={!dirty || errors.length > 0 || saving} aria-describedby={!dirty || errors.length ? reasonId : undefined} onClick={() => void doSave()}>
+          {saving ? (
+            <>
+              Guardando…{Date.now() - (save as { since: number }).since > 2000 && <> <Elapsed start={(save as { since: number }).since} /> s</>}
+            </>
+          ) : (
+            <>
+              Guardar <kbd className="lz-kbd-in">⌘S</kbd>
+            </>
+          )}
+        </button>
+      )}
+      <span id={reasonId} className="lz-sr">
+        {reason}
+      </span>
+    </div>
+  );
+
+  const bottom = (
+    <>
+      {changed && (
+        <div className="lz-note err lz-pnote" role="alert">
+          <Icon name="error" />
+          <div className="grow">
+            <b>Cambió mientras editabas.</b> Alguien guardó otra versión de este archivo. No se ha guardado nada.
+            <div className="lz-actions" style={{ marginTop: 6 }}>
+              <button
+                type="button"
+                className="lz-btn line"
+                aria-expanded={!!changed.theirs}
+                onClick={async () => {
+                  if (changed.theirs) return setChanged({ ...changed, theirs: null });
+                  try {
+                    setChanged({ ...changed, theirs: await api.readPiece(target, kind, name) });
+                  } catch (err) {
+                    setSave({ phase: "error", message: errorText(err) });
+                  }
+                }}
+              >
+                Ver las dos versiones
+              </button>
+              <button type="button" className="lz-link" onClick={discard}>
+                Recargar y perder mis cambios
+              </button>
+              <button type="button" className="lz-link" onClick={() => void doSave(true)}>
+                Guardar encima
+              </button>
+            </div>
+            {changed.theirs && (
+              <div className="lz-twover">
+                {changed.ids.map((id) => {
+                  const theirs = changed.theirs!.files.find((f) => f.id === id);
+                  return (
+                    <div key={id}>
+                      <p className="lz-hint">{theirs?.label ?? id}: − la otra versión · + la tuya</p>
+                      <Code lines={compact(lineDiff(theirs?.text ?? "", texts[id] ?? ""), 2)} />
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+      {save.phase === "error" && (
+        <div className="lz-note err lz-pnote" role="alert">
+          <Icon name="error" />
+          <div className="grow">{save.message}</div>
+        </div>
+      )}
+      {env.exit && dirty && (
+        <ExitConfirm
+          name={name}
+          onKeep={env.onExitCancel}
+          onDiscard={() => {
+            const run = env.exit!;
+            discard();
+            run();
+          }}
+          onSave={async () => {
+            const run = env.exit!;
+            if (await doSave()) run();
+          }}
+        />
+      )}
+      {footer}
+      <span className="lz-sr" role="status">
+        {announce}
+      </span>
+    </>
+  );
+
+  // ---------- composición
+  const hasProfileTab = kind !== "instructions";
+  const twoColumns = env.full && !env.sheet && !env.oneColumn;
+  const tabs = [
+    { id: "file", label: "Archivo" },
+    ...(hasProfileTab && !twoColumns ? [{ id: "profile", label: "En este perfil" }] : []),
+    { id: "out", label: "Lo que se escribe" },
+  ];
+  const current = tabs.some((t) => t.id === tab) ? tab : "file";
+  const content =
+    loadError !== null ? (
+      <div className="lz-note err" role="alert">
+        <Icon name="error" />
+        <div className="grow">
+          No se pudo leer {name}: {loadError}
+          <div className="lz-actions">
+            <button type="button" className="lz-link" onClick={() => setReload((r) => r + 1)}>
+              Reintentar
+            </button>
+          </div>
+        </div>
+      </div>
+    ) : !doc ? (
+      <p className="lz-hint" role="status">
+        Leyendo {name}… <Loading since={loadingSince} />
+      </p>
+    ) : current === "file" ? (
+      fileTab()
+    ) : current === "profile" ? (
+      profileTab()
+    ) : (
+      <OutTab out={out} literal={editable ? (op) => literalFor(op) !== null : () => false} onTakeOver={env.actions.takeOver} onBringDisk={(op) => void bringDisk(op)} />
+    );
+
+  const panelTabs = (
+    <Tabs tabs={tabs} current={current} onChange={(t) => { setTab(t); setDiffOn(false); }} idPrefix="pv" label={`Secciones de ${name}`} />
+  );
+  const tabPanel = (
+    <div className="lz-pb" id={`pv-${current}`} role="tabpanel" aria-labelledby={`pv-tab-${current}`}>
+      {content}
+    </div>
+  );
+
+  return (
+    <>
+      <PieceHead env={env} title={name} meta={meta} titleRef={title} menu={menu} menuLabel={`Más acciones de ${name}`} />
+      {env.sheet ? (
+        <div className="lz-pb">
+          {notes}
+          {summaryBlock}
+        </div>
+      ) : twoColumns ? (
+        <div className="lz-piece-grid">
+          <aside aria-label="En este perfil">
+            {notes}
+            {summaryBlock}
+            {hasProfileTab && (
+              <>
+                <h3 className="lz-gh3">En este perfil</h3>
+                {profileTab()}
+              </>
+            )}
+            {kind === "instructions" && <InstructionsNav env={env} current={name} />}
+          </aside>
+          <div>
+            {panelTabs}
+            {tabPanel}
+            {bottom}
+          </div>
+        </div>
+      ) : env.full && env.oneColumn ? (
+        // Pantalla completa en una columna (ventana mínima): el resumen se desplaza con el
+        // contenido para dejar sitio al editor.
+        <>
+          <div className="lz-pb lz-onecol">
+            <div className="lz-piece-sum inline">
+              {notes}
+              {summaryBlock}
+            </div>
+            {panelTabs}
+            <div id={`pv-${current}`} role="tabpanel" aria-labelledby={`pv-tab-${current}`}>
+              {content}
+            </div>
+          </div>
+          {bottom}
+        </>
+      ) : (
+        <>
+          <div className="lz-piece-sum">
+            {notes}
+            {summaryBlock}
+          </div>
+          {panelTabs}
+          {tabPanel}
+          {bottom}
+        </>
+      )}
+    </>
+  );
+}
+
+/** «Leyendo…» con los segundos transcurridos a partir de 2 s. */
+function Loading({ since }: { since: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, []);
+  return now - since > 2000 ? <>{Math.floor((now - since) / 1000)} s</> : null;
+}
+
+/** Modelo que sustituye el perfil a la pieza en un cliente (D2). */
+function ModelOverride({
+  provider,
+  fileModel,
+  value,
+  editing,
+  allowed,
+  suggestions,
+  onChange,
+}: {
+  provider: Provider;
+  fileModel: string | null;
+  value: string | null;
+  editing: boolean;
+  allowed: boolean;
+  suggestions: string[];
+  onChange: (value: string | null) => void;
+}) {
+  const id = useId();
+  const reasonId = `${id}-why`;
+  if (value !== null || editing) {
+    return (
+      <div className="lz-form" style={{ marginBottom: 8 }}>
+        <label htmlFor={id}>
+          {client[provider]}: se sustituye solo en este perfil
+        </label>
+        <div className="lz-inline">
+          <input id={id} list={`${id}-l`} value={value ?? ""} placeholder={fileModel ?? "modelo"} onChange={(e) => onChange(e.target.value)} />
+          <datalist id={`${id}-l`}>
+            {suggestions.filter((m) => m !== "inherit").map((m) => (
+              <option key={m} value={m} />
+            ))}
+          </datalist>
+          <button type="button" className="lz-link muted" onClick={() => onChange(null)}>
+            Quitar la sustitución
+          </button>
+        </div>
+      </div>
+    );
+  }
+  return (
+    <p className="lz-hint" style={{ margin: "0 0 6px" }}>
+      {client[provider]}: usa el del archivo ({fileModel ?? "hereda"}).{" "}
+      <button type="button" className="lz-link" disabled={!allowed} aria-describedby={allowed ? undefined : reasonId} onClick={() => onChange(fileModel ?? "")}>
+        Sustituirlo solo aquí
+      </button>
+      {!allowed && (
+        <span id={reasonId} className="lz-block-hint">
+          {" "}
+          Se instala desde su archivo nativo tal cual: la sustitución no se aplicaría.
+        </span>
+      )}
+    </p>
+  );
+}
+
+/** Pestaña «Lo que se escribe»: destinos de la pieza en cada cliente y su estado. */
+export function OutTab({
+  out,
+  literal,
+  onTakeOver,
+  onBringDisk,
+  emptyText = "Esta pieza no escribe archivos en los clientes con este perfil.",
+}: {
+  out: ReturnType<typeof usePieceFiles>;
+  literal: (op: Op) => boolean;
+  onTakeOver: (op: Op) => void;
+  onBringDisk: (op: Op) => void;
+  emptyText?: string;
+}) {
+  const { entries, current, setCurrent, entry, disk } = out;
+  if (entries.length === 0) return <p className="lz-hint" style={{ marginTop: 0 }}>{emptyText}</p>;
+  const view = entry ? entryView(entry, disk) : null;
+  const link = entry && entry.id.endsWith("#link");
+  return (
+    <>
+      <ul className="lz-list lz-out">
+        {entries.map((e) => (
+          <li key={e.id}>
+            <button type="button" aria-current={e.id === current} onClick={() => setCurrent(e.id)} title={e.path}>
+              <span className="nm">
+                <span className="lz-mono">{tildePath(e.path.replace(/#.*/, ""))}</span>
+                <small>
+                  {client[e.provider]} · {e.label}
+                </small>
+              </span>
+              <span className={e.op === "conflict" ? "r warn" : "r"}>{entryState(e)}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      {entry && view && (
+        <>
+          <div className="lz-d-cap">
+            <span>{view.caption}</span>
+            <button type="button" className="lz-link muted" onClick={() => api.revealPath(entry.path.replace(/#.*/, "")).catch(() => undefined)}>
+              Mostrar en Finder
+            </button>
+          </div>
+          {entry.op === "conflict" && entry.source && (
+            <div className="lz-actions" style={{ marginBottom: 8 }}>
+              <button type="button" className="lz-btn line" title="No escribe nada todavía: al aplicar, lo que hay en el disco se guarda en el respaldo." onClick={() => onTakeOver(entry.source!)}>
+                Sustituir por la versión de Reins
+              </button>
+              {literal(entry.source) && (
+                <button type="button" className="lz-link" onClick={() => onBringDisk(entry.source!)}>
+                  Traer lo del disco a la pieza
+                </button>
+              )}
+            </div>
+          )}
+          {view.lines ? (
+            <Code lines={entry.tag || entry.op === "conflict" ? compact(view.lines, 6) : view.lines} label={`${entry.label} en ${client[entry.provider]}`} />
+          ) : (
+            <p className="lz-hint">{link ? "Es un enlace a la carpeta del catálogo: no tiene contenido propio." : "Sin vista previa: es una carpeta o una entrada sin contenido propio."}</p>
+          )}
+        </>
+      )}
+    </>
+  );
+}
+
+
+/** Columna de bloques de instrucciones en pantalla completa: lista a la izquierda y el bloque
+ * abierto a la derecha (propuesta §4.5). Cada fila abre su bloque en la misma vista. */
+function InstructionsNav({ env, current }: { env: PieceEnv; current: string }) {
+  const { blocks } = useInstructionBlocks(env.target, 0);
+  if (!blocks || blocks.length < 2) return null;
+  return (
+    <>
+      <h3 className="lz-gh3">Bloques en orden de carga</h3>
+      <ul className="lz-list" aria-label="Bloques de instrucciones">
+        {blocks.map((b, i) => (
+          <li key={b.name}>
+            <button
+              type="button"
+              aria-current={b.name === current ? "true" : undefined}
+              onClick={() => b.name !== current && env.actions.open(`instr:${b.name}`, { kind: "parent", id: "instructions", label: "Instrucciones" })}
+            >
+              <span>
+                {i + 1}. {b.name}
+              </span>
+              <span className="r">{b.locked ? "Política · solo lectura" : "Perfil"}</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </>
+  );
+}

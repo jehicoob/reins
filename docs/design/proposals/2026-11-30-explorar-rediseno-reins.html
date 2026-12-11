@@ -1,0 +1,921 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tres caminos</title>
+<!--
+  Tablero de la operación `explore` de ui-design (versión 4).
+  Archivo local y sin red: no carga fuentes, imágenes ni scripts externos. Las tipografías se
+  nombran y se muestran con su alternativa del sistema. Rellenar SOLO el bloque JSON `#data`;
+  el resto dibuja el tablero y calcula sus comprobaciones (contraste, divergencia visible entre
+  caminos, textos cortados, señales de texto generado y campos que faltan). Las muestras se
+  dibujan en un lienzo fijo de 420 px que se escala, así que se ven igual en cualquier ancho.
+-->
+<style>
+  :root {
+    --page: #f5f5f2; --panel: #ffffff; --line: #d9d9d2; --text: #1c1c1a; --muted: #5f5f58;
+    --warn-bg: #fff4e0; --warn-text: #7a4a00; --ok-text: #1b6b3a; --bad-text: #a1261b;
+    color-scheme: light;
+    font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root:not([data-theme="light"]) {
+      --page: #141413; --panel: #1c1c1a; --line: #34342f; --text: #ecece6; --muted: #a8a89f;
+      --warn-bg: #3a2a0c; --warn-text: #f3c776; --ok-text: #7fd6a0; --bad-text: #ff9a8f;
+      color-scheme: dark;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--page); color: var(--text); font-size: 14px; line-height: 1.5; }
+  main { max-width: 1360px; margin: 0 auto; padding: 32px 16px 56px; display: grid; gap: 32px; }
+  h1 { margin: 0; font-size: 22px; font-weight: 600; line-height: 1.25; }
+  h2 { margin: 0; font-size: 16px; font-weight: 600; }
+  h3 { margin: 0 0 4px; font-size: 13px; font-weight: 600; }
+  p { margin: 0; }
+  ul { margin: 0; padding-left: 18px; }
+  .lede { color: var(--muted); max-width: 80ch; }
+  .lede strong { color: var(--text); font-weight: 600; }
+
+  .context { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+  .context section { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; }
+  .context li + li { margin-top: 4px; }
+  .context .empty { color: var(--muted); }
+
+  .paths { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .path { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; min-width: 0; }
+  .path.is-rec { border-color: var(--text); }
+  .path > header { padding: 16px; display: grid; gap: 4px; }
+  .path .letter { font-size: 12px; color: var(--muted); display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+  .badge { font-size: 12px; font-weight: 600; color: var(--text); padding: 0 8px; border: 1px solid currentColor; border-radius: 6px; }
+  .thesis { color: var(--muted); }
+
+  /* Muestra: un dibujo del camino, no una interfaz real */
+  figure { margin: 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+  figcaption { font-size: 12px; color: var(--muted); padding: 6px 16px; border-top: 1px solid var(--line); }
+  /* La muestra se dibuja en un lienzo fijo de 420 px y se escala a la columna: se ve igual en
+     cualquier ancho del tablero y sus comprobaciones no dependen de la ventana. */
+  .stage { height: 360px; overflow: hidden; position: relative; }
+  .canvas { position: absolute; top: 0; left: 0; width: 420px; height: 360px; overflow: hidden; transform-origin: 0 0; }
+  .canvas.is-workspace { height: 400px; }
+  .band { padding: 8px 16px; font-size: 12px; font-weight: 600; }
+  .phone-row { display: flex; gap: 12px; align-items: flex-start; padding: 12px 16px; border-top: 1px solid var(--line); }
+  .phone { width: 150px; height: 236px; flex: none; border-radius: 16px; overflow: hidden; position: relative; border: 3px solid var(--text); }
+  .phone-note { font-size: 12px; color: var(--muted); min-width: 0; }
+  .btn { display: inline-block; border-radius: 6px; padding: 8px 14px; font-weight: 600; font-size: 13px; line-height: 1.2; }
+  .ph { display: grid; place-items: center; text-align: center; padding: 8px; font-size: 11px; line-height: 1.3; overflow: hidden; }
+  .clamp2, .clamp3, .clamp4 { display: -webkit-box; -webkit-box-orient: vertical; overflow: hidden; }
+  .clamp2 { -webkit-line-clamp: 2; } .clamp3 { -webkit-line-clamp: 3; } .clamp4 { -webkit-line-clamp: 4; }
+
+  .swatches { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); }
+  .swatch { min-height: 52px; padding: 4px 6px; display: grid; align-content: end; font-size: 10px; line-height: 1.25; overflow-wrap: anywhere; }
+  .swatch b { font-weight: 600; }
+  .semantic { display: flex; flex-wrap: wrap; gap: 6px 12px; padding: 8px 16px; font-size: 12px; border-bottom: 1px solid var(--line); }
+
+  dl { margin: 0; padding: 16px; display: grid; grid-template-columns: 104px minmax(0, 1fr); gap: 8px 12px; }
+  dt { color: var(--muted); }
+  dd { margin: 0; min-width: 0; overflow-wrap: anywhere; }
+
+  .decide { display: grid; grid-template-columns: minmax(0, 3fr) minmax(0, 2fr); gap: 16px; align-items: start; }
+  .box { background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 16px; display: grid; gap: 8px; }
+  .question { font-size: 16px; font-weight: 600; }
+  .note { font-size: 12px; color: var(--muted); }
+  .checks li { list-style: none; margin-left: -18px; }
+  .ok { color: var(--ok-text); }
+  .bad { color: var(--bad-text); }
+  .warn { background: var(--warn-bg); color: var(--warn-text); border-radius: 6px; padding: 8px 12px; }
+
+  @media (max-width: 1100px) {
+    .paths { grid-template-columns: minmax(0, 1fr); max-width: 640px; }
+    .decide { grid-template-columns: minmax(0, 1fr); }
+  }
+  @media (max-width: 760px) { .context { grid-template-columns: minmax(0, 1fr); } }
+  @media (max-width: 420px) {
+    .swatches { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+    dl { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+    dd { margin-bottom: 8px; }
+    .phone-row { flex-direction: column; }
+  }
+</style>
+</head>
+<body>
+<main>
+  <header style="display:grid;gap:8px">
+    <h1 id="topic">Tres caminos</h1>
+    <p class="lede" id="lede"></p>
+  </header>
+  <div class="context" id="context"></div>
+  <div class="paths" id="paths" role="list" aria-label="Caminos"></div>
+  <div class="decide">
+    <section class="box" id="decide" aria-labelledby="decide-h"><h2 id="decide-h">Elegir</h2></section>
+    <section class="box" id="checks" aria-labelledby="checks-h" aria-live="polite"><h2 id="checks-h">Comprobaciones del tablero</h2><div id="checks-body"></div></section>
+  </div>
+</main>
+
+<!--
+  Esquema de #data (todo en español salvo ids y claves):
+  topic, brief      nombre de la idea y una frase: qué es, para quién y la acción principal
+  short_name        opcional: nombre corto (≤ 20 caracteres) para la barra lateral de workspace
+  slug              minúsculas ASCII y guiones, ≤ 40 caracteres, sin fecha; el archivo es <date>-explorar-<slug>.html
+  fonts             opcional: archivos de fuente que el proyecto YA tiene, [{ family, src, weight? }], con src
+                    relativo al tablero (nunca http/https); si no hay, se usan las instaladas o la alternativa
+  date              AAAA-MM-DD
+  kind              uno de kinds.md            function  operar | persuadir | leer
+  devices           ["escritorio"] o ["escritorio", "movil"]: en operar, el móvil es la segunda superficie o papel;
+                    en persuadir y leer, la misma página vista en el móvil (miniatura)
+  from_user         frases o datos que dio el usuario (sus ejemplos cuentan)
+  assumptions       lo decidido sin confirmar  open_questions  lo que cambia el diseño y sigue abierto
+  recommendation_reason, question
+  paths[]:
+    letter, name, thesis, recommended
+    palette         copiar de palettes.json: id, bg, surface, ink, muted, accent, accentInk,
+                    accent_as_text, accent_as_ui, semantic, fields (si tiene)
+    type            copiar de type.json: id, class, display, text (objeto o solo la familia), fallback; añadir why
+    layout          photo-hero | split | editorial | catalog | app-frame | workspace | reading
+    structure       solo workspace: tabla | rejilla | bandeja | columnas | linea
+    navigation      solo workspace: lateral | superior | ninguna (por defecto lateral)
+    status_style    etiquetas de estado: contorno | relleno | punto (por defecto contorno)
+    search          solo workspace: false si la pantalla no lleva buscador
+    density         baja | media | alta        imagery  { kind: foto | captura | ilustracion | ninguna, what }
+    composition     la composición en una frase
+    samples         con los sustantivos del caso: { nav: [..] (barra o menú), columns: [..] (rejilla, ≤ 4),
+                    rows: [{ name, state: success|warning|info|error, label }], detail: [..] (bandeja) }
+                    — en catalog, rows son las piezas y label su precio o dato
+    voice           persuadir y leer: title, sub, cta · operar: screen, empty, cta, error · siempre: register (y register_note si es propio)
+    mobile          si devices incluye "movil": operar { screen, rows: [texto o { name, state, label }], cta, note } · persuadir y leer { note } (screen y cta opcionales)
+    moment          { name, where, still }    avoids, risks
+-->
+<script type="application/json" id="data">
+{
+  "topic": "Rediseño de Reins",
+  "short_name": "Reins",
+  "slug": "rediseno-reins",
+  "date": "2026-11-30",
+  "brief": "App de escritorio de código abierto para que un equipo configure sus harnesses de Claude Code y Codex (política, perfil, subagentes, MCP, skills) y trabaje con varias sesiones de esos harnesses a la vez.",
+  "kind": "producto-app",
+  "function": "operar",
+  "devices": [
+    "escritorio"
+  ],
+  "from_user": [
+    "«Para quién: mi equipo y otros usuarios; será de código abierto.»",
+    "«Me gusta trabajar con varias sesiones a la vez, interactuar directamente con los harnesses propios de Claude o Codex, ver los subagentes, y una interfaz limpia y bien pensada.»",
+    "«Sin reglas obligatorias ni prohibidas de estilo por ahora.» y «Sorpréndeme.»",
+    "Sobre la interfaz actual: «poco intuitiva, no explica muchas cosas, no se entiende»; no muestra qué archivos genera Reins, dónde ni de dónde sale cada valor.",
+    "El grafo de la vista de estructura (React Flow) no gustó nada: queda descartado.",
+    "Quiere algo moderno, como una plataforma tipo Vercel o la consola de AWS, con Orca y herdr como ejemplo de trabajo con varias sesiones."
+  ],
+  "assumptions": [
+    "Tipo producto-app y no herramienta interna: lo usarán personas de fuera del equipo que eligen usarlo (código abierto).",
+    "Solo escritorio (Tauri en macOS y Linux); la ventana estrecha se trata como adaptación, no como móvil.",
+    "Títulos de sesión, archivos, subagentes, MCP, skills y líneas de config.toml de las muestras son ejemplos sacados de la especificación y del núcleo de Reins, no datos del usuario.",
+    "Se rompe con el DESIGN.md actual (grafito y acero) porque el usuario pidió un rediseño completo; ningún camino conserva su identidad.",
+    "Las tipografías propuestas no están instaladas en este equipo: el tablero las enseña con su alternativa del sistema, y el contenido de archivos y terminal sale en letra proporcional aunque el diseño lo pide en monoespaciada.",
+    "Límites de la plantilla del tablero: la muestra de B omite el riel de sesiones y enseña solo la mesa (panel de chat, panel de terminal e inspector de subagentes) en columnas; los estados usan siempre un punto redondo, aunque el diseño pide una forma por estado; el texto «Buscar (campo con foco)» es un marcador fijo de la plantilla.",
+    "En las muestras de A y C, el origen o la capa se ven como etiquetas en tinta (Política, Perfil, Ajeno) y no con colores de estado; los tintes de capa de C están en la especificación."
+  ],
+  "open_questions": [
+    "¿Con qué pantalla debe abrirse Reins cada día: las sesiones (B) o el estado del harness (A y C)?",
+    "¿Entran ya en el rediseño los worktrees de git por sesión (decisión D7 aplazada)? Cambian cómo se agrupan las sesiones.",
+    "¿Tema claro, oscuro o ambos desde la primera versión? Los tres caminos necesitan su pareja, pero cuesta el doble de validación."
+  ],
+  "recommendation_reason": "B pone delante lo que el usuario dice hacer cada día: varias sesiones a la vez, la terminal nativa del harness y los subagentes a la vista; la configuración se abre como un panel más junto a la sesión, así que «de dónde sale este valor» y los archivos generados se ven sin salir del trabajo. B conserva lo que ya funciona de la vista Trabajar actual (estados de sesión, permisos en línea, árbol de subagentes, archivos tocados) y rehace lo criticado: Configurar pasa a paneles junto a la sesión, con paneles divisibles, una franja con el harness de cada sesión y un esquema por cliente en lugar del grafo. Frente a A, el prudente (consola con ayuda contextual, la más fácil de entender para quien llega nuevo), B sacrifica descubribilidad para quien solo quiere configurar y obliga a cuidar mucho el primer uso y la densidad. C es la apuesta más atrevida y la que mejor responde a «no muestra archivos», pero subordina las sesiones y necesita un cambio en el núcleo. Mezcla razonable: B con el panel de ayuda «Info» y la columna «Origen» de A.",
+  "question": "¿Cuál te representa mejor: A, B o C? También puedes mezclar (por ejemplo, «B con el panel de ayuda de A» o «A con los archivos anotados de C»).",
+  "paths": [
+    {
+      "letter": "A",
+      "name": "Consola de recursos",
+      "thesis": "Reins como una consola tipo Vercel o AWS: cada pieza del harness es un recurso con su página, su origen y sus archivos, y un panel de ayuda explica lo que se está viendo.",
+      "recommended": false,
+      "palette": {
+        "id": "cool-white-slate",
+        "bg": "#f7f9fa",
+        "surface": "#ecf0f2",
+        "ink": "#1f3038",
+        "muted": "#5d6b72",
+        "accent": "#0d7480",
+        "accentInk": "#ffffff",
+        "accent_as_text": true,
+        "accent_as_ui": true,
+        "semantic": {
+          "error": "#c02d2d",
+          "success": "#217342",
+          "warning": "#8c5a10",
+          "info": "#2d64b6"
+        }
+      },
+      "type": {
+        "id": "geist",
+        "class": "neo-grotesk",
+        "display": "Geist",
+        "text": "Geist",
+        "fallback": {
+          "display": "\"Helvetica Neue\", Helvetica, Arial, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+          "text": "\"Helvetica Neue\", Helvetica, Arial, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+        },
+        "why": "Grotesca exacta y sobria, con Geist Mono como pareja para rutas y TOML; es la familia de la consola de Vercel que el usuario puso de ejemplo, usada aquí sin su negro ni su marca."
+      },
+      "layout": "workspace",
+      "structure": "bandeja",
+      "navigation": "superior",
+      "status_style": "contorno",
+      "density": "media",
+      "imagery": {
+        "kind": "ninguna",
+        "what": "Sin imágenes: el contenido son tablas de recursos y archivos"
+      },
+      "samples": {
+        "nav": [
+          "Harness",
+          "Perfiles",
+          "Biblioteca",
+          "Sesiones"
+        ],
+        "rows": [
+          {
+            "name": "context7 · MCP",
+            "state": "politica",
+            "label": "Origen: Política"
+          },
+          {
+            "name": "reviewer · subagente",
+            "state": "perfil",
+            "label": "Origen: Perfil"
+          },
+          {
+            "name": "pytest-skill · skill",
+            "state": "info",
+            "label": "Anulado por la política"
+          }
+        ],
+        "detail": [
+          "Info · Lo fija la política del equipo y gana a tu perfil.",
+          "Archivos: ~/.claude.json y ~/.codex/config.toml",
+          "Estado: verificado con «Probar»"
+        ]
+      },
+      "composition": "Barra superior con pestañas (la marca «Reins» lleva al Resumen) y selector de alcance (política y perfil activo); debajo, la lista de recursos con su origen y, a la derecha, el panel «Info» del recurso seleccionado: qué es, de dónde sale, en qué archivos acaba y si el cliente lo cargó.",
+      "voice": {
+        "register": "institucional-claro",
+        "screen": "Harness",
+        "empty": "Este perfil aún no declara subagentes, MCP ni skills. Añade el primero o importa tu configuración actual.",
+        "cta": "Revisar cambios",
+        "error": "No se aplicó: ~/.claude/settings.json cambió fuera de Reins desde la última aplicación. Revisa la diferencia antes de sobrescribirlo."
+      },
+      "moment": {
+        "name": "Progreso honesto",
+        "where": "Aplicar cambios: cada archivo pasa por respaldo, escritura y verificación con su paso real",
+        "still": "La lista de archivos con el texto del paso actual"
+      },
+      "avoids": "El grafo de nodos, el panel lateral con once entradas planas y los «hereda» sin valor.",
+      "risks": "Se parece a muchas consolas y puede quedar genérico; Sesiones es una pestaña más, así que trabajar con varias sesiones a la vez es menos fluido que en B."
+    },
+    {
+      "letter": "B",
+      "name": "Mesa de sesiones",
+      "thesis": "Reins como un multiplexor tipo Orca o herdr: las sesiones de Claude Code y Codex ocupan paneles en paralelo y la configuración del harness se abre como un panel más al lado del trabajo.",
+      "recommended": true,
+      "palette": {
+        "id": "green-black-bone",
+        "bg": "#161c1a",
+        "surface": "#1f2725",
+        "ink": "#e3e2da",
+        "muted": "#8e948d",
+        "accent": "#9fc7b8",
+        "accentInk": "#161c1a",
+        "accent_as_text": true,
+        "accent_as_ui": true,
+        "semantic": {
+          "error": "#df7575",
+          "success": "#39c671",
+          "warning": "#e69419",
+          "info": "#6895d9"
+        }
+      },
+      "type": {
+        "id": "plex",
+        "class": "neo-grotesk",
+        "display": "IBM Plex Sans",
+        "text": "IBM Plex Sans",
+        "fallback": {
+          "display": "\"Helvetica Neue\", Helvetica, Arial, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+          "text": "\"Helvetica Neue\", Helvetica, Arial, system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+        },
+        "why": "Familia técnica con IBM Plex Mono de la misma casa: la prosa del chat va en Plex Sans y la terminal, las rutas y las filas de herramientas en Plex Mono, con métricas que encajan."
+      },
+      "layout": "workspace",
+      "structure": "columnas",
+      "navigation": "ninguna",
+      "status_style": "punto",
+      "density": "alta",
+      "imagery": {
+        "kind": "ninguna",
+        "what": "Sin imágenes: terminal, chat y archivos"
+      },
+      "samples": {
+        "nav": [
+          "Sesiones",
+          "Harness",
+          "Biblioteca",
+          "Cambios"
+        ],
+        "rows": [
+          {
+            "name": "Chat · Claude",
+            "state": "warning",
+            "label": "Validar login"
+          },
+          {
+            "name": "Pide: pnpm test",
+            "state": "warning",
+            "label": "Validar login"
+          },
+          {
+            "name": "Terminal · Codex",
+            "state": "info",
+            "label": "Pasar a Vitest"
+          },
+          {
+            "name": "$ pnpm vitest",
+            "state": "info",
+            "label": "Pasar a Vitest"
+          },
+          {
+            "name": "ui-designer",
+            "state": "subagentes",
+            "label": "Subagentes"
+          },
+          {
+            "name": "browser-tester",
+            "state": "subagentes",
+            "label": "Subagentes"
+          }
+        ]
+      },
+      "composition": "Mesa de paneles: a la izquierda, el chat de «Validar login» con su petición de permiso; en el centro, la terminal de «Pasar a Vitest»; a la derecha, el inspector con los subagentes en vivo de la sesión enfocada. El riel de sesiones (omitido en la muestra) y la configuración se abren como un panel más.",
+      "voice": {
+        "register": "directo-tecnico",
+        "screen": "Sesiones en paralelo",
+        "empty": "No hay sesiones abiertas. Elige una carpeta y Claude Code o Codex; arranca con tu perfil activo.",
+        "cta": "Nueva sesión",
+        "error": "La terminal de «Changelog» se cerró porque codex terminó con un error. Mira las últimas líneas o reanuda la sesión."
+      },
+      "moment": {
+        "name": "Atajo que se revela",
+        "where": "Al dividir un panel o cambiar de sesión con el ratón, aparece una vez el atajo junto al control",
+        "still": "El atajo siempre visible en el menú del panel"
+      },
+      "avoids": "Separar Configurar y Trabajar en dos aplicaciones; la terminal como añadido secundario; los diálogos para permisos.",
+      "risks": "Quien llega solo a configurar ve primero sesiones vacías; la densidad alta y el fondo oscuro cansan a personas no técnicas y exigen un tema claro equivalente; casi negro verdoso con Plex Mono roza el cliché «oscuro con verde y monoespaciada», que se evita con un acento salvia y la mono limitada a la terminal y las rutas.",
+      "search": false
+    },
+    {
+      "letter": "C",
+      "name": "Archivos con procedencia",
+      "thesis": "Reins organizado por lo que realmente escribe: el navegador principal son los archivos de Claude Code y Codex, y cada línea lleva en su margen la capa de la que sale (política, perfil, Reins o ajeno), escrita.",
+      "recommended": false,
+      "palette": {
+        "id": "stone-blueprint",
+        "bg": "#dfdedb",
+        "surface": "#d3d2ce",
+        "ink": "#26251e",
+        "muted": "#5c5a53",
+        "accent": "#2456d6",
+        "accentInk": "#ffffff",
+        "accent_as_text": true,
+        "accent_as_ui": true,
+        "semantic": {
+          "error": "#9f2525",
+          "success": "#1c5f36",
+          "warning": "#754b0d",
+          "info": "#265397"
+        }
+      },
+      "type": {
+        "id": "manrope",
+        "class": "geometric",
+        "display": "Manrope",
+        "text": "Manrope",
+        "fallback": {
+          "display": "\"Avenir Next\", Futura, \"Century Gothic\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif",
+          "text": "\"Avenir Next\", Futura, \"Century Gothic\", system-ui, -apple-system, \"Segoe UI\", Roboto, sans-serif"
+        },
+        "why": "Geométrica amable para el texto que explica; el contenido de los archivos va en JetBrains Mono, donde corresponde."
+      },
+      "layout": "workspace",
+      "structure": "linea",
+      "navigation": "lateral",
+      "status_style": "relleno",
+      "density": "baja",
+      "imagery": {
+        "kind": "ninguna",
+        "what": "Sin imágenes: árbol de archivos y su contenido anotado"
+      },
+      "samples": {
+        "nav": [
+          "Archivos",
+          "Fuentes",
+          "Sesiones",
+          "Cambios"
+        ],
+        "rows": [
+          {
+            "name": "model = \"gpt-5.6\"",
+            "state": "capa",
+            "label": "Perfil"
+          },
+          {
+            "name": "[mcp_servers.context7]",
+            "state": "capa",
+            "label": "Política"
+          },
+          {
+            "name": "trust_level = \"trusted\"",
+            "state": "capa",
+            "label": "Ajeno"
+          }
+        ]
+      },
+      "composition": "Navegación lateral con Archivos primero (es el inicio), Fuentes y Sesiones; la pantalla central es el archivo abierto como una hoja de plano: cada línea con su marca y su etiqueta de capa en el margen, y la cadena del valor al pasar el foco.",
+      "voice": {
+        "register": "cercano-de-oficio",
+        "screen": "config.toml de Codex",
+        "empty": "Reins aún no escribe en este archivo. Activa un perfil para ver qué líneas generará.",
+        "cta": "Revisar y aplicar",
+        "error": "config.toml tiene cambios a mano y Reins no lo pisa. Compara y elige qué versión se queda."
+      },
+      "moment": {
+        "name": "Vacío que enseña",
+        "where": "Archivos de un perfil nuevo: muestra el primer archivo que se generaría con su margen de capas y desaparece al aplicar",
+        "still": "El vacío con su acción"
+      },
+      "avoids": "Esconder los archivos detrás de formularios; el color de capa sin etiqueta; los nodos y flechas.",
+      "risks": "Pone delante un concepto técnico (archivos y capas) y deja las sesiones en segundo plano; el azul plano del acento queda cerca del azul por defecto de los frameworks (S22) y solo se justifica por la idea de plano; la procedencia por línea necesita un cambio en el núcleo."
+    }
+  ]
+}
+</script>
+<script>
+"use strict";
+// Dibuja el tablero a partir de #data. Sin dependencias ni peticiones.
+const data = JSON.parse(document.getElementById("data").textContent);
+const OPERAR = data.function === "operar";
+
+// ---------- utilidades de DOM y color ----------
+const el = (tag, attrs = {}, ...kids) => {
+  const node = document.createElement(tag);
+  for (const [k, v] of Object.entries(attrs)) {
+    if (k === "style") Object.assign(node.style, v);
+    else node.setAttribute(k, v);
+  }
+  for (const kid of kids) if (kid !== undefined && kid !== null && kid !== false) node.append(kid);
+  return node;
+};
+const rgb = (hex) => { const h = hex.replace("#", ""); return [0, 2, 4].map((i) => parseInt(h.slice(i, i + 2), 16) / 255); };
+const linear = (x) => (x <= 0.03928 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4);
+const lum = (hex) => { const c = rgb(hex).map(linear); return 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]; };
+const ratio = (a, b) => { const [x, y] = [lum(a), lum(b)].sort((m, n) => n - m); return (x + 0.05) / (y + 0.05); };
+const fmt = (r) => r.toFixed(1).replace(".", ",");
+const labelOn = (hex) => (ratio(hex, "#000000") >= ratio(hex, "#ffffff") ? "#000000" : "#ffffff");
+// CIELAB (D65) para medir si dos colores se distinguen a simple vista (ΔE76).
+const lab = (hex) => {
+  const [r, g, b] = rgb(hex).map(linear);
+  const xyz = [(r * 0.4124 + g * 0.3576 + b * 0.1805) / 0.95047, r * 0.2126 + g * 0.7152 + b * 0.0722, (r * 0.0193 + g * 0.1192 + b * 0.9505) / 1.08883];
+  const f = (t) => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+  const [fx, fy, fz] = xyz.map(f);
+  return [116 * fy - 16, 500 * (fx - fy), 200 * (fy - fz)];
+};
+const deltaE = (a, b) => { const [p, q] = [lab(a), lab(b)]; return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]); };
+// Temperatura del fondo, que es lo que domina la pantalla. Un fondo casi blanco o gris es
+// «neutra» aunque el botón tenga color: la diferencia de acento se mide aparte (ΔE).
+const chroma = (hex) => { const [, a, b] = lab(hex); return Math.hypot(a, b); };
+const hue = (hex) => { const [, a, b] = lab(hex); return (Math.atan2(b, a) * 180 / Math.PI + 360) % 360; };
+const temperature = (pal) => {
+  if (chroma(pal.bg) < 8) return "neutra";
+  const h = hue(pal.bg);
+  if (h < 100 || h >= 330) return "cálida";
+  if (h >= 150 && h < 300) return "fría";
+  return "intermedia";
+};
+const contrastBand = (pal) => { const r = ratio(pal.ink, pal.bg); return r >= 12 ? "alto" : r >= 7 ? "medio" : "suave"; };
+// Alternativas del sistema por clase (las mismas que type.json). Una familia fuera del
+// catálogo elige la fila de su clase más cercana; el panel rechaza pilas inventadas.
+const SANS = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+const FALLBACKS = {
+  "serif": '"Iowan Old Style", Charter, "Palatino Linotype", Georgia, serif',
+  "slab": 'Rockwell, "Roboto Slab", "Courier New", serif',
+  "geometric": `"Avenir Next", Futura, "Century Gothic", ${SANS}`,
+  "wide": `"Helvetica Neue", Arial, ${SANS}`,
+  "neo-grotesk": `"Helvetica Neue", Helvetica, Arial, ${SANS}`,
+  "grotesk-soft": `"Gill Sans", "Gill Sans MT", Seravek, ${SANS}`,
+  "soft": `"Arial Rounded MT Bold", "SF Pro Rounded", Seravek, ${SANS}`,
+  "legible": `Verdana, Tahoma, ${SANS}`,
+};
+const KNOWN_STACKS = new Set(Object.values(FALLBACKS));
+const familyOf = (v) => (typeof v === "string" ? v : v?.family ?? "");
+const fam = (p, role) => `"${familyOf(p.type[role])}", ${p.type.fallback?.[role] ?? "system-ui, sans-serif"}`;
+const firstFallback = (p) => (p.type.fallback?.display ?? "system-ui").split(",")[0].trim();
+const sizes = (p) => ({ alta: { row: "4px 8px", font: 11 }, media: { row: "7px 8px", font: 12 }, baja: { row: "10px 10px", font: 14 } }[p.density] ?? { row: "7px 8px", font: 12 });
+
+// ---------- fuentes reales ----------
+// Solo archivos locales que el proyecto ya tiene: una URL de red se ignora y se avisa.
+const fontWarnings = [];
+for (const f of data.fonts ?? []) {
+  if (!f?.family || !f?.src || /^[a-z]+:\/\//i.test(f.src) || f.src.startsWith("//")) { fontWarnings.push(f?.family ?? "?"); continue; }
+  const face = new FontFace(f.family, `url("${f.src}")`, f.weight ? { weight: String(f.weight) } : {});
+  document.fonts.add(face);
+  face.load().catch(() => fontWarnings.push(f.family));
+}
+// Una familia está disponible si cambia la medida del texto frente a dos genéricas distintas.
+const measure = (stack) => { const c = measure.ctx ??= document.createElement("canvas").getContext("2d"); c.font = `32px ${stack}`; return c.measureText("Hamburgefonstiv 0123").width; };
+const fontAvailable = (family) => Boolean(family) && ["monospace", "serif"].some((g) => Math.abs(measure(`"${family}", ${g}`) - measure(g)) > 0.5);
+
+// ---------- piezas de las muestras ----------
+// Los marcos de imagen son marcadores rotulados: el tablero no descarga ni inventa fotografías.
+function placeholder(pal, text, extra = {}) {
+  return el("div", { class: "ph", style: {
+    background: `repeating-linear-gradient(135deg, ${pal.surface} 0 10px, ${pal.bg} 10px 20px)`,
+    color: pal.muted, border: `1px solid ${pal.muted}40`, ...extra } }, text);
+}
+const T = (p, cls, text, style) => el("p", { class: cls, "data-fit": "", style }, text);
+const title = (p, size, extra = {}) => T(p, "clamp4", p.voice.title ?? p.voice.screen ?? "", { fontFamily: fam(p, "display"), fontSize: `${size}px`, lineHeight: "1.1", fontWeight: "600", color: p.palette.ink, ...extra });
+const sub = (p, extra = {}) => T(p, "clamp4", p.voice.sub ?? "", { fontFamily: fam(p, "text"), fontSize: "13px", color: p.palette.muted, ...extra });
+const cta = (p, small = false) => el("span", { class: "btn", style: { background: p.palette.accent, color: p.palette.accentInk, fontFamily: fam(p, "text"), justifySelf: "start", alignSelf: "start", ...(small ? { fontSize: "11px", padding: "6px 10px" } : {}) } }, p.voice.cta ?? "");
+const imgLabel = (p) => (p.imagery?.kind === "ninguna" ? "Sin imagen" : `${{ foto: "Foto", captura: "Captura", ilustracion: "Ilustración" }[p.imagery?.kind] ?? "Imagen"}: ${p.imagery?.what ?? ""}`);
+const abs = (style, ...kids) => el("div", { style: { position: "absolute", inset: "0", ...style } }, ...kids);
+const semColor = (p, state) => p.palette.semantic?.[state] ?? p.palette.ink;
+// Etiqueta de estado según status_style: contorno (por defecto), relleno o punto.
+const chip = (p, text, state) => {
+  const c = semColor(p, state), base = { fontSize: "10px", fontWeight: "600", whiteSpace: "nowrap" };
+  if (p.status_style === "relleno") return el("span", { style: { ...base, color: c, background: `${c}1f`, borderRadius: "999px", padding: "1px 6px" } }, text);
+  if (p.status_style === "punto") return el("span", { style: { ...base, color: p.palette.ink, display: "inline-flex", gap: "4px", alignItems: "center" } }, el("span", { style: { width: "7px", height: "7px", borderRadius: "50%", background: c } }), text);
+  return el("span", { style: { ...base, color: c, border: `1px solid ${c}`, borderRadius: "4px", padding: "0 4px" } }, text);
+};
+const DEFAULT_ROWS = [{ name: "Elemento de ejemplo 1", state: "success", label: "Hecho" }, { name: "Elemento de ejemplo 2", state: "warning", label: "Pendiente" }, { name: "Elemento de ejemplo 3", state: "info", label: "En curso" }];
+const rowsOf = (p) => (p.samples?.rows?.length ? p.samples.rows : DEFAULT_ROWS);
+const navOf = (p) => (p.samples?.nav?.length ? p.samples.nav : ["Sección", "Sección"]);
+
+// Estructuras de trabajo (operar). Cada una dibuja la misma voz con otra organización.
+const STRUCTURES = {
+  tabla(p, s) {
+    const pal = p.palette;
+    return el("div", { style: { border: `1px solid ${pal.muted}40`, borderRadius: "6px", background: pal.bg } },
+      ...rowsOf(p).slice(0, p.density === "baja" ? 3 : 4).map((r) => el("div", { style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) auto", gap: "6px", alignItems: "center", padding: s.row, borderBottom: `1px solid ${pal.muted}30`, fontSize: `${s.font}px` } },
+        el("span", { "data-fit": "", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, r.name), chip(p, r.label, r.state))));
+  },
+  rejilla(p, s) {
+    const pal = p.palette, rows = rowsOf(p).slice(0, 3);
+    const heads = (p.samples?.columns?.length ? p.samples.columns : ["Col. 1", "Col. 2", "Col. 3", "Col. 4"]).slice(0, 4), cols = heads.length;
+    const cell = (r, c) => {
+      const hit = (r + c) % 4 === 1 ? rows[r] : null;
+      return el("div", { style: { minHeight: `${s.font * 2}px`, borderRight: `1px solid ${pal.muted}30`, borderBottom: `1px solid ${pal.muted}30`, background: hit ? `${semColor(p, hit.state)}1a` : pal.bg, display: "grid", placeItems: "center", fontSize: `${Math.max(10, s.font - 2)}px`, color: hit ? semColor(p, hit.state) : pal.muted, fontWeight: hit ? "600" : "400", overflow: "hidden" } }, hit ? hit.label : "");
+    };
+    return el("div", { style: { display: "grid", gridTemplateColumns: `minmax(0, 2fr) repeat(${cols}, minmax(0, 1fr))`, border: `1px solid ${pal.muted}40`, borderRadius: "6px", overflow: "hidden", fontSize: `${s.font}px` } },
+      el("span", {}), ...heads.map((h) => el("span", { style: { fontSize: `${Math.max(10, s.font - 2)}px`, color: pal.muted, padding: "2px", textAlign: "center", overflow: "hidden" } }, h)),
+      ...rows.flatMap((r, i) => [el("span", { class: "clamp2", "data-fit": "", style: { padding: "2px 6px", borderBottom: `1px solid ${pal.muted}30` } }, r.name), ...Array.from({ length: cols }, (_, c) => cell(i, c))]));
+  },
+  bandeja(p, s) {
+    const pal = p.palette, rows = rowsOf(p).slice(0, 3);
+    const list = el("div", { style: { display: "grid", alignContent: "start", borderRight: `1px solid ${pal.muted}30`, minWidth: "0" } },
+      ...rows.map((r, i) => el("div", { style: { padding: s.row, borderBottom: `1px solid ${pal.muted}30`, background: i === 0 ? pal.surface : pal.bg, fontWeight: i === 0 ? "600" : "400", fontSize: `${s.font}px`, display: "grid", gap: "2px", justifyItems: "start", minWidth: "0" } },
+        el("span", { "data-fit": "", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: "100%" } }, r.name), chip(p, r.label, r.state))));
+    // El detalle usa samples.detail (líneas del caso); sin datos, un ejemplo marcado.
+    const lines = p.samples?.detail?.length ? p.samples.detail : ["[detalle de ejemplo]"];
+    const detail = el("div", { style: { padding: "8px", display: "grid", gap: "6px", alignContent: "start", fontSize: `${s.font}px`, minWidth: "0" } },
+      el("span", { "data-fit": "", style: { fontWeight: "600", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" } }, rows[0]?.name ?? ""),
+      ...lines.slice(0, 3).map((l) => T(p, "clamp2", l, { fontSize: `${Math.max(11, s.font - 1)}px`, color: pal.muted })), cta(p, true));
+    return el("div", { style: { display: "grid", gridTemplateColumns: "minmax(0, 1fr) minmax(0, 1fr)", border: `1px solid ${pal.muted}40`, borderRadius: "6px", background: pal.bg, overflow: "hidden" } }, list, detail);
+  },
+  columnas(p, s) {
+    const pal = p.palette, rows = rowsOf(p);
+    const states = [...new Set(rows.map((r) => r.state))].slice(0, 3);
+    return el("div", { style: { display: "grid", gridTemplateColumns: `repeat(${states.length}, minmax(0, 1fr))`, gap: "6px" } },
+      ...states.map((st) => el("div", { style: { background: pal.surface, borderRadius: "6px", padding: "6px", display: "grid", gap: "4px", alignContent: "start", justifyItems: "start", minWidth: "0" } },
+        chip(p, rows.find((r) => r.state === st).label, st),
+        ...rows.filter((r) => r.state === st).slice(0, 2).map((r) => el("div", { "data-fit": "", style: { background: pal.bg, border: `1px solid ${pal.muted}30`, borderRadius: "4px", padding: s.row, fontSize: `${s.font}px`, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", width: "100%" } }, r.name)))));
+  },
+  linea(p, s) {
+    const pal = p.palette;
+    return el("div", { style: { display: "grid", borderLeft: `2px solid ${pal.muted}66`, marginLeft: "6px" } },
+      ...rowsOf(p).slice(0, p.density === "baja" ? 3 : 4).map((r) => el("div", { style: { position: "relative", padding: `${parseInt(s.row, 10)}px 0 ${parseInt(s.row, 10)}px 14px`, fontSize: `${s.font}px`, display: "flex", gap: "6px", alignItems: "center", minWidth: "0" } },
+        el("span", { style: { position: "absolute", left: "-6px", width: "10px", height: "10px", borderRadius: "50%", background: semColor(p, r.state) } }),
+        el("span", { "data-fit": "", style: { overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: "0" } }, r.name), chip(p, r.label, r.state))));
+  },
+};
+
+// Barra superior con el nombre y la navegación del caso (samples.nav), si se dieron.
+function topnav(p) {
+  if (!p.samples?.nav?.length) return null;
+  return el("div", { "data-clip": "", style: { display: "flex", gap: "12px", alignItems: "center", padding: "8px 16px", fontSize: "11px", fontFamily: fam(p, "text"), color: p.palette.muted, background: p.palette.bg, borderBottom: `1px solid ${p.palette.muted}33`, overflow: "hidden", whiteSpace: "nowrap" } },
+    el("span", { style: { color: p.palette.ink, fontWeight: "600" } }, data.short_name ?? data.topic), ...p.samples.nav.slice(0, 4).map((n) => el("span", {}, n)));
+}
+// Lienzo con barra opcional arriba y el contenido del camino debajo.
+const withNav = (p, content) => abs({ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }, topnav(p) ?? el("span", {}), el("div", { style: { position: "relative", minHeight: "0" } }, content));
+
+const LAYOUTS = {
+  "photo-hero"(p) {
+    return withNav(p, abs({ display: "grid", gridTemplateRows: "1fr auto" },
+      placeholder(p.palette, imgLabel(p), { borderWidth: "0 0 1px 0" }),
+      el("div", { style: { padding: "14px 16px", display: "grid", gap: "8px", background: p.palette.bg } }, title(p, 22), sub(p, { WebkitLineClamp: "3" }), cta(p))));
+  },
+  split(p) {
+    return withNav(p, abs({ display: "grid", gridTemplateColumns: "1.1fr 1fr" },
+      el("div", { style: { padding: "20px 16px", display: "grid", gap: "10px", alignContent: "center", minWidth: "0" } }, title(p, 24), sub(p), cta(p)),
+      placeholder(p.palette, imgLabel(p), { borderWidth: "0 0 0 1px" })));
+  },
+  editorial(p) {
+    const rule = () => el("div", { style: { height: "1px", background: p.palette.ink, opacity: "0.6" } });
+    return withNav(p, abs({ padding: "18px 16px", display: "grid", gap: "12px", alignContent: "start" },
+      rule(), title(p, 28), rule(),
+      el("div", { style: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: "12px", alignItems: "start" } }, sub(p), placeholder(p.palette, imgLabel(p), { height: "84px" })),
+      cta(p)));
+  },
+  catalog(p) {
+    // Piezas: samples.rows (name = la pieza, label = precio o dato); si no hay, ejemplos marcados.
+    const items = p.samples?.rows?.length ? p.samples.rows : [1, 2, 3].map((n) => ({ name: `Pieza de ejemplo ${n}`, label: "[precio por confirmar]" }));
+    const tile = (r, n) => el("div", { style: { display: "grid", gap: "4px", minWidth: "0" } },
+      placeholder(p.palette, n === 0 ? imgLabel(p) : "Foto de la pieza", { height: "84px" }),
+      T(p, "clamp2", r.name, { fontFamily: fam(p, "text"), fontSize: "11px", color: p.palette.ink }),
+      T(p, "clamp2", r.label ?? "[precio por confirmar]", { fontFamily: fam(p, "text"), fontSize: "11px", color: p.palette.muted }));
+    return withNav(p, abs({ padding: "16px", display: "grid", gap: "10px", alignContent: "start" },
+      title(p, 20), sub(p, { WebkitLineClamp: "3" }), el("div", { style: { display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: "8px" } }, ...items.slice(0, 3).map(tile)), cta(p)));
+  },
+  "app-frame"(p) {
+    const bar = (w) => el("div", { style: { height: "8px", width: w, borderRadius: "2px", background: p.palette.muted, opacity: "0.35" } });
+    const frame = el("div", { style: { border: `1px solid ${p.palette.muted}66`, borderRadius: "6px", background: p.palette.surface, overflow: "hidden" } },
+      el("div", { style: { height: "18px", borderBottom: `1px solid ${p.palette.muted}66`, display: "flex", gap: "4px", alignItems: "center", padding: "0 6px" } },
+        ...[0, 1, 2].map(() => el("span", { style: { width: "6px", height: "6px", borderRadius: "50%", background: p.palette.muted, opacity: "0.5" } }))),
+      el("div", { style: { padding: "10px", display: "grid", gap: "6px" } }, T(p, "clamp2", imgLabel(p), { fontSize: "10px", color: p.palette.muted }), bar("80%"), bar("62%"),
+        el("span", { style: { width: "40%", height: "8px", borderRadius: "2px", background: p.palette.accent } })));
+    return withNav(p, abs({ padding: "18px 16px", display: "grid", gap: "10px", alignContent: "start" }, title(p, 22), sub(p, { WebkitLineClamp: "3" }), cta(p), frame));
+  },
+  workspace(p) {
+    const pal = p.palette, s = sizes(p);
+    // Un acento cercano al rojo de error no hace de anillo de foco: parecería un fallo.
+    const focusColor = pal.accent_as_ui && (!pal.semantic?.error || deltaE(pal.accent, pal.semantic.error) >= 30) ? pal.accent : pal.ink;
+    const navKind = p.navigation ?? "lateral";
+    const side = el("div", { style: { background: pal.surface, borderRight: `1px solid ${pal.muted}33`, padding: "12px 8px", display: "grid", gap: "8px", alignContent: "start", fontSize: "11px", color: pal.muted, fontFamily: fam(p, "text"), minWidth: "0" } },
+      el("span", { style: { color: pal.ink, fontWeight: "600", overflowWrap: "anywhere" } }, data.short_name ?? data.topic),
+      ...navOf(p).slice(0, 4).map((n, i) => T(p, "clamp2", n, i === 0 ? { color: pal.ink, fontWeight: "600", background: pal.bg, borderRadius: "4px", padding: "2px 4px", margin: "0 -4px" } : {})));
+    const tabs = el("div", { "data-clip": "", style: { display: "flex", gap: "14px", alignItems: "end", padding: "8px 12px 0", borderBottom: `1px solid ${pal.muted}33`, fontSize: "11px", color: pal.muted, fontFamily: fam(p, "text"), background: pal.bg, overflow: "hidden", whiteSpace: "nowrap" } },
+      el("span", { style: { color: pal.ink, fontWeight: "600", paddingBottom: "6px" } }, data.short_name ?? data.topic),
+      ...navOf(p).slice(0, 4).map((n, i) => el("span", { style: { paddingBottom: "6px", color: i === 0 ? pal.ink : pal.muted, borderBottom: i === 0 ? `2px solid ${pal.accent_as_ui ? pal.accent : pal.ink}` : "2px solid transparent" } }, n)));
+    const search = el("div", { style: { border: `2px solid ${focusColor}`, borderRadius: "4px", padding: "2px 6px", fontSize: "10px", color: pal.muted, background: pal.bg } }, "Buscar (campo con foco)");
+    const body = (STRUCTURES[p.structure] ?? STRUCTURES.tabla)(p, s);
+    // En la bandeja la acción vive en el detalle: no se repite en la cabecera.
+    const headCta = p.structure === "bandeja" ? null : cta(p, s.font < 12);
+    const main = el("div", { style: { padding: "12px", display: "grid", gap: "8px", alignContent: "start", minWidth: "0", fontFamily: fam(p, "text"), color: pal.ink } },
+      el("div", { style: { display: "flex", justifyContent: "space-between", gap: "8px", alignItems: "center", flexWrap: "wrap" } },
+        T(p, "clamp2", p.voice.screen ?? "", { fontFamily: fam(p, "display"), fontSize: `${s.font + 5}px`, fontWeight: "600", color: pal.ink }), headCta),
+      p.search === false ? null : search, body,
+      T(p, "clamp3", p.voice.error ?? "", { fontSize: `${Math.max(11, s.font - 1)}px`, color: semColor(p, "error") }),
+      T(p, "clamp3", `Vacío: ${p.voice.empty ?? ""}`, { fontSize: `${Math.max(11, s.font - 1)}px`, color: pal.muted, borderTop: `1px dashed ${pal.muted}66`, paddingTop: "6px" }));
+    if (navKind === "superior") return abs({ display: "grid", gridTemplateRows: "auto minmax(0, 1fr)" }, tabs, main);
+    if (navKind === "ninguna") return abs({}, main);
+    return abs({ display: "grid", gridTemplateColumns: "88px minmax(0, 1fr)" }, side, main);
+  },
+  reading(p) {
+    const toc = el("div", { style: { display: "grid", gap: "6px", alignContent: "start", fontSize: "11px", color: p.palette.muted, fontFamily: fam(p, "text"), borderRight: `1px solid ${p.palette.muted}33`, paddingRight: "8px", minWidth: "0" } },
+      el("span", { style: { color: p.palette.ink, fontWeight: "600" } }, "Índice"), el("span", {}, "Apartado"), el("span", {}, "Apartado"),
+      T(p, "clamp2", p.voice.cta ?? "", { color: p.palette.accent_as_text ? p.palette.accent : p.palette.ink, textDecoration: "underline" }));
+    const body = el("div", { style: { display: "grid", gap: "8px", alignContent: "start", minWidth: "0" } }, title(p, 22), sub(p),
+      T(p, "clamp3", "Texto de lectura con la medida y el interlineado del camino. [contenido real pendiente]", { fontFamily: fam(p, "text"), fontSize: "12px", color: p.palette.ink }));
+    return abs({ padding: "18px 16px", display: "grid", gridTemplateColumns: "84px minmax(0, 1fr)", gap: "12px" }, toc, body);
+  },
+};
+
+// Miniatura móvil para la segunda superficie (por ejemplo, el personal que consulta).
+function phone(p) {
+  const pal = p.palette, m = p.mobile ?? {};
+  if (!OPERAR) {
+    // Persuadir y leer: la misma página vista en el móvil (titular, imagen y botón).
+    return el("div", { class: "phone", style: { background: pal.bg, color: pal.ink, fontFamily: fam(p, "text") }, "aria-hidden": "true" },
+      abs({ padding: "14px 10px", display: "grid", gap: "8px", alignContent: "start" },
+        T(p, "clamp4", m.screen ?? p.voice.title ?? "", { fontFamily: fam(p, "display"), fontWeight: "600", fontSize: "15px", lineHeight: "1.15" }),
+        p.imagery?.kind !== "ninguna" ? placeholder(pal, imgLabel(p), { height: "64px", fontSize: "9px" }) : null,
+        el("span", { class: "btn", style: { background: pal.accent, color: pal.accentInk, fontSize: "12px", textAlign: "center" } }, m.cta ?? p.voice.cta ?? "")));
+  }
+  const rows = (m.rows?.length ? m.rows : rowsOf(p)).slice(0, 3);
+  return el("div", { class: "phone", style: { background: pal.bg, color: pal.ink, fontFamily: fam(p, "text") }, "aria-hidden": "true" },
+    abs({ padding: "14px 10px", display: "grid", gap: "8px", alignContent: "start" },
+      T(p, "clamp2", m.screen ?? p.voice.screen ?? "", { fontFamily: fam(p, "display"), fontWeight: "600", fontSize: "14px" }),
+      ...rows.map((r) => typeof r === "string"
+        ? T(p, "clamp2", r, { fontSize: "12px", padding: "6px 8px", background: pal.surface, borderRadius: "6px" })
+        : el("div", { style: { display: "grid", gap: "2px", justifyItems: "start", fontSize: "12px", padding: "6px 8px", background: pal.surface, borderRadius: "6px" } }, T(p, "clamp2", r.name, {}), r.label ? chip(p, r.label, r.state) : null)),
+      el("span", { class: "btn", style: { background: pal.accent, color: pal.accentInk, fontSize: "12px", textAlign: "center" } }, m.cta ?? p.voice.cta ?? "")));
+}
+
+// ---------- cabecera y contexto ----------
+document.getElementById("topic").textContent = `Tres caminos · ${data.topic}`;
+document.title = `Tres caminos · ${data.topic}`;
+document.getElementById("lede").append(el("strong", {}, `${data.kind} · ${data.function}${data.devices?.length ? ` · ${data.devices.join(" + ")}` : ""}`), ` · ${data.date ?? ""} · ${data.brief}`);
+const list = (heading, items, emptyText) => el("section", {}, el("h3", {}, heading),
+  items?.length ? el("ul", {}, ...items.map((t) => el("li", {}, t))) : el("p", { class: "empty" }, emptyText));
+document.getElementById("context").append(
+  list("Lo que dijo el usuario", data.from_user, "Nada: todo el tablero se apoya en supuestos."),
+  list("Supuestos (sin confirmar)", data.assumptions, "Ninguno."),
+  list("Preguntas abiertas", data.open_questions, "Ninguna."));
+
+// ---------- caminos ----------
+const stages = [];
+const pathsNode = document.getElementById("paths");
+for (const p of data.paths) {
+  const pal = p.palette;
+  const card = el("article", { class: `path${p.recommended ? " is-rec" : ""}`, role: "listitem", "aria-labelledby": `name-${p.letter}` });
+  const letter = el("span", { class: "letter" }, `Camino ${p.letter}`);
+  if (p.recommended) letter.append(el("span", { class: "badge" }, "Recomendado"));
+  card.append(el("header", {}, letter, el("h2", { id: `name-${p.letter}` }, p.name), el("p", { class: "thesis" }, p.thesis)));
+
+  const canvas = el("div", { class: `canvas${p.layout === "workspace" ? " is-workspace" : ""}`, style: { background: pal.bg, color: pal.ink } }, (LAYOUTS[p.layout] ?? LAYOUTS.split)(p));
+  const stage = el("div", { class: "stage", style: { background: pal.bg }, "aria-hidden": "true" }, canvas);
+  stages.push([p, canvas]);
+  const figure = el("figure", {}, stage);
+  if (pal.fields?.length) {
+    const f = pal.fields[0];
+    figure.append(el("div", { class: "band", style: { background: f.bg, color: f.ink, fontFamily: fam(p, "display") }, "aria-hidden": "true" }, `Franja de color de la paleta · ${data.topic}`));
+  }
+  if (data.devices?.includes("movil")) {
+    const ph = phone(p);
+    stages.push([p, ph]);
+    figure.append(el("div", { class: "phone-row" }, ph, el("p", { class: "phone-note" }, p.mobile?.note ?? "Móvil: misma paleta y tipografía en la segunda superficie.")));
+  }
+  const kindLabel = p.layout === "workspace" ? `workspace · ${p.structure ?? "tabla"} · densidad ${p.density}` : p.layout;
+  const caption = el("figcaption", { "data-caption": p.letter }, "");
+  caption.update = () => {
+    const shown = (role) => {
+      const f = familyOf(p.type[role]);
+      return fontAvailable(f) ? `${f} (fuente real)` : `${(p.type.fallback?.[role] ?? "system-ui").split(",")[0].trim()} (alternativa de ${f})`;
+    };
+    caption.textContent = `Muestra «${kindLabel}». Titulares: ${shown("display")}; texto: ${shown("text")}. En pantallas estrechas la muestra principal se reduce: juzgarla en 1440.`;
+  };
+  caption.update();
+  figure.append(caption);
+  card.append(figure);
+
+  const sw = el("div", { class: "swatches", role: "list", "aria-label": `Paleta ${pal.id}` });
+  for (const role of ["bg", "surface", "ink", "muted", "accent", "accentInk"]) {
+    sw.append(el("div", { class: "swatch", role: "listitem", style: { background: pal[role], color: labelOn(pal[role]) } }, el("b", {}, role), el("span", {}, pal[role])));
+  }
+  card.append(sw);
+  const semantic = el("div", { class: "semantic", style: { background: pal.surface } });
+  for (const [k, label] of [["error", "Error"], ["success", "Hecho"], ["warning", "Aviso"], ["info", "Info"]]) {
+    if (pal.semantic?.[k]) semantic.append(el("span", { style: { color: pal.semantic[k], fontWeight: "600" } }, `${label} ${fmt(ratio(pal.semantic[k], pal.surface))}:1`));
+  }
+  card.append(semantic);
+
+  const facts = el("dl");
+  const add = (k, v) => { if (v) facts.append(el("dt", {}, k), el("dd", {}, v)); };
+  add("Paleta", `${pal.id} · texto ${fmt(ratio(pal.ink, pal.bg))}:1 · secundario ${fmt(Math.min(ratio(pal.muted, pal.bg), ratio(pal.muted, pal.surface)))}:1 · botón ${fmt(ratio(pal.accentInk, pal.accent))}:1 · acento como texto: ${pal.accent_as_text ? "sí" : "no"} · como borde o foco: ${pal.accent_as_ui ? "sí" : "no, se usa ink"}`);
+  add("Tipografía", `${familyOf(p.type.display)} / ${familyOf(p.type.text)} (${p.type.class}). ${p.type.why}`);
+  add("Composición", `${p.composition} Densidad ${p.density}.`);
+  add("Imagen", imgLabel(p));
+  const v = p.voice;
+  add("Voz", OPERAR
+    ? `${v.register}${v.register_note ? ` (${v.register_note})` : ""} · Pantalla: «${v.screen}» · Vacío: «${v.empty}» · Acción: «${v.cta}» · Error: «${v.error}»`
+    : `${v.register}${v.register_note ? ` (${v.register_note})` : ""} · «${v.title}» · «${v.sub}» · «${v.cta}»`);
+  if (p.mobile) add("Móvil", `«${p.mobile.screen ?? ""}» · ${p.mobile.note ?? ""}`);
+  add("Momento", p.moment?.name === "Ninguno" ? `Ninguno.${p.moment?.where && p.moment.where !== "—" ? ` ${p.moment.where}` : ""}` : `${p.moment?.name} — ${p.moment?.where}. Quieto: ${p.moment?.still}.`);
+  add("Evita", p.avoids);
+  add("Arriesga", p.risks);
+  card.append(facts);
+  pathsNode.append(card);
+}
+
+// ---------- elegir ----------
+const rec = data.paths.find((p) => p.recommended);
+const decide = document.getElementById("decide");
+if (rec) decide.append(el("p", {}, el("strong", {}, `Recomendado: ${rec.letter} · ${rec.name}. `), data.recommendation_reason ?? ""));
+decide.append(el("p", { class: "question" }, data.question));
+decide.append(el("p", { class: "note" }, "La recomendación no es aprobación. Tras tu respuesta se confirma la dirección en una frase y se pasa a definir estructura, estados y componentes."));
+
+// ---------- comprobaciones ----------
+// Señales de texto generado (voice.md): palabras completas y gestos repetidos.
+const TELL_WORDS = ["eleva", "elevar", "desbloquea", "desbloquear", "sin esfuerzo", "de vanguardia", "revolucionario", "revolucionaria", "transformador", "transformadora", "de clase mundial", "siguiente nivel", "descubre el poder", "sinergia", "ecosistema", "potente", "robusto", "robusta", "simplemente", "con cariño", "de verdad", "sin fisuras"];
+const TELL_GESTURES = [
+  [/\bno es [^.,;]{1,40}, es\b/i, "«No es X, es Y»"],
+  [/(^|[.!?]\s)sin [^.]{1,30}\.\s*sin [^.]{1,30}\./i, "«Sin X. Sin Y.»"],
+  [/^\s*\S+(\s+\S+){0,2}\.\s+\S+(\s+\S+){0,2}\.\s*$/, "titular en dos fragmentos"],
+  [/\b(en esta sección|aquí tienes \d|descubre cómo)\b/i, "habla del propio texto"],
+];
+const escapeRe = (s) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+const tellsIn = (text) => {
+  const found = TELL_WORDS.filter((w) => new RegExp(`(?<![\\p{L}])${escapeRe(w)}(?![\\p{L}])`, "iu").test(text));
+  for (const [re, name] of TELL_GESTURES) if (re.test(text)) found.push(name);
+  return found;
+};
+const dims = (p) => ({
+  visual: { temperatura: temperature(p.palette), contraste: contrastBand(p.palette), tipografía: firstFallback(p),
+            composición: p.layout === "workspace" ? `workspace/${p.structure ?? "tabla"}` : p.layout, densidad: p.density, imagen: p.imagery?.kind,
+            navegación: p.layout === "workspace" ? (p.navigation ?? "lateral") : "web" },
+  texto: { voz: p.voice?.register, momento: p.moment?.name },
+});
+
+// Un texto está cortado si sin el límite de líneas ocuparía más alto, o si una línea única
+// no cabe a lo ancho. Se tolera el desborde de rasgos de letra (unos píxeles).
+function isCut(n) {
+  if (n.scrollWidth > n.clientWidth + 1) return true;
+  if (!/clamp\d/.test(n.className)) return n.scrollHeight > n.clientHeight + 4;
+  const clamped = n.clientHeight;
+  const prev = n.style.webkitLineClamp;
+  n.style.webkitLineClamp = "unset";
+  const full = n.clientHeight;
+  n.style.webkitLineClamp = prev;
+  return full > clamped + 4;
+}
+
+function runChecks() {
+  const checks = [];
+  const pass = (ok, text) => checks.push([ok, text]);
+  const recCount = data.paths.filter((p) => p.recommended).length;
+  pass(data.paths.length === 3, `Tres caminos (${data.paths.length}).`);
+  pass(recCount === 1, `Exactamente una recomendación (${recCount}).`);
+  pass(/^[a-z0-9]+(-[a-z0-9]+)*$/.test(data.slug ?? "") && data.slug.length <= 40, `Slug válido: «${data.slug}».`);
+  pass(/^\d{4}-\d{2}-\d{2}$/.test(data.date ?? ""), `Fecha AAAA-MM-DD: «${data.date}».`);
+  if (data.fonts?.length) pass(!fontWarnings.length, `Fuentes locales cargadas${fontWarnings.length ? ` — no se cargaron (o eran de red): ${[...new Set(fontWarnings)].join(", ")}` : ""}.`);
+  const need = OPERAR ? ["register", "screen", "empty", "cta", "error"] : ["register", "title", "sub", "cta"];
+  for (const p of data.paths) {
+    const pal = p.palette;
+    const low = [["texto/bg", pal.ink, pal.bg], ["texto/surface", pal.ink, pal.surface], ["secundario/bg", pal.muted, pal.bg], ["secundario/surface", pal.muted, pal.surface], ["botón", pal.accentInk, pal.accent]]
+      .filter(([, a, b]) => ratio(a, b) < 4.5).map(([n, a, b]) => `${n} ${fmt(ratio(a, b))}:1`);
+    if (pal.accent_as_text && ratio(pal.accent, pal.bg) < 4.5) low.push(`acento como texto ${fmt(ratio(pal.accent, pal.bg))}:1`);
+    if (pal.accent_as_ui && ratio(pal.accent, pal.bg) < 3) low.push(`acento como borde ${fmt(ratio(pal.accent, pal.bg))}:1`);
+    for (const [k, c] of Object.entries(pal.semantic ?? {})) if (Math.min(ratio(c, pal.bg), ratio(c, pal.surface)) < 4.5) low.push(`${k} ${fmt(Math.min(ratio(c, pal.bg), ratio(c, pal.surface)))}:1`);
+    pass(!low.length, `${p.letter}: contraste${low.length ? ` — falla ${low.join(", ")}` : " ≥ 4,5:1 en texto y estados; ≥ 3:1 en bordes"}.`);
+    const stackOk = KNOWN_STACKS.has(p.type.fallback?.display) && KNOWN_STACKS.has(p.type.fallback?.text);
+    pass(stackOk, `${p.letter}: alternativas tipográficas de la tabla${stackOk ? "" : " — usar una fila de FALLBACKS (la de la clase más cercana)"}.`);
+    const nearState = Object.entries(pal.semantic ?? {}).filter(([k]) => k === "error" || k === "success")
+      .map(([k, c]) => [k, deltaE(pal.accent, c)]).filter(([, e]) => e < 15);
+    pass(!nearState.length, `${p.letter}: el acento no se confunde con un estado${nearState.length ? ` — se parece a ${nearState.map(([k, e]) => `${k} (ΔE ${Math.round(e)})`).join(", ")}` : ""}.`);
+    const missing = need.filter((k) => !p.voice?.[k]);
+    if (p.layout === "workspace" && !p.structure) missing.push("structure");
+    if (data.devices?.includes("movil") && !p.mobile) missing.push("mobile");
+    pass(!missing.length, `${p.letter}: campos completos para ${data.function}${missing.length ? ` — falta ${missing.join(", ")}` : ""}.`);
+    const allText = [p.thesis, p.composition, p.avoids, p.risks, ...Object.values(p.voice ?? {}), p.mobile?.screen, p.mobile?.note].filter(Boolean).join(" \n ");
+    const voiceTitle = p.voice?.title ?? p.voice?.screen ?? "";
+    const found = [...new Set([...tellsIn(allText), ...tellsIn(voiceTitle)])];
+    pass(!found.length, `${p.letter}: sin señales de texto generado${found.length ? ` — revisar ${found.join(", ")}` : ""}.`);
+    pass(Boolean(LAYOUTS[p.layout]) && (p.layout !== "workspace" || Boolean(STRUCTURES[p.structure ?? "tabla"])), `${p.letter}: composición «${p.layout}${p.structure ? `/${p.structure}` : ""}» ${LAYOUTS[p.layout] ? "conocida" : "desconocida (se dibujó como split)"}.`);
+  }
+  // Recortes: textos truncados o piezas que se salen de su marco, con el ancho actual.
+  for (const [p, stage] of stages) {
+    const box = stage.getBoundingClientRect();
+    const cut = [...stage.querySelectorAll("[data-fit]")].filter(isCut).map((n) => `«${n.textContent.slice(0, 28)}…»`);
+    const out = [...stage.querySelectorAll("*")].filter((n) => !n.closest("[data-clip]")).filter((n) => { const r = n.getBoundingClientRect(); return r.height > 0 && (r.bottom > box.bottom + 1 || r.right > box.right + 1); }).length;
+    const fits = [...stage.querySelectorAll("[data-fit]")].map((n) => [n, n.getBoundingClientRect()]).filter(([, r]) => r.width > 0 && r.height > 0);
+    let overlaps = 0;
+    for (let i = 0; i < fits.length; i++) for (let j = i + 1; j < fits.length; j++) {
+      const [[na, a], [nb, b]] = [fits[i], fits[j]];
+      if (na.contains(nb) || nb.contains(na)) continue;
+      const w = Math.min(a.right, b.right) - Math.max(a.left, b.left), h = Math.min(a.bottom, b.bottom) - Math.max(a.top, b.top);
+      if (w > 2 && h > 2) overlaps++;
+    }
+    pass(!cut.length && !out && !overlaps, `${p.letter}${stage.classList.contains("phone") ? " (móvil)" : ""}: muestra sin recortes ni solapes${overlaps ? ` — ${overlaps} solape(s) de texto` : ""}${cut.length ? ` — texto cortado ${cut.slice(0, 3).join(", ")}` : ""}${out ? ` — ${out} pieza(s) fuera del marco` : ""}.`);
+  }
+  // Divergencia: al menos 3 dimensiones distintas por par, 2 de ellas visibles, y color distinguible.
+  for (let i = 0; i < data.paths.length; i++) {
+    for (let j = i + 1; j < data.paths.length; j++) {
+      const [a, b] = [data.paths[i], data.paths[j]];
+      const [da, db] = [dims(a), dims(b)];
+      const vis = Object.keys(da.visual).filter((k) => da.visual[k] !== db.visual[k]);
+      const txt = Object.keys(da.texto).filter((k) => da.texto[k] !== db.texto[k]);
+      const textPoints = Math.min(txt.length, 1); // voz y momento suman como mucho un punto
+      const eBg = deltaE(a.palette.bg, b.palette.bg), eAcc = deltaE(a.palette.accent, b.palette.accent);
+      const colorOk = eBg >= 10 || eAcc >= 25;
+      const ok = vis.length >= 2 && vis.length + textPoints >= 3 && colorOk;
+      pass(ok, `${a.letter}–${b.letter}: ${vis.length} diferencias visibles (${vis.join(", ") || "ninguna"})${txt.length ? ` + ${txt.join(", ")}` : ""}; color ΔE fondo ${Math.round(eBg)}, acento ${Math.round(eAcc)}${colorOk ? "" : " — colores casi iguales"}.`);
+    }
+  }
+  const body = document.getElementById("checks-body");
+  body.replaceChildren();
+  const failed = checks.filter(([ok]) => !ok).length;
+  if (failed) body.append(el("p", { class: "warn" }, `${failed} comprobación(es) sin superar: corregir antes de enseñar el tablero.`));
+  body.append(el("ul", { class: "checks" }, ...checks.map(([ok, text]) => el("li", { class: ok ? "ok" : "bad" }, `${ok ? "Cumple" : "Falla"} · ${text}`))));
+  body.append(el("p", { class: "note" }, "Estas comprobaciones miran los datos y las muestras del tablero, no un diseño implementado: no sustituyen a mirar las capturas. La aceptación visual real sigue references/visual-acceptance.md."));
+  const heightNote = el("p", { class: "note", id: "page-height" });
+  body.append(heightNote);
+  // Se mide al final, por el contenido y no por la ventana, para que valga en cualquier alto.
+  const main = document.querySelector("main");
+  const say = (h) => `Alto de página a ${window.innerWidth} px: ${h} px (para una captura completa, usar ese alto en la ventana).`;
+  heightNote.textContent = say("00000"); // reserva su propia línea antes de medir
+  heightNote.textContent = say(Math.ceil(main.getBoundingClientRect().bottom + window.scrollY));
+}
+function fitCanvases() {
+  for (const canvas of document.querySelectorAll(".canvas")) {
+    const stage = canvas.parentElement, scale = stage.clientWidth / 420;
+    canvas.style.transform = `scale(${scale})`;
+    stage.style.height = `${canvas.offsetHeight * scale}px`;
+  }
+}
+fitCanvases();
+runChecks();
+window.addEventListener("resize", fitCanvases);
+// Las fuentes locales cargan después: se actualizan pies y comprobaciones (los recortes
+// dependen de la fuente real).
+document.fonts.ready.then(() => {
+  for (const c of document.querySelectorAll("figcaption[data-caption]")) c.update?.();
+  fitCanvases();
+  runChecks();
+});
+</script>
+</body>
+</html>

@@ -1,0 +1,77 @@
+# Comprobaciones obligatorias de Reins (AGENTS.md) en macOS, Linux y Windows
+# (docs/spec/21-windows-y-wsl.md, «Pruebas»). La cobertura mínima y el tipado de la interfaz
+# se comprueban en Linux. Reutilizable desde otros flujos con `workflow_call`.
+name: Reins CI
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+permissions:
+  contents: read
+jobs:
+  rust:
+    name: Rust (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-24.04, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    env:
+      CARGO_TERM_COLOR: always
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Dependencias del sistema de Tauri (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential file libwebkit2gtk-4.1-dev libxdo-dev libssl-dev \
+            libayatana-appindicator3-dev librsvg2-dev
+      - name: Toolchain de Rust fijada en rust-toolchain.toml
+        shell: bash
+        run: |
+          set -euo pipefail
+          # Sin argumentos, rustup instala la versión y los componentes de rust-toolchain.toml.
+          rustup toolchain install
+          rustup show active-toolchain
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+      - name: Formato
+        run: cargo fmt --all --check
+      - name: Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+      - name: Pruebas
+        run: cargo test --workspace
+      - name: Cobertura de líneas (mínimo 95 %)
+        if: runner.os == 'Linux'
+        run: |
+          cargo install cargo-llvm-cov --version 0.9.2 --locked
+          cargo llvm-cov --workspace --fail-under-lines 95
+
+  frontend:
+    name: Tipos de la interfaz (Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          version: 11.25.0
+          package_json_file: app/package.json
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+          package-manager-cache: false
+      - name: Dependencias bloqueadas del frontend
+        run: pnpm install --frozen-lockfile --ignore-scripts
+      - name: TypeScript
+        run: pnpm exec tsc --noEmit -p .

@@ -1,0 +1,17 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "main-capability",
+  "description": "Permisos mínimos de la ventana principal: núcleo de Tauri, diálogos para elegir archivos y carpetas, comprobar, descargar e instalar actualizaciones firmadas y reiniciar la app después de instalarlas. Los comandos propios de Reins no necesitan permisos de plugins.",
+  "windows": [
+    "main"
+  ],
+  "permissions": [
+    "core:default",
+    "dialog:allow-open",
+    "dialog:allow-save",
+    "updater:allow-check",
+    "updater:allow-download",
+    "updater:allow-install",
+    "process:allow-restart"
+  ]
+}

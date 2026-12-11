@@ -1,0 +1,32 @@
+# Rust
+/target/
+**/target/
+
+# Frontend y Tauri
+node_modules/
+/app/dist/
+/app/src-tauri/gen/
+
+# Secretos y claves
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+
+# Datos reales del equipo para la prueba visual (rutas y nombres personales)
+/app/e2e/fixtures-real/
+
+# Sistema
+.DS_Store
+
+# Worktrees temporales de agentes
+.claude/worktrees/
+
+# Binarios que la release mete en la app (CLI junto al ejecutable y CLI de Linux para WSL)
+/app/src-tauri/binaries/
+/app/src-tauri/wsl/
+
+# Python
+__pycache__/

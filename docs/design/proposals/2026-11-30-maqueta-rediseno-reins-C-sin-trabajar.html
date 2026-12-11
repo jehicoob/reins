@@ -1,0 +1,1927 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reins · Camino C sin Trabajar · Archivos con procedencia y asistente (maqueta)</title>
+<!--
+  Maqueta navegable del camino C del rediseño de Reins, variante «sin Trabajar»
+  (propuesta pendiente de elección). Parte de 2026-11-30-maqueta-rediseno-reins-C.html
+  y de 2026-11-30-explorar-rediseno-reins-caminos.md («Camino C» y §1), sin la capa de
+  sesiones: no hay Sesiones, terminal, chat de harness, subagentes en vivo ni permisos.
+  El único elemento conversacional es el asistente de Reins (docs/spec/09-asistente.md,
+  app/src/views/AssistantPanel.tsx), que propone cambios de perfil y los enseña sobre los
+  archivos con su margen de procedencia.
+  Archivo autocontenido: sin red, sin fuentes externas, sin dependencias.
+  Todos los datos son de ejemplo salvo las versiones de cliente citadas en docs/spec/09.
+-->
+<style>
+:root{
+  /* Paleta stone-blueprint (C.5): papel piedra y una sola tinta azul. */
+  --bg:#dfdedb; --surface:#d3d2ce; --ink:#26251e; --muted:#5c5a53;
+  --accent:#2456d6; --accent-ink:#ffffff; --accent-soft:#c5cfeb;
+  /* Azul de texto: el acento no llega a 4,5:1 sobre surface ni sobre accent-soft (4,1 y 4,0). */
+  --accent-txt:#1c46b3;
+  --line:#c2c1bc; --ctl:#75736b; --raised:#e7e6e3;
+  /* Tintes de capa (C.5), siempre con etiqueta escrita. */
+  --pol:#a7b3d0; --per:#f0efec; --rei:#d3d2ce; --aje:transparent;
+  --err:#9f2525; --ok:#1c5f36; --warn:#754b0d; --info:#265397;
+  --add:#c9dccd; --del:#e6cdca;
+  --warn-bg:#e6dac4; --err-bg:#e4cdca; --info-bg:#c9d2e4;
+  --font:"Manrope","Avenir Next",Futura,"Century Gothic",system-ui,sans-serif;
+  --mono:"JetBrains Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --r-ctl:8px; --r-surf:12px; --r-cell:4px;
+  --t:150ms;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%}
+body{background:var(--bg);color:var(--ink);font:400 15px/1.5 var(--font);-webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+a{color:var(--accent-txt);text-decoration:underline;text-underline-offset:2px}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.mono,code,kbd{font-family:var(--mono);font-size:13px}
+h1,h2,h3{margin:0;font-weight:600}
+h1{font-size:22px;line-height:1.3}
+h2{font-size:17px;line-height:1.35}
+h3{font-size:15px}
+p{margin:0}
+.muted{color:var(--muted)}
+.small{font-size:13px}
+.skip{position:absolute;left:8px;top:-60px;background:var(--accent);color:var(--accent-ink);padding:8px 12px;border-radius:var(--r-ctl);z-index:50}
+.skip:focus{top:8px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+
+/* ---------- Estructura ---------- */
+.app{display:grid;grid-template-columns:232px minmax(0,1fr);grid-template-rows:48px minmax(0,1fr);height:100vh}
+.nav{grid-row:1/3;background:var(--bg);border-right:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.top{grid-column:2;display:flex;align-items:center;gap:12px;padding:0 16px;border-bottom:1px solid var(--line);background:var(--bg);min-width:0}
+main{grid-column:2;min-height:0;min-width:0;overflow:hidden;display:flex;flex-direction:column}
+main:focus{outline:none}
+
+/* ---------- Navegación ---------- */
+.brand{height:48px;display:flex;align-items:center;gap:8px;padding:0 16px;border-bottom:1px solid var(--line);flex:none}
+.brand b{font-size:17px;font-weight:600;letter-spacing:-.01em}
+.brand span{font-size:13px;color:var(--muted)}
+.nav-scroll{flex:1;overflow-y:auto;padding:8px 8px 12px;min-height:0}
+.group{margin-top:12px}
+.group-h{display:block;padding:6px 8px 2px;border-radius:var(--r-ctl);text-decoration:none;color:var(--ink)}
+.group-h b{font-weight:600;font-size:15px}
+.group-h small{display:block;font-size:13px;color:var(--muted);line-height:1.35}
+.group-h:hover{background:var(--surface)}
+.flow{display:block;margin:2px 8px 0 16px;font-size:13px;color:var(--muted)}
+.nav-item{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:32px;padding:4px 8px 4px 16px;border-radius:var(--r-ctl);color:var(--ink);text-decoration:none;font-size:14px}
+.nav-item:hover{background:var(--surface)}
+.nav-item[aria-current="page"]{background:var(--surface);font-weight:600;box-shadow:inset 0 0 0 1px var(--ctl)}
+.nav-item .mono{font-size:13px}
+.nav-item .count{font-size:13px;color:var(--muted);font-weight:400}
+.nav-sep{border-top:1px solid var(--line);margin:12px 4px 4px}
+.legend{flex:none;border-top:1px solid var(--line);padding:10px 12px 12px;background:var(--bg)}
+.legend h2{font-size:13px;font-weight:600;margin-bottom:6px}
+.legend ul{list-style:none;margin:0;padding:0;display:grid;gap:4px}
+.legend li{display:grid;grid-template-columns:62px 1fr;gap:8px;align-items:center;font-size:13px;line-height:1.3}
+.legend .note{margin-top:8px;font-size:13px;color:var(--muted);line-height:1.35}
+.tint{display:inline-block;border-radius:var(--r-cell);padding:0 6px;font-size:13px;font-weight:600;color:var(--ink);line-height:18px;border:1px solid transparent}
+.t-pol{background:var(--pol)} .t-per{background:var(--per)} .t-rei{background:var(--rei);border:1px dashed var(--muted)} .t-aje{background:none;color:var(--muted);border-color:var(--line)}
+
+/* ---------- Barra superior ---------- */
+.top .label{font-size:13px;color:var(--muted);white-space:nowrap}
+.btn{display:inline-flex;align-items:center;gap:6px;min-height:36px;padding:0 12px;border-radius:var(--r-ctl);border:1px solid var(--ctl);background:var(--bg);cursor:pointer;font-size:14px;white-space:nowrap;text-decoration:none;color:var(--ink);transition:background-color var(--t) ease}
+.btn:hover{background:var(--surface)}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:hover{background:#1c46b3}
+.btn.ghost{border-color:transparent}
+.btn.ghost:hover{border-color:var(--ctl)}
+.btn.small{min-height:28px;padding:0 10px;font-size:13px}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+.search{flex:1;max-width:520px;min-width:120px;display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:36px;padding:0 10px 0 12px;border:1px solid var(--ctl);border-radius:var(--r-ctl);background:var(--bg);cursor:text;color:var(--muted);font-size:14px;overflow:hidden}
+.search span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+kbd{border:1px solid var(--ctl);border-radius:4px;padding:0 4px;font-size:12px;color:var(--ink);background:var(--bg)}
+.spacer{flex:1}
+.menu-wrap{position:relative}
+.menu{position:absolute;top:calc(100% + 4px);left:0;z-index:30;min-width:240px;background:var(--raised);border:1px solid var(--ctl);border-radius:var(--r-ctl);box-shadow:0 8px 24px rgba(0,0,0,.14);padding:4px;list-style:none;margin:0}
+.menu.right{left:auto;right:0}
+.menu button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;cursor:pointer;font-size:14px}
+.menu button:hover,.menu button:focus-visible{background:var(--surface)}
+.menu button[aria-checked="true"]{font-weight:600}
+.menu button small{display:block;color:var(--muted);font-size:13px;font-weight:400}
+.menu .menu-h{padding:6px 10px 2px;font-size:13px;color:var(--muted)}
+
+/* ---------- Página y bandeja ---------- */
+.page-h{padding:20px 24px 16px;border-bottom:1px solid var(--line);flex:none;display:flex;gap:16px;align-items:flex-start;justify-content:space-between;flex-wrap:wrap}
+.page-h .lead{margin-top:4px;color:var(--muted);max-width:70ch}
+.page-h > div:first-child{flex:1 1 360px;min-width:0}
+.mock-short{display:none}
+.asst-pend-s{display:none}
+.page-h.home h1{font-size:28px;letter-spacing:-.01em}
+.page-h .acts{display:flex;gap:8px;flex-wrap:wrap}
+.tray{flex:1;display:grid;grid-template-columns:360px minmax(0,1fr);min-height:0}
+.list{border-right:1px solid var(--line);overflow-y:auto;min-height:0;background:var(--bg)}
+.detail{overflow:auto;min-height:0;min-width:0;background:var(--surface)}
+.detail.plain{background:var(--bg)}
+.list-tools{padding:12px 16px;display:grid;gap:8px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--bg);z-index:2}
+.input{width:100%;min-height:36px;border:1px solid var(--ctl);border-radius:var(--r-ctl);padding:0 10px;background:var(--bg)}
+textarea.input{padding:8px 10px;min-height:96px;resize:vertical;line-height:1.5}
+select.input{padding-right:28px}
+.input[readonly]{background:var(--surface);color:var(--muted)}
+.list-h{padding:12px 16px 4px;font-size:13px;color:var(--muted);font-weight:600}
+.row{display:flex;align-items:center;gap:10px;min-height:44px;padding:6px 16px;border:0;background:none;width:100%;text-align:left;cursor:pointer;text-decoration:none;color:var(--ink);font-size:14px;transition:background-color var(--t) ease}
+.row:hover{background:var(--surface)}
+.row[aria-current="true"]{background:var(--surface);box-shadow:inset 0 0 0 1px var(--ctl)}
+.row .grow{flex:1;min-width:0}
+.row .name{display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row .sub{display:block;font-size:13px;color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.row.indent{padding-left:32px}
+.seg{display:inline-flex;border:1px solid var(--ctl);border-radius:var(--r-ctl);padding:2px;gap:2px;background:var(--bg);flex-wrap:wrap}
+.seg button{border:0;background:none;min-height:28px;padding:0 10px;border-radius:6px;cursor:pointer;font-size:13px;white-space:nowrap}
+.seg button[aria-selected="true"],.seg button[aria-pressed="true"]{background:var(--ink);color:var(--bg);font-weight:600}
+.seg button[disabled]{color:var(--muted);cursor:not-allowed}
+
+/* ---------- Estados (chips con forma y texto) ---------- */
+.chip{display:inline-flex;align-items:center;gap:6px;height:24px;padding:0 9px;border:1px solid currentColor;border-radius:999px;font-size:13px;white-space:nowrap;background:var(--bg);line-height:1}
+.chip::before{content:"";flex:none}
+.s-ok{color:var(--ok)} .s-ok::before{width:8px;height:4px;border-left:2px solid currentColor;border-bottom:2px solid currentColor;transform:rotate(-45deg) translateY(-1px)}
+.s-chg{color:var(--info)} .s-chg::before{width:8px;height:8px;border-radius:50%;background:currentColor}
+.s-warn{color:var(--warn)} .s-warn::before{width:0;height:0;border-left:5px solid transparent;border-right:5px solid transparent;border-bottom:9px solid currentColor}
+.s-err{color:var(--err)} .s-err::before{width:8px;height:8px;background:currentColor}
+.s-muted{color:var(--muted)} .s-muted::before{display:none}
+.s-info{color:var(--info)} .s-info::before{display:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+
+/* ---------- Visor de archivo con margen de procedencia ---------- */
+.sheet{margin:20px 24px 24px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-surf);min-width:0}
+.file-h{padding:16px 20px;border-bottom:1px solid var(--line);display:grid;gap:8px}
+.file-h .path{font-family:var(--mono);font-size:15px;font-weight:600;word-break:break-all}
+.file-h .meta{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;font-size:14px}
+.file-h .acts{display:flex;gap:8px;flex-wrap:wrap}
+.core-note{font-size:13px;color:var(--muted)}
+.notice{margin:0 20px;margin-top:12px;padding:10px 12px;border-radius:var(--r-ctl);border:1px solid currentColor;display:flex;gap:10px;align-items:flex-start;font-size:14px}
+.notice > div{color:var(--ink)}
+.notice.warn{color:var(--warn);background:var(--warn-bg)}
+.notice.err{color:var(--err);background:var(--err-bg)}
+.notice.info{color:var(--info);background:var(--info-bg)}
+.notice .acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}
+.code{padding:12px 0 16px;overflow-x:auto;font-family:var(--mono);font-size:13px;line-height:20px}
+.code-hint{padding:10px 20px 0;font-size:13px;color:var(--muted);font-family:var(--font)}
+.ln{display:grid;grid-template-columns:88px 40px 20px max-content;align-items:stretch;min-width:100%;width:max-content;cursor:default;position:relative}
+.ln:focus{outline:none}
+.ln:focus-visible .tx,.ln.hot .tx{background:var(--accent-soft)}
+.ln:focus-visible::after{content:"";position:absolute;inset:0 0 0 128px;border:2px solid var(--accent);border-radius:3px;pointer-events:none}
+.gut{margin-left:12px;padding:0 6px;font-family:var(--font);font-size:13px;font-weight:600;color:var(--ink);white-space:nowrap;overflow:hidden;border-left:1px solid transparent;border-right:1px solid transparent}
+.gut.start{border-top-left-radius:var(--r-cell);border-top-right-radius:var(--r-cell);margin-top:2px}
+.gut.end{border-bottom-left-radius:var(--r-cell);border-bottom-right-radius:var(--r-cell);margin-bottom:2px}
+.gut.cont{color:transparent}
+.g-pol{background:var(--pol)} .g-per{background:var(--per)}
+.g-rei{background:var(--rei);border-left:1px dashed var(--muted);border-right:1px dashed var(--muted)}
+.g-rei.start{border-top:1px dashed var(--muted)} .g-rei.end{border-bottom:1px dashed var(--muted)}
+.g-aje{background:none;color:var(--muted);border-left:1px solid var(--line)}
+.g-aje.cont{color:transparent}
+.g-none{background:none}
+.num{text-align:right;padding-right:8px;color:var(--muted);user-select:none}
+.dm{text-align:center;font-weight:600}
+.tx{white-space:pre;padding:0 20px 0 4px;border-radius:3px}
+.ln.add .tx,.ln.add .dm{background:var(--add)} .ln.add .dm{color:var(--ok)}
+.ln.del .tx,.ln.del .dm{background:var(--del)} .ln.del .dm{color:var(--err)}
+.ln.del .tx{text-decoration:line-through;text-decoration-color:rgba(159,37,37,.6)}
+.ln.mark .tx{background:var(--accent-soft);box-shadow:inset 0 0 0 1px var(--accent)}
+.fold{display:grid;grid-template-columns:88px 40px 20px 1fr;align-items:center;min-height:28px}
+.fold .lbl{font-family:var(--font);font-size:13px;color:var(--muted);padding-left:4px}
+.reveal .ln{opacity:0;animation:rise 300ms ease forwards}
+@keyframes rise{to{opacity:1}}
+
+/* ---------- Popover ---------- */
+#pop{position:fixed;z-index:40;max-width:440px;background:var(--raised);border:1px solid var(--ctl);border-radius:var(--r-surf);box-shadow:0 10px 28px rgba(0,0,0,.16);padding:12px 14px;font-size:14px}
+#pop[hidden]{display:none}
+#pop h3{font-size:14px;margin-bottom:6px}
+#pop .code-line{font-family:var(--mono);font-size:13px;background:var(--bg);border-radius:6px;padding:4px 6px;margin-bottom:8px;word-break:break-all}
+#pop ol{margin:0;padding-left:20px;display:grid;gap:4px}
+#pop li{font-size:14px}
+#pop .win{font-weight:600}
+#pop .lost{text-decoration:line-through;color:var(--muted)}
+#pop .pop-acts{margin-top:10px;display:flex;gap:12px;flex-wrap:wrap;font-size:14px}
+.tag{font-size:13px;border:1px solid currentColor;border-radius:999px;padding:0 6px;margin-left:4px;white-space:nowrap}
+.tag.win{color:var(--ok)} .tag.lost{color:var(--info);text-decoration:none!important}
+
+/* ---------- Formularios (editor de perfil) ---------- */
+.form{padding:20px 24px 32px;display:grid;gap:20px;max-width:760px}
+.section-lead{color:var(--muted);max-width:66ch}
+.field{display:grid;gap:6px;padding-bottom:20px;border-bottom:1px solid var(--line)}
+.field:last-child{border-bottom:0}
+.field label,.field .flabel{font-weight:600;font-size:15px}
+.hint{font-size:13px;color:var(--muted)}
+.goes{font-size:13px;color:var(--muted);display:flex;flex-wrap:wrap;gap:4px 8px;align-items:baseline}
+.goes a{font-family:var(--mono);font-size:13px}
+.inherit{font-size:14px;line-height:1.8}
+.struck{text-decoration:line-through;color:var(--muted)}
+.linkbtn{border:0;background:none;padding:0;color:var(--accent-txt);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:inherit}
+.term{border:0;background:none;padding:0;color:inherit;text-decoration:underline dotted;text-underline-offset:3px;cursor:help;font:inherit}
+.items{display:grid;gap:0;border:1px solid var(--line);border-radius:var(--r-surf);background:var(--bg)}
+.item{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 16px;padding:12px 16px;border-bottom:1px solid var(--line);align-items:start}
+.item:last-child{border-bottom:0}
+.item .nm{font-family:var(--mono);font-size:14px;font-weight:600}
+.switch{display:inline-flex;align-items:center;gap:8px;cursor:pointer;font-size:14px}
+.switch input{width:18px;height:18px;accent-color:var(--accent)}
+.draft{font-size:13px;color:var(--info)}
+
+/* ---------- Plano por capas ---------- */
+.plan-wrap{padding:16px 24px 24px;display:grid;gap:16px}
+.plan-scroll{overflow-x:auto;border:1px solid var(--line);border-radius:var(--r-surf);background:var(--bg)}
+.plan{display:grid;min-width:max-content}
+.plan > div{border-bottom:1px solid var(--line);border-right:1px solid var(--line);padding:10px 12px;min-width:0}
+.plan .band{position:sticky;left:0;z-index:1;background:var(--bg);font-weight:600;font-size:14px}
+.plan .band small{display:block;font-weight:400;color:var(--muted);font-size:13px}
+.plan .colh{font-family:var(--mono);font-size:13px;font-weight:600;background:var(--surface)}
+.plan .colh small{display:block;font-family:var(--font);font-weight:400;color:var(--muted)}
+.plan .corner{background:var(--surface);position:sticky;left:0;z-index:2;font-size:13px;color:var(--muted)}
+.card{border-radius:var(--r-ctl);padding:6px 8px;font-size:13px;line-height:1.4;color:var(--ink);border:1px solid transparent}
+.card .lay{font-weight:600}
+.card .v{display:block;font-family:var(--mono);font-size:13px}
+.card .f{display:block;font-family:var(--mono);font-size:12.5px;margin-top:2px;word-break:break-all}
+.card.lost .v{text-decoration:line-through}
+.res{border:1px solid var(--ctl);background:var(--bg)}
+.none{font-size:13px;color:var(--muted)}
+.instr{display:grid;gap:8px;max-width:820px}
+.instr .blk{display:grid;grid-template-columns:88px 1fr;gap:12px;align-items:start;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-ctl);padding:10px 12px}
+.instr .blk p{white-space:pre-wrap}
+
+/* ---------- Cambios ---------- */
+.apply-bar{flex:none;border-top:1px solid var(--line);background:var(--bg);padding:12px 24px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.apply-bar .txt{flex:1;min-width:240px;font-size:14px}
+.progress{list-style:none;margin:8px 0 0;padding:0;display:flex;gap:6px;flex-wrap:wrap;font-size:13px}
+.progress li{border:1px solid var(--line);border-radius:999px;padding:0 8px;color:var(--muted)}
+.progress li.on{border-color:var(--info);color:var(--info);font-weight:600}
+.progress li.done{border-color:var(--ok);color:var(--ok)}
+.compare{display:grid;grid-template-columns:1fr 1fr;gap:12px;padding:12px 20px}
+.compare > div{min-width:0;border:1px solid var(--line);border-radius:var(--r-ctl);overflow:auto;background:var(--bg)}
+.compare h3{font-size:14px;padding:8px 12px;border-bottom:1px solid var(--line);background:var(--surface)}
+.compare pre{margin:0;padding:8px 12px;font-family:var(--mono);font-size:13px;line-height:20px}
+.compare .hl{background:var(--warn-bg);display:inline-block;min-width:100%;box-shadow:inset 0 0 0 1px var(--warn)}
+.decide{padding:4px 20px 20px;display:grid;gap:8px}
+.decide label{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--ctl);border-radius:var(--r-ctl);cursor:pointer;background:var(--bg)}
+.decide input{margin-top:4px;accent-color:var(--accent)}
+
+.mini-diff{margin:4px 16px 8px;border:1px solid var(--line);border-radius:6px;font-family:var(--mono);font-size:12.5px;line-height:18px;overflow-x:auto;background:var(--bg)}
+.mini-diff div{white-space:pre;padding:0 8px}
+.mini-diff .a{background:var(--add)} .mini-diff .d{background:var(--del)}
+
+/* ---------- Propuesta del asistente (estado de archivo y aviso) ---------- */
+.s-prop{color:var(--accent-txt)} .s-prop::before{width:9px;height:9px;border-radius:50%;border:2px dashed currentColor;box-sizing:border-box}
+.notice.prop{color:var(--accent-txt);background:var(--accent-soft)}
+.btn.danger{background:var(--err);border-color:var(--err);color:#fff;font-weight:600}
+.btn.danger:hover{background:#821d1d}
+.btn.on{background:var(--surface);box-shadow:inset 0 0 0 1px var(--ink)}
+.list-note{margin:12px 16px 4px;padding:10px 12px;border:1px solid var(--accent);border-radius:var(--r-ctl);background:var(--accent-soft);font-size:13px;display:grid;gap:6px}
+
+/* ---------- Asistente: panel fijado (columna) u hoja superpuesta ---------- */
+.app.pinned{grid-template-columns:232px minmax(0,1fr) 360px}
+.app.pinned .top{grid-column:2/4}
+.app.pinned .tray{grid-template-columns:264px minmax(0,1fr)}
+.app.pinned .sheet{margin:16px}
+.app.pinned .teach{margin:16px}
+.app.pinned .teach .sheet{margin:0}
+.app.pinned .tray .row{display:grid;grid-template-columns:minmax(0,1fr);gap:4px;padding-top:8px;padding-bottom:8px}
+.app.pinned .tray .row .chip{justify-self:start}
+.asst{display:none;flex-direction:column;min-height:0;min-width:0;background:var(--bg)}
+.app.pinned .asst.open{display:flex;grid-column:3;grid-row:2;border-left:1px solid var(--line)}
+.asst.overlay.open{display:flex;position:fixed;top:0;right:0;bottom:0;width:min(420px,calc(100vw - 48px));z-index:45;border-left:1px solid var(--ctl);box-shadow:-12px 0 32px rgba(0,0,0,.18)}
+#scrim{position:fixed;inset:0;background:rgba(38,37,30,.32);z-index:44}
+#scrim[hidden]{display:none}
+.asst-h{flex:none;display:flex;align-items:center;gap:8px;padding:8px 12px 8px 16px;border-bottom:1px solid var(--line);min-height:52px;flex-wrap:wrap}
+.asst-h h2{font-size:15px;margin-right:auto}
+.asst-ctx{flex:none;padding:10px 16px;border-bottom:1px solid var(--line);display:grid;gap:8px;font-size:13px}
+.asst-ctx .r{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.asst-ctx select{width:auto;min-width:0;flex:1;min-height:32px}
+.ctx-chip{display:inline-flex;align-items:center;gap:6px;max-width:100%;border:1px solid var(--ctl);border-radius:var(--r-ctl);padding:2px 4px 2px 8px;background:var(--raised);font-size:13px}
+.ctx-chip .mono{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
+.ctx-chip button{border:0;background:none;color:var(--accent-txt);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:13px;padding:2px 4px;min-height:24px}
+.asst-log{flex:1;overflow-y:auto;min-height:0;padding:14px 16px;display:grid;gap:14px;align-content:start}
+.am .who{font-size:13px;font-weight:600;color:var(--muted);margin-bottom:2px}
+.am.user{background:var(--surface);border-radius:var(--r-ctl);padding:8px 12px}
+.am .with{display:flex;flex-wrap:wrap;gap:4px 8px;margin-top:6px;font-size:13px;color:var(--muted)}
+.am .with .mono{font-size:12.5px}
+.am p + p{margin-top:6px}
+.am.note{font-size:13px;color:var(--muted)}
+.prop-card{border:1px solid var(--ctl);border-radius:var(--r-surf);background:var(--raised);margin-top:8px;display:grid}
+.prop-card > *{padding:10px 12px;border-bottom:1px solid var(--line)}
+.prop-card > :last-child{border-bottom:0}
+.prop-head{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.prop-head b{margin-right:auto}
+.prop-card h4{margin:0 0 4px;font-size:13px;font-weight:600;color:var(--muted)}
+.prop-changes{list-style:none;margin:0;padding:0;display:grid;gap:4px;font-size:14px}
+.prop-changes li{display:grid;grid-template-columns:56px 1fr;gap:6px}
+.prop-changes .op{font-weight:600}
+.pfiles{list-style:none;margin:0;padding:0;display:grid}
+.pfiles li{display:grid;grid-template-columns:18px minmax(0,1fr) auto;gap:4px 8px;align-items:start;padding:6px 0;border-top:1px solid var(--line)}
+.pfiles li:first-child{border-top:0}
+.pfiles .mk{font-family:var(--mono);font-weight:600;font-size:13px;line-height:20px}
+.pfiles .mk.c{color:var(--ok)} .pfiles .mk.u{color:var(--info)}
+.pfiles .p{font-family:var(--mono);font-size:12.5px;word-break:break-all;line-height:20px}
+.pfiles .n{display:block;font-size:13px;color:var(--muted)}
+.prop-card details summary{cursor:pointer;font-size:13px;color:var(--accent-txt);text-decoration:underline;text-underline-offset:2px;min-height:24px}
+.prop-card details .mini-diff{margin:8px 0 0}
+.prop-acts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.prop-acts > span.small{flex-basis:100%}
+.noeffect{font-size:14px}
+.ex{display:grid;gap:6px;justify-items:start}
+.ex button{border:1px solid var(--ctl);background:var(--bg);border-radius:var(--r-ctl);padding:6px 10px;text-align:left;cursor:pointer;font-size:14px;transition:background-color var(--t) ease}
+.ex button:hover{background:var(--surface)}
+.asst-compose{flex:none;border-top:1px solid var(--line);padding:10px 12px 12px;display:grid;gap:8px;background:var(--bg)}
+.asst-compose textarea{min-height:64px;height:64px}
+.link-card{border:1px solid var(--info);background:var(--info-bg);border-radius:var(--r-ctl);padding:8px 10px;display:grid;gap:6px;font-size:13px}
+.link-card code{word-break:break-all;font-size:12.5px}
+.att{display:flex;flex-wrap:wrap;gap:6px;align-items:center;font-size:13px}
+.att-chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--ctl);border-radius:var(--r-ctl);padding:2px 4px 2px 6px;background:var(--raised)}
+.att-chip .img{width:16px;height:12px;border:1.5px solid var(--muted);border-radius:2px;position:relative;flex:none}
+.att-chip .img::after{content:"";position:absolute;left:2px;right:2px;bottom:2px;height:4px;border-top:1.5px solid var(--muted);transform:skewY(-20deg)}
+.att-chip button{border:0;background:none;color:var(--accent-txt);text-decoration:underline;text-underline-offset:2px;cursor:pointer;font-size:13px;padding:2px 4px;min-height:24px}
+.tools-row{display:flex;gap:4px 6px;align-items:center;flex-wrap:wrap;font-size:13px}
+.tools-row .switch{font-size:13px}
+.tools-row .switch input{width:16px;height:16px}
+.send-row{display:flex;gap:8px;align-items:flex-end;justify-content:space-between}
+.send-row .note{font-size:13px;color:var(--muted);line-height:1.35}
+.asst-busy{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:14px;flex-wrap:wrap}
+.asst-busy i{width:14px;height:14px;border:2px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite;flex:none}
+.err-box{border:1px solid var(--err);background:var(--err-bg);border-radius:var(--r-ctl);padding:10px 12px;display:grid;gap:8px;font-size:14px}
+.err-box .acts{display:flex;gap:8px;flex-wrap:wrap}
+.top kbd.k-asst{margin-left:2px}
+.nav-asst{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:32px;padding:4px 8px 4px 16px;border:0;border-radius:var(--r-ctl);background:none;color:var(--ink);cursor:pointer;font:inherit;font-size:14px;text-align:left}
+.nav-asst:hover{background:var(--surface)}
+.nav-asst[aria-current="true"]{background:var(--surface);font-weight:600;box-shadow:inset 0 0 0 1px var(--ctl)}
+.nav-asst .count{font-size:13px;color:var(--muted);font-weight:400;white-space:nowrap}
+.nav-asst .count.pend{color:var(--accent-txt);font-weight:600}
+
+/* ---------- Estados de pantalla ---------- */
+.state{margin:32px auto;max-width:560px;padding:24px;text-align:left;display:grid;gap:12px}
+.state h2{font-size:17px}
+.busy{display:flex;gap:10px;align-items:center;color:var(--muted)}
+.busy i{width:14px;height:14px;border:2px solid var(--muted);border-top-color:transparent;border-radius:50%;animation:spin 1s linear infinite}
+.teach{margin:20px 24px}
+.teach .sheet{margin:0}
+.teach .callout{background:var(--bg);border:1px solid var(--line);border-radius:var(--r-surf);padding:16px 20px;margin-bottom:12px;display:grid;gap:10px}
+
+/* ---------- Diálogo de búsqueda y avisos ---------- */
+dialog{border:1px solid var(--ctl);border-radius:var(--r-surf);padding:0;width:min(640px,92vw);background:var(--raised);color:var(--ink);box-shadow:0 18px 48px rgba(0,0,0,.2)}
+dialog::backdrop{background:rgba(0,0,0,.25)}
+.pal-in{display:flex;gap:8px;align-items:center;padding:12px;border-bottom:1px solid var(--line)}
+.pal-res{max-height:52vh;overflow-y:auto;padding:4px}
+.pal-res .grp{font-size:13px;color:var(--muted);padding:8px 10px 2px;font-weight:600}
+.pal-res button{display:block;width:100%;text-align:left;border:0;background:none;padding:8px 10px;border-radius:6px;cursor:pointer}
+.pal-res button[aria-selected="true"]{background:var(--surface);box-shadow:inset 0 0 0 1px var(--ctl)}
+.pal-res .p{font-family:var(--mono);font-size:13px;color:var(--muted);display:block;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#toast{position:fixed;left:50%;bottom:20px;transform:translateX(-50%);z-index:60;display:grid;gap:8px;pointer-events:none}
+#toast div{background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:var(--r-ctl);font-size:14px;max-width:560px;box-shadow:0 8px 24px rgba(0,0,0,.2)}
+table.tbl{width:100%;border-collapse:collapse;font-size:14px;background:var(--bg);border:1px solid var(--line);border-radius:var(--r-surf);overflow:hidden}
+.tbl th,.tbl td{text-align:left;padding:10px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+.tbl th{font-size:13px;color:var(--muted);font-weight:600;background:var(--surface)}
+.pad{padding:20px 24px 32px;display:grid;gap:16px;max-width:980px}
+.back{display:none}
+
+/* ---------- Anchos ---------- */
+@media (max-width:1279px){
+  .mock-long{display:none}
+  .mock-short{display:inline}
+  .tray{grid-template-columns:300px minmax(0,1fr)}
+  .compare{grid-template-columns:1fr}
+  .top .label{display:none}
+  .top kbd.k-asst{display:none}
+  .top .asst-pend{display:none}
+  .top .asst-pend-s{display:inline}
+}
+@media (max-width:899px){
+  .app{grid-template-columns:200px minmax(0,1fr)}
+  .tray{grid-template-columns:minmax(0,1fr)}
+  .tray.has-detail .list{display:none}
+  .tray:not(.has-detail) .detail{display:none}
+  .back{display:inline-flex;margin:12px 24px 0}
+  .search kbd{display:none}
+  .top .label{display:none}
+  .top{gap:8px;padding:0 12px}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+  .reveal .ln{opacity:1}
+}
+</style>
+</head>
+<body>
+<a class="skip" href="#main">Saltar al contenido</a>
+<div class="app">
+  <nav class="nav" aria-label="Navegación principal" id="nav"></nav>
+  <header class="top" id="top"></header>
+  <main id="main" tabindex="-1"></main>
+  <aside id="asst" class="asst" aria-label="Asistente"></aside>
+</div>
+<div id="scrim" hidden></div>
+<div id="pop" role="dialog" aria-label="De dónde sale este valor" hidden></div>
+<dialog id="palette" aria-label="Buscar en Reins">
+  <div class="pal-in">
+    <label class="sr" for="pal-q">Buscar archivos, líneas y fuentes</label>
+    <input id="pal-q" class="input" type="search" placeholder="Buscar archivos, líneas y fuentes" autocomplete="off" role="combobox" aria-expanded="true" aria-controls="pal-res">
+    <button class="btn small" type="button" id="pal-close">Cerrar</button>
+  </div>
+  <div class="pal-res" id="pal-res" role="listbox" aria-label="Resultados"></div>
+</dialog>
+<div id="toast" aria-live="polite" role="status"></div>
+
+<script>
+"use strict";
+/* =====================================================================
+   Datos de ejemplo. Todo es [ejemplo] salvo las versiones de cliente
+   (docs/spec/09 y 15). Las rutas y claves nativas siguen core/src/render.rs.
+   ===================================================================== */
+const LAYERS = {
+  pol:{name:"Política", desc:"la define el equipo y gana"},
+  per:{name:"Perfil", desc:"tus preferencias"},
+  rei:{name:"Reins", desc:"lo añade Reins para que todo funcione"},
+  aje:{name:"Ajeno", desc:"no lo gestiona Reins"}
+};
+const TERMS = {
+  politica:"Política: configuración que define el equipo. Siempre está activa y gana ante cualquier choque con tu perfil.",
+  perfil:"Perfil: tus preferencias con nombre (modelo, subagentes, MCP, skills…). Solo hay uno activo.",
+  subagente:"Subagente: agente especializado en el que el agente principal delega una tarea.",
+  mcp:"MCP: servidor que da herramientas extra al agente (documentación, memoria, navegador…).",
+  skill:"Skill: carpeta con un SKILL.md que enseña al agente un procedimiento concreto.",
+  hook:"Hook: orden que el cliente ejecuta en un momento fijo, por ejemplo tras editar un archivo.",
+  cuarentena:"Cuarentena: skill importada que espera tu decisión porque el análisis encontró algo que revisar.",
+  deriva:"Deriva: un archivo que Reins escribió y alguien cambió después a mano. Reins no lo pisa sin preguntarte.",
+  asistente:"Asistente: conversa con Claude Code o Codex sobre un perfil o la política. Solo propone: nada se guarda sin tu confirmación y nada llega a tus archivos hasta que aplicas en Cambios.",
+  procedencia:"Procedencia: de qué capa sale cada línea (Política, Perfil, Reins o Ajeno). Hoy el núcleo solo la conoce por elemento; por línea requiere un cambio en el núcleo (C.9)."
+};
+const term = (k, txt) => `<button type="button" class="term" data-term="${k}">${txt}</button>`;
+
+/* Estado simulado de la maqueta. */
+const S = {
+  mock:"normal",          // normal | first | loading | empty | error
+  profile:"Personal",
+  codexEffort:{disk:"medium", draft:"high"},
+  codexModel:{disk:"gpt-5.6", draft:"gpt-5.6"},
+  engram:{disk:false, draft:true},   // engram aún no está en ~/.claude.json
+  drift:{resolved:false, decision:null},
+  applying:null,
+  firstUseDone:false,
+  quarantine:[{id:"web-scraper", origin:"web-scraper.zip [ejemplo]", rule:"scripts/fetch.py, línea 3: usa la red sin dominio permitido.", hl:["scripts/fetch.py",2]}],
+  skills:[{id:"pytest-skill", origin:"carpeta"}, {id:"pdf-tools", origin:"GitHub"}],
+  planFilter:"Todo",
+  fileFilter:"todos",
+  fileQuery:"",
+  libSel:"web-scraper",
+  libFile:"SKILL.md",
+  cleanupShown:false,
+  polTab:"contenido",
+  moreOpen:false,
+  /* Efecto en los archivos de la propuesta del asistente (p1). */
+  secAgent:"none",                    // none | saved | applied: subagente security-reviewer
+  revEffort:{disk:"medium", draft:"medium"},  // esfuerzo de reviewer en Codex
+  claudeProfileModel:"sonnet",       // valor del perfil (anulado por la política)
+  asstDraft:null                     // propuesta llevada al borrador del editor
+};
+/* Propuesta que se está previsualizando sobre los archivos (?prop=… en la ruta). */
+let PREVIEW = null;
+
+/* Cadenas de precedencia: Política → Perfil activo → Valor previo a Reins → Predeterminado. */
+const FIELDS = {
+  "orchestrator.claude.model":{name:"Modelo del agente principal · Claude Code", edit:"#/fuentes/politica/orquestador",
+    chain:()=>[["Política del equipo","\"opus\""],["Perfil Personal",`"${S.claudeProfileModel}"`],["Antes de Reins","\"sonnet\""],["Predeterminado de Claude Code",null]]},
+  "orchestrator.codex.model":{name:"Modelo del agente principal · Codex", edit:"#/fuentes/perfil/orquestador",
+    chain:()=>[["Política del equipo",null],["Perfil Personal",`"${S.codexModel.draft}"`],["Antes de Reins",null],["Predeterminado de Codex",null]]},
+  "orchestrator.codex.effort":{name:"Esfuerzo del agente principal · Codex", edit:"#/fuentes/perfil/orquestador",
+    chain:()=>[["Política del equipo",null],["Perfil Personal",`"${S.codexEffort.draft}"`+(S.codexEffort.draft!==S.codexEffort.disk?` (en disco: "${S.codexEffort.disk}")`:"")],["Antes de Reins",null],["Predeterminado de Codex",null]]},
+  "delegation.enabled":{name:"Delegación en subagentes", edit:"#/fuentes/perfil/delegacion",
+    chain:()=>[["Política del equipo",null],["Perfil Personal","true"],["Antes de Reins",null],["Predeterminado de Codex",null]]},
+  "mcp.context7":{name:"MCP context7", edit:"#/fuentes/politica/mcp", note:"Gana la entrada completa de la política; no se mezclan campos.",
+    chain:()=>[["Política del equipo","context7 (http)"],["Perfil Personal",null],["Antes de Reins",null],["Predeterminado del cliente","sin servidor"]]},
+  "mcp.context7.secret":{name:"Credencial de context7", edit:"#/fuentes/variables", note:"Reins escribe el nombre de la variable, nunca su valor. CONTEXT7_API_KEY está presente en el entorno.",
+    chain:()=>[["Política del equipo","bearer_env = CONTEXT7_API_KEY"],["Perfil Personal",null],["Antes de Reins",null],["Predeterminado del cliente",null]]},
+  "mcp.engram":{name:"MCP engram", edit:"#/fuentes/perfil/mcp",
+    chain:()=>[["Política del equipo",null],["Perfil Personal","engram (stdio)"],["Antes de Reins",null],["Predeterminado del cliente","sin servidor"]]},
+  "mcp.enabled":{name:"Servidor MCP activado", edit:"#/fuentes/perfil/mcp", note:"Valor por defecto que añade Reins para que el servidor arranque; ninguna fuente lo define.",
+    chain:()=>[["Política del equipo",null],["Perfil Personal",null],["Antes de Reins",null],["Valor por defecto de Reins","true"]]},
+  "skills.pytest-skill":{name:"Skill pytest-skill", edit:"#/fuentes/combina", note:"Mismo nombre en política y perfil: gana la entrada de la política completa.",
+    chain:()=>[["Política del equipo","pytest-skill (copia de la política)"],["Perfil Personal","pytest-skill (tu biblioteca)"],["Antes de Reins",null],["Predeterminado del cliente",null]]},
+  "instructions.policy":{name:"Instrucciones de la política", edit:"#/fuentes/politica/general", note:"Las instrucciones se suman, no se anulan: primero la política, después tu perfil.",
+    chain:()=>[["Política del equipo","«Valida antes de declarar algo terminado.»"],["Perfil Personal","se añade detrás"],["Antes de Reins",null],["Predeterminado del cliente",null]]},
+  "instructions.personal":{name:"Tus instrucciones", edit:"#/fuentes/perfil/general", note:"Se escriben detrás de las de la política; no las sustituyen.",
+    chain:()=>[["Política del equipo","va delante"],["Perfil Personal","«Responde en español.»"],["Antes de Reins",null],["Predeterminado del cliente",null]]},
+  "agents.reviewer":{name:"Subagente reviewer", edit:"#/fuentes/perfil/subagentes",
+    chain:()=>[["Política del equipo",null],["Perfil Personal","reviewer"],["Antes de Reins",null],["Predeterminado del cliente",null]]},
+  "agents.reviewer.claude.model":{name:"Modelo de reviewer · Claude Code", edit:"#/fuentes/perfil/subagentes",
+    chain:()=>[["Política del equipo",null],["Perfil Personal","sonnet"],["Antes de Reins",null],["Predeterminado de Claude Code","inherit"]]},
+  "agents.reviewer.codex.model":{name:"Modelo de reviewer · Codex", edit:"#/fuentes/perfil/subagentes",
+    chain:()=>[["Política del equipo",null],["Perfil Personal",`"gpt-5.6-luna" · ${PREVIEW==="p1"?"high (propuesta)":S.revEffort.draft}`],["Antes de Reins",null],["Predeterminado de Codex","modelo del orquestador"]]},
+  "agents.security":{name:"Subagente security-reviewer", edit:"#/fuentes/perfil/subagentes", note:"Lo propuso el asistente; sale de tu perfil en cuanto lo guardas.",
+    chain:()=>[["Política del equipo",null],["Perfil Personal","security-reviewer"],["Antes de Reins",null],["Predeterminado del cliente",null]]},
+  "agents.security.claude.model":{name:"Modelo de security-reviewer · Claude Code", edit:"#/fuentes/perfil/subagentes",
+    chain:()=>[["Política del equipo",null],["Perfil Personal","sonnet"],["Antes de Reins",null],["Predeterminado de Claude Code","inherit"]]},
+  "agents.security.codex.model":{name:"Modelo de security-reviewer · Codex", edit:"#/fuentes/perfil/subagentes",
+    chain:()=>[["Política del equipo",null],["Perfil Personal","\"gpt-5.6-luna\" · medium"],["Antes de Reins",null],["Predeterminado de Codex","modelo del orquestador"]]}
+};
+const GENERIC = {
+  aje:"Ajeno: lo escribió Claude Code, Codex u otra herramienta. Reins no lo gestiona y no lo toca al aplicar.",
+  rei:"Reins: estructura que añade Reins para colocar tus valores (marcadores de bloque, cabeceras, valores por defecto)."
+};
+
+/* Constructores de líneas: [capa, texto, opciones]. Capa null = línea vacía sin capa. */
+const L = (l, t, o={}) => Object.assign({l, t}, o);
+const B = () => ({l:null, t:""});
+const fold = (l, t) => ({l, fold:t});
+
+/* Contenido de §1.2.2 de la especificación de caminos [ejemplo]. */
+function settingsLines(){
+  const hand = !S.drift.resolved || S.drift.decision === "keep";
+  const toWrite = S.drift.resolved && S.drift.decision === "reins" && !S.drift.applied;
+  const modelLines = hand ? [L("pol",'  "model": "sonnet",',{f:"orchestrator.claude.model", hand:true})]
+    : toWrite ? [L("pol",'  "model": "sonnet",',{f:"orchestrator.claude.model", d:"-"}), L("pol",'  "model": "opus",',{f:"orchestrator.claude.model", d:"+"})]
+    : [L("pol",'  "model": "opus",',{f:"orchestrator.claude.model"})];
+  return [
+    L(null,"{"),
+    ...modelLines,
+    L("aje",'  "permissions": { "allow": ["Bash(pnpm test:*)"] }'),
+    L(null,"}")
+  ];
+}
+function settingsReins(){ return [L(null,"{"), L("pol",'  "model": "opus",',{f:"orchestrator.claude.model"}), L("aje",'  "permissions": { "allow": ["Bash(pnpm test:*)"] }'), L(null,"}")]; }
+function instructionsBlock(){
+  return [
+    L("rei","<!-- reins:begin (gestionado por Reins; no editar a mano) -->"),
+    L("pol","Valida antes de declarar algo terminado.",{f:"instructions.policy"}),
+    L("per","Responde en español.",{f:"instructions.personal"}),
+    L("rei","<!-- reins:end -->")
+  ];
+}
+const claudeMdLines = () => [L("aje","# Notas propias del usuario"), B()].concat(instructionsBlock());
+function codexConfigLines(){
+  const e = S.codexEffort, m = S.codexModel, out = [];
+  if (m.draft !== m.disk){
+    out.push(L("per",`model = "${m.disk}"`,{f:"orchestrator.codex.model", d:"-"}), L("per",`model = "${m.draft}"`,{f:"orchestrator.codex.model", d:"+"}));
+  } else out.push(L("per",`model = "${m.disk}"`,{f:"orchestrator.codex.model"}));
+  if (e.draft !== e.disk){
+    out.push(L("per",`model_reasoning_effort = "${e.disk}"`,{f:"orchestrator.codex.effort", d:"-"}), L("per",`model_reasoning_effort = "${e.draft}"`,{f:"orchestrator.codex.effort", d:"+"}));
+  } else out.push(L("per",`model_reasoning_effort = "${e.disk}"`,{f:"orchestrator.codex.effort"}));
+  out.push(
+    B(),
+    L("per","[agents]",{f:"delegation.enabled"}),
+    L("per","enabled = true",{f:"delegation.enabled"}),
+    B(),
+    L("pol","[mcp_servers.context7]",{f:"mcp.context7"}),
+    L("pol",'url = "https://mcp.context7.com/mcp"',{f:"mcp.context7"}),
+    L("pol",'bearer_token_env_var = "CONTEXT7_API_KEY"',{f:"mcp.context7.secret"}),
+    L("rei","enabled = true",{f:"mcp.enabled"}),
+    B(),
+    L("per","[mcp_servers.engram]",{f:"mcp.engram"}),
+    L("per",'command = "/opt/homebrew/bin/engram"',{f:"mcp.engram"}),
+    L("per",'args = ["mcp", "--tools=agent"]',{f:"mcp.engram"}),
+    L("rei","enabled = true",{f:"mcp.enabled"}),
+    B(),
+    L("aje",'[projects."/Users/[usuario]/Projects/acme-web"]'),
+    L("aje",'trust_level = "trusted"')
+  );
+  return out;
+}
+function claudeJsonLines(){
+  const add = S.engram.draft && !S.engram.disk;
+  const eng = [
+    L("per",'    "engram": {',{f:"mcp.engram"}),
+    L("per",'      "type": "stdio",',{f:"mcp.engram"}),
+    L("per",'      "command": "/opt/homebrew/bin/engram",',{f:"mcp.engram"}),
+    L("per",'      "args": ["mcp", "--tools=agent"]',{f:"mcp.engram"}),
+    L("per",'    },',{f:"mcp.engram"})
+  ].map(x => add ? Object.assign(x, {d:"+"}) : x);
+  return [
+    L(null,"{"),
+    fold("aje","Otras claves de Claude Code que Reins no gestiona (plegadas)"),
+    L("rei",'  "mcpServers": {'),
+    L("pol",'    "context7": {',{f:"mcp.context7"}),
+    L("pol",'      "type": "http",',{f:"mcp.context7"}),
+    L("pol",'      "url": "https://mcp.context7.com/mcp",',{f:"mcp.context7"}),
+    L("pol",'      "headers": { "Authorization": "Bearer ${CONTEXT7_API_KEY}" }',{f:"mcp.context7.secret"}),
+    L("pol",'    },',{f:"mcp.context7"})
+  ].concat(eng, [L("rei",'  }'), L(null,"}")]);
+}
+const AG_DESC = "Revisa diffs antes de un commit. Úsalo cuando haya cambios listos.";
+const AG_INSTR = "Revisa el diff buscando errores de lógica. No edites archivos.";
+const reviewerMd = () => [
+  L("per","---",{f:"agents.reviewer"}), L("per","name: reviewer",{f:"agents.reviewer"}), L("per",`description: ${AG_DESC}`,{f:"agents.reviewer"}),
+  L("per","model: sonnet",{f:"agents.reviewer.claude.model"}), L("per","---",{f:"agents.reviewer"}), L("per",AG_INSTR,{f:"agents.reviewer"})
+];
+function reviewerToml(effort){
+  const e = effort || S.revEffort.draft, d = S.revEffort.disk;
+  const eff = e !== d
+    ? [L("per",`model_reasoning_effort = "${d}"`,{f:"agents.reviewer.codex.model", d:"-"}), L("per",`model_reasoning_effort = "${e}"`,{f:"agents.reviewer.codex.model", d:"+"})]
+    : [L("per",`model_reasoning_effort = "${d}"`,{f:"agents.reviewer.codex.model"})];
+  return [
+    L("rei","# Gestionado por Reins: las ediciones manuales se detectan como deriva."),
+    L("per",'name = "reviewer"',{f:"agents.reviewer"}), L("per",`description = "${AG_DESC}"`,{f:"agents.reviewer"}),
+    L("per",'model = "gpt-5.6-luna"',{f:"agents.reviewer.codex.model"})
+  ].concat(eff, [L("per",'developer_instructions = """',{f:"agents.reviewer"}), L("per",AG_INSTR,{f:"agents.reviewer"}), L("per",'"""',{f:"agents.reviewer"})]);
+}
+/* Subagente security-reviewer que propone el asistente [ejemplo]. Mismo formato que reviewer. */
+const SEC_DESC = "Revisa cambios buscando riesgos de seguridad. No edita archivos.";
+const SEC_INSTR = "Revisa el diff buscando riesgos de seguridad. No edites archivos.";
+const secMd = () => [
+  L("per","---",{f:"agents.security"}), L("per","name: security-reviewer",{f:"agents.security"}), L("per",`description: ${SEC_DESC}`,{f:"agents.security"}),
+  L("per","model: sonnet",{f:"agents.security.claude.model"}), L("per","---",{f:"agents.security"}), L("per",SEC_INSTR,{f:"agents.security"})
+];
+const secToml = () => [
+  L("rei","# Gestionado por Reins: las ediciones manuales se detectan como deriva."),
+  L("per",'name = "security-reviewer"',{f:"agents.security"}), L("per",`description = "${SEC_DESC}"`,{f:"agents.security"}),
+  L("per",'model = "gpt-5.6-luna"',{f:"agents.security.codex.model"}), L("per",'model_reasoning_effort = "medium"',{f:"agents.security.codex.model"}),
+  L("per",'developer_instructions = """',{f:"agents.security"}), L("per",SEC_INSTR,{f:"agents.security"}), L("per",'"""',{f:"agents.security"})
+];
+const plus = lines => lines.map(x => Object.assign({}, x, {d:"+"}));
+
+/* Los 7 archivos de §1.2 y, si hay una propuesta guardada o en vista previa, los que añade. */
+function buildFiles(){
+  const prev = PREVIEW === "p1";
+  const sec = prev ? "prop" : S.secAgent;            // none | prop | saved | applied
+  const revE = prev ? "high" : S.revEffort.draft;
+  const revSt = prev ? "prop" : (S.revEffort.draft !== S.revEffort.disk ? "changes" : "ok");
+  const secSt = sec === "prop" ? "prop" : sec === "saved" ? "changes" : "ok";
+  const secL = ls => sec === "applied" ? ls : plus(ls);
+  const engChange = S.engram.draft !== S.engram.disk;
+  const codexChange = S.codexEffort.draft !== S.codexEffort.disk || S.codexModel.draft !== S.codexModel.disk;
+  const driftOpen = !S.drift.resolved;
+  const keptHand = S.drift.resolved && S.drift.decision === "keep";
+  return [
+    {id:"claude-settings", root:"~/.claude", name:"settings.json", path:"~/.claude/settings.json", client:"Claude Code",
+      what:"Ajustes de usuario de Claude Code: modelo, hooks y permisos.", status: driftOpen?"drift":(keptHand?"kept":(S.drift.decision==="reins"&&!S.drift.applied?"changes":"ok")), lines:settingsLines(), reins:settingsReins()},
+    {id:"claude-md", root:"~/.claude", name:"CLAUDE.md", path:"~/.claude/CLAUDE.md", client:"Claude Code",
+      what:"Instrucciones que Claude Code lee al empezar cada conversación.", status:"ok", lines:claudeMdLines()},
+    {id:"claude-agent-reviewer", root:"~/.claude", dir:"agents/", name:"reviewer.md", path:"~/.claude/agents/reviewer.md", client:"Claude Code",
+      what:"Subagente reviewer en el formato de Claude Code (frontmatter y cuerpo).", status:"ok", lines:reviewerMd()},
+    ...(sec !== "none" ? [{id:"claude-agent-sec", root:"~/.claude", dir:"agents/", name:"security-reviewer.md", path:"~/.claude/agents/security-reviewer.md", client:"Claude Code", created: sec !== "applied",
+      what:"Subagente security-reviewer en el formato de Claude Code.", status:secSt, lines:secL(secMd())}] : []),
+    {id:"claude-json", root:"~/.claude.json", name:".claude.json", path:"~/.claude.json", client:"Claude Code",
+      what:"Estado de Claude Code y sus servidores MCP de usuario. Reins solo toca mcpServers.", status: engChange?"changes":"ok", lines:claudeJsonLines()},
+    {id:"codex-config", root:"~/.codex", name:"config.toml", path:"~/.codex/config.toml", client:"Codex",
+      what:"Configuración de Codex: modelo, esfuerzo, delegación y servidores MCP.", status: codexChange?"changes":"ok", lines:codexConfigLines()},
+    {id:"codex-agents-md", root:"~/.codex", name:"AGENTS.md", path:"~/.codex/AGENTS.md", client:"Codex",
+      what:"Instrucciones que Codex lee al empezar cada sesión.", status:"ok", lines:instructionsBlock()},
+    {id:"codex-agent-reviewer", root:"~/.codex", dir:"agents/", name:"reviewer.toml", path:"~/.codex/agents/reviewer.toml", client:"Codex",
+      what:"Subagente reviewer en el formato de Codex (TOML).", status:revSt, lines:reviewerToml(revE)},
+    ...(sec !== "none" ? [{id:"codex-agent-sec", root:"~/.codex", dir:"agents/", name:"security-reviewer.toml", path:"~/.codex/agents/security-reviewer.toml", client:"Codex", created: sec !== "applied",
+      what:"Subagente security-reviewer en el formato de Codex (TOML).", status:secSt, lines:secL(secToml())}] : [])
+  ];
+}
+const fileById = id => buildFiles().find(f => f.id === id);
+const ROOTS = [["~/.claude","claude-dir"],["~/.claude.json","claude-json"],["~/.codex","codex-dir"]];
+
+const STATUS = {
+  ok:["s-ok","Al día"],
+  changes:["s-chg","Cambia al aplicar"],
+  drift:["s-warn","Cambió fuera de Reins"],
+  kept:["s-muted","Cambió fuera de Reins · lo mantienes"],
+  conflict:["s-err","Conflicto"],
+  prop:["s-prop","En la propuesta"]
+};
+const chip = st => `<span class="chip ${STATUS[st][0]}">${STATUS[st][1]}</span>`;
+const pending = () => buildFiles().filter(f => f.status === "changes" || f.status === "drift");
+
+
+/* =====================================================================
+   Utilidades
+   ===================================================================== */
+const $ = (s, r=document) => r.querySelector(s);
+const $$ = (s, r=document) => Array.from(r.querySelectorAll(s));
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+function toast(msg){
+  const t = document.createElement("div"); t.textContent = msg; $("#toast").appendChild(t);
+  setTimeout(() => t.remove(), 4200);
+}
+function parseHash(){
+  const raw = location.hash.replace(/^#\/?/, "") || "archivos";
+  const [path, qs] = raw.split("?");
+  const q = new URLSearchParams(qs || "");
+  if (q.get("mock")) S.mock = q.get("mock");
+  return {seg:path.split("/").filter(Boolean), q};
+}
+function resolveChain(chain){
+  const w = chain.findIndex(c => c[1] !== null);
+  return chain.map((c, i) => {
+    let tag;
+    if (c[1] === null) tag = i === chain.length - 1 ? "desconocido" : "sin definir";
+    else if (i === w) tag = "gana";
+    else if (c[0].startsWith("Perfil") && w === 0) tag = "anulado";
+    else tag = "no se usa";
+    return {label:c[0], value:c[1], tag, win:i === w};
+  });
+}
+
+/* =====================================================================
+   Navegación y barra superior
+   ===================================================================== */
+function renderNav(r){
+  const a = r.seg[0], b = r.seg[1];
+  const cur = (cond) => cond ? 'aria-current="page"' : "";
+  const p = S.mock === "first" && !S.firstUseDone ? 0 : pending().length;
+  const fileRoot = r.q.get("root");
+  const inMore = a === "inventario" || a === "ajustes" || (a === "fuentes" && b === "adopcion");
+  const moreOpen = S.moreOpen || inMore;
+  $("#nav").innerHTML = `
+  <div class="brand"><b>Reins</b><span>maqueta · C sin Trabajar</span></div>
+  <div class="nav-scroll">
+    <div class="group">
+      <a class="group-h" href="#/archivos" ${cur(a==="archivos"&&!fileRoot)}><b>Archivos</b>${a==="archivos"?"<small>Lo que Reins escribe en Claude Code y Codex, línea a línea.</small>":""}</a>
+      ${ROOTS.map(([root, key]) => `<a class="nav-item" href="#/archivos?root=${key}" ${cur(a==="archivos"&&fileRoot===key)}><span class="mono">${esc(root)}</span><span class="count">${buildFiles().filter(f=>f.root===root && !(f.status==="prop" && f.created)).length}</span></a>`).join("")}
+    </div>
+    <div class="group">
+      <a class="group-h" href="#/fuentes/perfil"><b>Fuentes</b>${a==="fuentes"&&b!=="adopcion"?"<small>Lo que tú y tu equipo decidís; de aquí salen los archivos.</small>":""}</a>
+      <a class="nav-item" href="#/fuentes/politica" ${cur(a==="fuentes"&&b==="politica")}>Política del equipo</a>
+      <a class="nav-item" href="#/fuentes/perfil" ${cur(a==="fuentes"&&b==="perfil")}>Perfiles <span class="count">${esc(S.profile)}</span></a>
+      <a class="nav-item" href="#/fuentes/biblioteca" ${cur(a==="fuentes"&&b==="biblioteca")}>Biblioteca <span class="count">${S.quarantine.length?S.quarantine.length+" en cuarentena":""}</span></a>
+      <a class="nav-item" href="#/fuentes/variables" ${cur(a==="fuentes"&&b==="variables")}>Variables <span class="count">1 falta</span></a>
+      <a class="nav-item" href="#/fuentes/combina" ${cur(a==="fuentes"&&b==="combina")}>Cómo se combina</a>
+    </div>
+    <div class="group">
+      <button class="group-h" type="button" data-asst-open="" style="border:0;background:none;width:100%;text-align:left;cursor:pointer;font:inherit" aria-controls="asst" aria-expanded="${A.open}"><b>Asistente</b><small>Propone cambios; tú decides.</small></button>
+      ${TARGETS.map(t => { const n = pendingProps(t.id).length, used = (A.threads[t.id] || []).length; return `<button class="nav-asst" type="button" data-asst-open="${esc(t.id)}" aria-current="${A.open && A.target === t.id}"><span>${esc(t.label)}</span><span class="count ${n?"pend":""}">${n ? `${n} propuesta${n>1?"s":""}` : used ? "abierta" : ""}</span></button>`; }).join("")}
+    </div>
+    <div class="nav-sep"></div>
+    <a class="nav-item" href="#/cambios" ${cur(a==="cambios")}>Cambios <span class="count">${p}</span></a>
+    <button class="nav-item" type="button" id="more-btn" aria-expanded="${moreOpen}" aria-controls="more-list" style="width:100%;border:0;background:none;cursor:pointer;font:inherit;font-size:14px">Más <span class="count">${moreOpen?"ocultar":"3"}</span></button>
+    <div id="more-list" ${moreOpen?"":"hidden"}>
+      <a class="nav-item" href="#/fuentes/adopcion" ${cur(a==="fuentes"&&b==="adopcion")}>Adopción</a>
+      <a class="nav-item" href="#/inventario" ${cur(a==="inventario")}>Inventario</a>
+      <a class="nav-item" href="#/ajustes" ${cur(a==="ajustes")}>Ajustes</a>
+    </div>
+  </div>
+  <section class="legend" aria-labelledby="leg-h">
+    <h2 id="leg-h">Capas de cada línea</h2>
+    <ul>
+      ${Object.entries(LAYERS).map(([k,v]) => `<li><span class="tint t-${k}">${v.name}</span><span>${v.desc}</span></li>`).join("")}
+    </ul>
+    <p class="note">Datos de ejemplo en toda la maqueta.</p>
+  </section>`;
+}
+function renderTop(){
+  const p = S.mock === "first" && !S.firstUseDone ? 0 : pending().length;
+  const mockLabel = {normal:"Normal", first:"Primer uso", loading:"Cargando", empty:"Vacío", error:"Error"}[S.mock];
+  $("#top").innerHTML = `
+    <span class="label">Perfil activo</span>
+    <div class="menu-wrap">
+      <button class="btn" type="button" id="prof-btn" aria-haspopup="menu" aria-expanded="false">${esc(S.profile)} <span class="muted small">[ejemplo]</span></button>
+    </div>
+    <button class="search" type="button" id="search-btn" aria-label="Buscar archivos, líneas y fuentes (Comando K)"><span>Buscar archivos, líneas y fuentes</span><kbd>⌘K</kbd></button>
+    <span class="spacer"></span>
+    <div class="menu-wrap">
+      <button class="btn ghost" type="button" id="mock-btn" aria-haspopup="menu" aria-expanded="false" aria-label="Estado de la maqueta: ${mockLabel}"><span class="mock-long">Estado de la maqueta:&nbsp;</span><span class="mock-short">Maqueta:&nbsp;</span>${mockLabel}</button>
+    </div>
+    <button class="btn ${A.open?"on":""}" type="button" id="asst-btn" aria-controls="asst" aria-expanded="${A.open}" aria-keyshortcuts="Meta+J">Asistente${pendingProps().length?` <span class="small asst-pend" style="color:var(--accent-txt);font-weight:600">· ${pendingProps().length} propuesta</span><span class="small asst-pend-s" style="color:var(--accent-txt);font-weight:600">(${pendingProps().length})</span>`:""}<kbd class="k-asst">⌘J</kbd></button>
+    <a class="btn primary" href="#/cambios">Revisar y aplicar${p?` (${p})`:""}</a>`;
+}
+
+/* =====================================================================
+   Estados de pantalla (carga, vacío, error) según C.4
+   ===================================================================== */
+const STATES = {
+  archivos:{loading:"Leyendo ~/.claude y ~/.codex…",
+    empty:["Reins aún no ha escrito nada.","Activa un perfil para ver qué archivos generará.",[["Ir a Perfiles","#/fuentes/perfil"]]],
+    error:["No se pudo leer ~/.codex/config.toml","TOML no válido en la línea 14. Corrígelo a mano o deja que Reins lo regenere.",[["Regenerar con Reins","regen"],["Mostrar en Finder","finder"]]]},
+  archivo:{loading:"Calculando procedencia…",
+    empty:["Este archivo existe, pero Reins no escribe nada en él.","Lo que contiene es ajeno: Reins no lo toca al aplicar.",[]],
+    error:["settings.json tiene cambios a mano y Reins no lo pisa.","Compara y elige qué versión se queda.",[["Comparar las dos versiones","#/cambios/claude-settings"]]], errorKind:"warn"},
+  combina:{loading:"Combinando la política y tu perfil…",
+    empty:["La política no define piezas: todo sale de tu perfil.","Cuando tu equipo importe una política, sus piezas aparecerán en la banda de arriba.",[]],
+    error:["No se pudo combinar: la política usa el esquema 2 y Reins solo conoce el 1.","Actualiza Reins o pide a quien administra la política una versión compatible.",[]]},
+  perfil:{loading:"Leyendo el perfil…",
+    empty:["Este perfil aún no declara nada.","Todo lo que ves sale de la política o del cliente. Añade el primer valor o adopta tu configuración actual.",[["Adoptar tu configuración actual","#/fuentes/adopcion"]]],
+    error:["No se pudo leer profiles/personal/profile.toml","Campo desconocido «modle» en la línea 6. Corrígelo en la sección Avanzado.",[["Ir a Avanzado","#/fuentes/perfil/avanzado"]]]},
+  politica:{loading:"Leyendo la política del equipo…",
+    empty:["No hay política del equipo.","Todo sale de tu perfil. Si tu equipo tiene una, importa su archivo .reins.",[["Importar política","import"]]],
+    error:["No se pudo importar la política: las huellas del manifiesto no coinciden.","El archivo .reins está dañado o se modificó. Pide uno nuevo a quien la administra.",[]]},
+  biblioteca:{loading:"Analizando skills…",
+    empty:["La biblioteca está vacía.","Añade una skill desde una carpeta, un .zip o una URL https://.",[["Añadir skill","add"]]],
+    error:["No se pudo importar web-scraper.zip","Contiene una ruta con «..» y Reins no la copia.",[]]},
+  cambios:{loading:"Calculando el plan…",
+    empty:["No hay nada que aplicar.","Los archivos coinciden con tus fuentes.",[["Ver archivos","#/archivos"]]],
+    error:["No se aplicó: ~/.claude/settings.json cambió mientras revisabas.","Vuelve a calcular el plan antes de escribir.",[["Recalcular el plan","recalc"]]]},
+  otros:{loading:"Cargando…", empty:["No hay nada que mostrar todavía.","",[]], error:["No se pudo cargar esta sección.","Vuelve a intentarlo.",[]]}
+};
+function stateView(key){
+  const st = STATES[key] || STATES.otros;
+  if (S.mock === "loading") return `<div class="state" role="status"><div class="busy"><i aria-hidden="true"></i><span>${esc(st.loading)}</span></div></div>`;
+  const [t, d, acts] = S.mock === "empty" ? st.empty : st.error;
+  const isErr = S.mock === "error";
+  const kind = isErr ? (st.errorKind || "err") : "";
+  const actsHtml = acts.map(([lbl, href]) => href.startsWith("#") ? `<a class="btn" href="${href}">${esc(lbl)}</a>` : `<button class="btn" type="button" data-sim="${esc(lbl)}">${esc(lbl)}</button>`).join("");
+  return `<div class="state" ${isErr?'role="alert"':""}>
+    ${isErr?`<span class="chip ${kind==="warn"?"s-warn":"s-err"}">${kind==="warn"?"Aviso":"Error"}</span>`:""}
+    <h2>${esc(t)}</h2>${d?`<p class="muted">${esc(d)}</p>`:""}
+    ${actsHtml?`<div style="display:flex;gap:8px;flex-wrap:wrap">${actsHtml}</div>`:""}
+    <p class="small muted">Estado forzado desde «Estado de la maqueta». <button class="linkbtn" type="button" data-mock="normal">Volver a normal</button></p>
+  </div>`;
+}
+const mocked = () => S.mock === "loading" || S.mock === "empty" || S.mock === "error";
+
+/* =====================================================================
+   Visor de archivo con margen de procedencia
+   ===================================================================== */
+function codeView(lines, opts={}){
+  let n = 0, html = "", first = true;
+  lines.forEach((ln, i) => {
+    const prev = lines[i-1], next = lines[i+1];
+    const start = !prev || prev.l !== ln.l, end = !next || next.l !== ln.l;
+    const gcls = ln.l ? `gut g-${ln.l}${start?" start":" cont"}${end?" end":""}` : "gut g-none";
+    const label = ln.l ? LAYERS[ln.l].name : "";
+    if (ln.fold){
+      html += `<div class="fold"><span class="${gcls}">${label}</span><span class="num">…</span><span></span><span class="lbl">${esc(ln.fold)}</span></div>`;
+      return;
+    }
+    if (ln.d !== "-") n++;
+    const cls = ["ln", ln.d==="+"?"add":"", ln.d==="-"?"del":"", opts.mark && ln.f===opts.mark?"mark":""].join(" ");
+    const dmTxt = ln.d==="+"?"+":(ln.d==="-"?"−":"");
+    const aria = `Línea ${ln.d==="-"?"eliminada":n}: ${ln.t||"(vacía)"} · ${ln.l?"capa "+label:"sin capa"}${ln.d==="+"?" · se añade al aplicar":""}${ln.d==="-"?" · se quita al aplicar":""}${ln.hand?" · cambió fuera de Reins":""}`;
+    html += `<div class="${cls}" role="listitem" tabindex="${first?0:-1}" data-i="${i}" aria-label="${esc(aria)}"><span class="${gcls}" aria-hidden="true">${label}</span><span class="num" aria-hidden="true">${ln.d==="-"?"":n}</span><span class="dm" aria-hidden="true">${dmTxt}</span><span class="tx" aria-hidden="true">${esc(ln.t)}</span></div>`;
+    first = false;
+  });
+  return `<p class="code-hint">${opts.changes?'<b style="color:var(--info)">Las líneas con + y − cambiarán al aplicar</b>; su capa dice qué fuente provoca el cambio. ':""}${opts.prop?'<b style="color:var(--accent-txt)">Las líneas con + y − son las de la propuesta</b>; su capa dice de qué fuente saldrían. ':""}Pasa el ratón o el foco por una línea para ver de dónde sale; ↑ ↓ para moverte, Intro para entrar en la explicación.</p>
+  <div class="code ${opts.reveal?"reveal":""}" role="list" aria-label="Contenido con procedencia por línea" data-file="${esc(opts.fileId||"")}">${html}</div>`;
+}
+/* Contexto de la línea bajo el popover, para «Preguntar al asistente por esta línea». */
+let POPLINE = null;
+function popHtml(ln){
+  const propNote = PREVIEW && ln.d ? `<p class="small" style="color:var(--accent-txt);margin-bottom:6px"><span class="chip s-prop" style="height:20px">Propuesta</span> Línea de la propuesta del asistente: aún no está en tu perfil ni en el archivo.</p>` : "";
+  const ask = POPLINE && ln.t ? `<div class="pop-acts"><button type="button" class="linkbtn" data-askline="1">Preguntar al asistente por esta línea</button></div>` : "";
+  return propNote + popBody(ln) + ask;
+}
+function popBody(ln){
+  if (!ln.l) return `<h3>Sin capa</h3><div class="code-line">${esc(ln.t||"(línea vacía)")}</div><p>Estructura del formato (llaves, líneas vacías). No sale de ninguna fuente.</p>`;
+  const layer = LAYERS[ln.l];
+  const field = ln.f && FIELDS[ln.f];
+  if (ln.hand){
+    const steps = field ? resolveChain(field.chain()) : [];
+    return `<h3>Cambió fuera de Reins · <span class="tint t-${ln.l}">${layer.name}</span></h3><div class="code-line">${esc(ln.t)}</div>
+    <p>En disco hay <span class="mono">"sonnet"</span> porque alguien editó el archivo después de aplicar. Según tus fuentes debería ser:</p>
+    <ol style="margin-top:6px">${steps.map(s => `<li class="${s.win?"win":""}"><span class="${s.tag==="anulado"?"lost":""}">${esc(s.label)}: ${esc(s.value ?? (s.tag==="desconocido"?"desconocido para Reins":"sin definir"))}</span> ${s.tag==="gana"?'<span class="tag win">gana</span>':s.tag==="anulado"?'<span class="tag lost">anulado por la política</span>':`<span class="small muted">(${s.tag})</span>`}</li>`).join("")}</ol>
+    <p class="small" style="margin-top:8px">Es ${term("deriva","deriva")}: Reins no pisa el archivo sin preguntarte.</p>
+    <div class="pop-acts"><a href="#/cambios/claude-settings">Comparar las dos versiones</a></div>`;
+  }
+  if (!field) return `<h3><span class="tint t-${ln.l}">${layer.name}</span></h3><div class="code-line">${esc(ln.t||"(línea vacía)")}</div><p>${esc(GENERIC[ln.l] || "")}</p>`;
+  const steps = resolveChain(field.chain());
+  return `<h3>De dónde sale este valor · <span class="tint t-${ln.l}">${layer.name}</span></h3>
+    <div class="code-line">${esc(ln.t)}</div>
+    <p class="small muted" style="margin-bottom:6px">${esc(field.name)} · orden de precedencia:</p>
+    <ol>${steps.map(s => `<li class="${s.win?"win":""}"><span class="${s.tag==="anulado"?"lost":""}">${esc(s.label)}: ${esc(s.value ?? (s.tag==="desconocido"?"desconocido para Reins":"sin definir"))}</span> ${s.tag==="gana"?'<span class="tag win">gana</span>':s.tag==="anulado"?'<span class="tag lost">anulado por la política</span>':`<span class="small muted">(${s.tag})</span>`}</li>`).join("")}</ol>
+    ${field.note?`<p class="small" style="margin-top:8px">${esc(field.note)}</p>`:""}
+    <div class="pop-acts"><a href="${field.edit}">Editar en Fuentes</a><a href="#/fuentes/combina">Ver en el plano por capas</a></div>`;
+}
+let popAnchor = null, popLines = null;
+function showPop(anchor, html){
+  const pop = $("#pop");
+  pop.innerHTML = html; pop.hidden = false; popAnchor = anchor;
+  const r = anchor.getBoundingClientRect(), pr = pop.getBoundingClientRect();
+  let left = anchor.classList.contains("ln") ? r.left + 140 : r.left;
+  left = Math.max(8, Math.min(left, innerWidth - pr.width - 12));
+  let top = r.bottom + 6;
+  if (top + pr.height > innerHeight - 8) top = Math.max(8, r.top - pr.height - 6);
+  pop.style.left = left + "px"; pop.style.top = top + "px";
+}
+function hidePop(){ $("#pop").hidden = true; popAnchor = null; POPLINE = null; }
+function wireCode(root, lines){
+  $$(".code", root).forEach(code => {
+    const rows = $$(".ln", code);
+    const lineOf = el => lines[+el.dataset.i];
+    rows.forEach(row => {
+      const ctx = () => { POPLINE = {file: code.dataset.file, n: $(".num", row).textContent || null, t: lineOf(row).t}; };
+      row.addEventListener("mouseenter", () => { ctx(); showPop(row, popHtml(lineOf(row))); });
+      row.addEventListener("focus", () => { rows.forEach(x => x.tabIndex = -1); row.tabIndex = 0; ctx(); showPop(row, popHtml(lineOf(row))); });
+      row.addEventListener("keydown", e => {
+        const i = rows.indexOf(row);
+        if (e.key === "ArrowDown" && rows[i+1]){ e.preventDefault(); rows[i+1].focus(); }
+        if (e.key === "ArrowUp" && rows[i-1]){ e.preventDefault(); rows[i-1].focus(); }
+        if (e.key === "Home"){ e.preventDefault(); rows[0].focus(); }
+        if (e.key === "End"){ e.preventDefault(); rows[rows.length-1].focus(); }
+        if (e.key === "Enter"){ const a = $("#pop a, #pop button"); if (a){ e.preventDefault(); a.focus(); } }
+        if (e.key === "Escape") hidePop();
+      });
+    });
+    code.addEventListener("mouseleave", e => { if (!$("#pop").contains(e.relatedTarget)) hidePop(); });
+  });
+}
+
+/* =====================================================================
+   Pantalla: Archivos (inicio) y archivo abierto
+   ===================================================================== */
+function fileList(files, base, sel, suffix=""){
+  let html = "";
+  ROOTS.forEach(([root]) => {
+    const group = files.filter(f => f.root === root);
+    if (!group.length) return;
+    html += `<div class="list-h mono">${esc(root)}</div>`;
+    let lastDir = null;
+    group.forEach(f => {
+      if (f.dir && f.dir !== lastDir){ html += `<div class="list-h mono" style="padding-left:32px;padding-top:6px">${esc(f.dir)}</div>`; }
+      lastDir = f.dir || null;
+      html += `<a class="row ${f.dir?"indent":""}" href="${base}/${f.id}${suffix}" aria-current="${f.id===sel}">
+        <span class="grow"><span class="name mono">${esc(f.name)}</span><span class="sub">${esc(f.client)}${f.created?" · nuevo":""}</span></span>${chip(f.status)}</a>`;
+    });
+  });
+  return html || `<div class="state"><p class="muted">Ningún archivo coincide con el filtro.</p></div>`;
+}
+function fileDetail(f, mark){
+  const drift = f.status === "drift";
+  return `<a class="btn back" href="#/archivos">Volver a la lista</a>
+  <article class="sheet" aria-labelledby="fh">
+    <header class="file-h">
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+        <h2 id="fh" class="path">${esc(f.path)}</h2>
+        <div class="acts">
+          <button class="btn small" type="button" data-askfile="${esc(f.id)}">Preguntar al asistente</button>
+          <button class="btn small" type="button" data-sim="finder" data-path="${esc(f.path)}" ${f.created?'disabled title="Aún no existe en disco"':""}>Mostrar en Finder</button>
+          ${f.status==="changes"||drift?`<a class="btn small" href="#/cambios/${f.id}">Ver diferencia</a>`:`<button class="btn small" type="button" disabled title="Sin cambios pendientes">Ver diferencia</button>`}
+        </div>
+      </div>
+      <div class="meta"><span>${esc(f.client)}</span>${chip(f.status)}<span class="muted">${esc(f.what)}</span></div>
+      <p class="core-note">La ${term("procedencia","procedencia")} por línea es una propuesta: requiere que el núcleo devuelva rangos de línea por elemento (C.9).</p>
+    </header>
+    ${drift?`<div class="notice warn" role="note"><span class="chip s-warn">Aviso</span><div><b>settings.json tiene cambios a mano y Reins no lo pisa.</b> Alguien cambió <span class="mono">model</span> a <span class="mono">"sonnet"</span>; la política fija <span class="mono">"opus"</span>. Compara y elige qué versión se queda.<div class="acts"><a class="btn small" href="#/cambios/claude-settings">Comparar las dos versiones</a></div></div></div>`:""}
+    ${f.status==="prop"?previewNotice(f):""}
+    ${mark&&FIELDS[mark]?`<div class="notice info" role="note"><div>Resaltadas las líneas de <b>${esc(FIELDS[mark].name)}</b>. <a href="${FIELDS[mark].edit}">Volver al campo</a></div></div>`:""}
+    ${codeView(f.lines, {mark, fileId:f.id, changes: f.status==="changes", prop: f.status==="prop"})}
+  </article>`;
+}
+function viewArchivos(r){
+  const files = buildFiles();
+  const real = files.filter(x => !(x.status === "prop" && x.created));
+  const suffix = PREVIEW ? `?prop=${PREVIEW}` : "";
+  const rootKey = r.q.get("root");
+  const rootName = (ROOTS.find(x => x[1] === rootKey) || [])[0];
+  let list = files.filter(f => !rootName || f.root === rootName);
+  if (S.fileFilter === "cambian") list = list.filter(f => f.status === "changes" || f.status === "drift" || f.status === "prop");
+  if (S.fileFilter === "claude") list = list.filter(f => f.client === "Claude Code");
+  if (S.fileFilter === "codex") list = list.filter(f => f.client === "Codex");
+  if (S.fileQuery) list = list.filter(f => (f.path + " " + f.lines.map(l=>l.t||"").join(" ")).toLowerCase().includes(S.fileQuery.toLowerCase()));
+  const sel = r.seg[1] || (rootName ? (list[0]||{}).id : "codex-config");
+  const f = files.find(x => x.id === sel);
+  const nChange = files.filter(x => x.status === "changes").length, nDrift = files.filter(x => x.status === "drift").length;
+  const base = "#/archivos";
+  const header = `<div class="page-h home"><div><h1>Archivos que escribe Reins</h1>
+    <p class="lead">Reins gestiona ${real.length} archivos en 2 clientes; ${nDrift} cambió fuera de Reins y ${nChange} cambiarán al aplicar. <span class="small">[cifras de ejemplo]</span></p>
+    ${S.profile!=="Personal"?`<p class="small" style="margin-top:6px;color:var(--info)">Has activado «${esc(S.profile)}». Activar no escribe nada: al aplicar, los archivos se recalcularán con ese perfil (no simulado en la maqueta).</p>`:""}
+    </div><div class="acts"><a class="btn" href="#/fuentes/combina">Cómo se combina</a></div></div>`;
+
+  if (S.mock === "first" && !S.firstUseDone) return header.replace(/Reins gestiona[^<]+<span class="small">\[cifras de ejemplo\]<\/span>/, "Aún no has aplicado nada. Así quedaría el primer archivo que escribiría Reins con tu configuración actual.") + firstUse();
+  if (mocked()) return header + stateView("archivos");
+
+  return header + `<div class="tray ${r.seg[1]?"has-detail":""}">
+    <div class="list" aria-label="Lista de archivos">
+      <div class="list-tools">
+        <label class="sr" for="fq">Filtrar archivos</label>
+        <input id="fq" class="input" type="search" placeholder="Filtrar por ruta o contenido" value="${esc(S.fileQuery)}">
+        <div class="seg" role="group" aria-label="Mostrar">
+          ${[["todos","Todos"],["cambian","Cambian"],["claude","Claude Code"],["codex","Codex"]].map(([k,l]) => `<button type="button" data-ff="${k}" aria-pressed="${S.fileFilter===k}">${l}</button>`).join("")}
+        </div>
+      </div>
+      ${PREVIEW?`<div class="list-note" role="note"><span><span class="chip s-prop">Propuesta</span> Ves tus archivos como quedarían con la propuesta del asistente. Nada se ha escrito.</span><span><a href="${exitPreviewHref(sel)}">Salir de la vista previa</a></span></div>`:""}
+      ${fileList(list, base, sel, suffix)}
+    </div>
+    <div class="detail">${f ? fileDetail(f, r.q.get("f")) : `<div class="state"><p class="muted">Elige un archivo de la lista para ver su contenido y de dónde sale cada línea.</p></div>`}</div>
+  </div>`;
+}
+const firstLines = () => claudeMdLines().map(l => Object.assign({}, l, l.l && l.l!=="aje" ? {d:"+"} : {}));
+function firstUse(){
+  const lines = claudeMdLines();
+  return `<div class="detail plain" style="flex:1"><div class="teach">
+    <div class="callout">
+      <h2>Reins aún no ha escrito nada</h2>
+      <p>Este sería el primer archivo que generaría: <code>~/.claude/CLAUDE.md</code>. Lo que ya tenías queda como <span class="tint t-aje">Ajeno</span> y no se toca; Reins añade un bloque con la <span class="tint t-pol">Política</span> y tu <span class="tint t-per">Perfil</span>, delimitado por marcadores de <span class="tint t-rei">Reins</span>.</p>
+      <p class="small muted">Reins lee ~/.claude y ~/.codex y no reescribe nada hasta que aplicas. Este ejemplo desaparece al aplicar por primera vez.</p>
+      <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" id="adopt-btn">Adoptar tu configuración actual</button><a class="btn" href="#/fuentes/perfil">Empezar con un perfil vacío</a></div>
+    </div>
+    <article class="sheet" aria-label="Vista previa de ~/.claude/CLAUDE.md">
+      <header class="file-h"><h2 class="path">~/.claude/CLAUDE.md</h2><div class="meta"><span>Claude Code</span><span class="chip s-chg">Se crearía al aplicar</span></div></header>
+      ${codeView(firstLines(), {reveal:true, fileId:"first"})}
+    </article>
+  </div></div>`;
+}
+
+/* =====================================================================
+   Pantalla: Cambios (aplicar con vista previa)
+   ===================================================================== */
+/* Resumen de una línea por archivo en Cambios: qué cambia y qué capa lo provoca. */
+function CHANGE_SUB(x){
+  if (x.status === "drift") return "Necesita tu decisión";
+  return {
+    "claude-settings":"model vuelve a opus · de la Política",
+    "claude-json":"MCP engram nuevo en Claude Code · de tu Perfil",
+    "codex-config":"Esfuerzo de Codex medium → high · de tu Perfil",
+    "codex-agent-reviewer":"Esfuerzo de reviewer medium → high · de tu Perfil · guardado desde el asistente",
+    "claude-agent-sec":"Subagente security-reviewer nuevo · de tu Perfil · guardado desde el asistente",
+    "codex-agent-sec":"Subagente security-reviewer nuevo · de tu Perfil · guardado desde el asistente"
+  }[x.id] || "Cambia al aplicar";
+}
+const exitPreviewHref = sel => { const f = fileById(sel); return `#/archivos/${f && !f.created ? sel : "codex-agent-reviewer"}`; };
+function viewCambios(r){
+  const files = buildFiles();
+  const list = files.filter(f => f.status === "drift").concat(files.filter(f => f.status === "changes"));
+  const header = `<div class="page-h"><div><h1>Cambios</h1><p class="lead">Lo que cambiará en tus archivos al aplicar. Los editados a mano van primero y esperan tu decisión.</p></div></div>`;
+  if (mocked()) return header + stateView("cambios");
+  if (S.applying === "done" && !list.length) return header + `<div class="state" role="status"><span class="chip s-ok">Aplicado</span><h2>Archivos escritos y comprobados.</h2><p class="muted">El respaldo está en <code>~/.config/reins/backups/</code>. Puedes revertir esta aplicación.</p><div style="display:flex;gap:8px"><button class="btn" type="button" data-sim="revert">Revertir la última aplicación</button><a class="btn" href="#/archivos">Ver archivos</a></div></div>`;
+  if (!list.length) return header + stateView.call(null, "cambios").replace(/.*/s, `<div class="state"><h2>No hay nada que aplicar.</h2><p class="muted">Los archivos coinciden con tus fuentes.</p><div><a class="btn" href="#/archivos">Ver archivos</a></div></div>`);
+  const sel = r.seg[1] && list.find(f => f.id === r.seg[1]) ? r.seg[1] : list[0].id;
+  const f = list.find(x => x.id === sel);
+  const writable = list.filter(x => x.status === "changes");
+  const driftWaiting = list.some(x => x.status === "drift");
+  const n = writable.length;
+  let detail;
+  if (f.status === "drift"){
+    const disk = f.lines.map(l => l.fold ? "…" : l.t), reins = f.reins.map(l => l.fold ? "…" : l.t);
+    detail = `<a class="btn back" href="#/cambios">Volver a la lista</a><article class="sheet" aria-labelledby="dh">
+      <header class="file-h"><h2 id="dh" class="path">${esc(f.path)}</h2><div class="meta"><span>${esc(f.client)}</span>${chip("drift")}<span class="muted">Cambió fuera de Reins desde la última aplicación.</span></div></header>
+      <div class="notice warn" role="note"><span class="chip s-warn">Aviso</span><div><b>settings.json tiene cambios a mano y Reins no lo pisa.</b> Compara y elige qué versión se queda.</div></div>
+      <div class="compare">
+        <div><h3>Versión en disco (editada a mano)</h3><pre>${disk.map(t => t.includes('"sonnet"') ? `<span class="hl">${esc(t)}   ← cambiado a mano</span>` : esc(t)).join("\n")}</pre></div>
+        <div><h3>Lo que escribiría Reins (la política gana)</h3><pre>${reins.map(esc).join("\n")}</pre></div>
+      </div>
+      <fieldset class="decide" style="border:0;margin:0">
+        <legend class="small" style="font-weight:600;padding:0 0 6px">¿Qué versión se queda?</legend>
+        <label><input type="radio" name="drift" value="keep"><span><b>Mantener la versión a mano.</b> <span class="muted">Reins no toca settings.json en esta aplicación. Ojo: contradice la política, que fija opus; seguirá marcado como deriva.</span></span></label>
+        <label><input type="radio" name="drift" value="reins"><span><b>Escribir la versión de Reins.</b> <span class="muted">Tu edición se guarda en el respaldo y puedes restaurarla.</span></span></label>
+        <div><button class="btn primary" type="button" id="drift-ok">Confirmar decisión</button></div>
+      </fieldset>
+    </article>`;
+  } else {
+    detail = `<a class="btn back" href="#/cambios">Volver a la lista</a>` + fileDetail(f, null);
+  }
+  const stepsHtml = S.applying && S.applying !== "done" ? `<ol class="progress" aria-label="Progreso">${["Respaldo","Escribiendo","Verificando","Hecho"].map((s,i) => `<li class="${i<S.applying?"done":(i===S.applying?"on":"")}">${s}</li>`).join("")}</ol>` : "";
+  return header + `<div class="tray ${r.seg[1]?"has-detail":""}" style="flex:1">
+    <div class="list" aria-label="Archivos que cambian">
+      ${list.map(x => `<a class="row" href="#/cambios/${x.id}" aria-current="${x.id===sel}"><span class="grow"><span class="name mono">${esc(x.path)}</span><span class="sub">${CHANGE_SUB(x)}</span></span>${chip(x.status)}</a>`).join("")}
+    </div>
+    <div class="detail">${detail}</div>
+  </div>
+  <div class="apply-bar">
+    <div class="txt"><b>${n?`Aplicar a ${n} archivo${n>1?"s":""}`:"Nada que escribir todavía"}</b> · Antes guarda un respaldo que puedes restaurar.
+      ${driftWaiting?`<br><span class="small" style="color:var(--warn)">settings.json espera tu decisión y no se incluye hasta que decidas.</span>`:""}
+      <br><span class="small muted">${n?`Escribirá en ${writable.map(x => x.path).join(", ")}; respaldo en ~/.config/reins/backups/.`:"Decide primero qué hacer con los archivos editados a mano."}</span>
+      ${stepsHtml}
+    </div>
+    <button class="btn primary" type="button" id="apply-btn" ${!n||S.applying?"disabled":""}>${n?`Aplicar a ${n} archivo${n>1?"s":""}`:"Aplicar"}</button>
+  </div>`;
+}
+
+/* =====================================================================
+   Pantalla: Fuentes › Perfil y Política (mismo editor)
+   ===================================================================== */
+const SECTIONS = [["general","General"],["orquestador","Orquestador"],["delegacion","Delegación"],["subagentes","Subagentes"],["mcp","MCP"],["skills","Skills"],["hooks","Hooks"],["avanzado","Avanzado"]];
+const goes = (paths, field) => `<p class="goes"><span>→ va a</span>${paths.map(p => {
+  const f = buildFiles().find(x => x.path === p);
+  return f ? `<a href="#/archivos/${f.id}${field?`?f=${field}`:""}">${esc(p)}</a>` : `<span class="mono">${esc(p)}</span>`;
+}).join('<span aria-hidden="true">·</span>')}</p>`;
+const why = field => `<button type="button" class="linkbtn small" data-why="${field}">De dónde sale este valor</button>`;
+const inh = (layer, value) => `<span class="tint t-${layer}">${LAYERS[layer].name}</span> <span class="mono">${esc(value)}</span>`;
+
+function profileSection(sec, isPolicy){
+  const P = isPolicy;
+  switch(sec){
+  case "general": return `
+    <p class="section-lead">${P?"Lo que el equipo pide a todos. Va siempre delante y marcado.":"Tu nombre de perfil y las instrucciones que se suman a las de la política."}</p>
+    ${P?"":`<div class="field"><label for="pf-name">Nombre</label><input id="pf-name" class="input" value="Personal"><p class="hint">Se usa como identificador en minúsculas con guiones: personal.</p></div>`}
+    <div class="field"><label for="pf-ins">Instrucciones</label>
+      <textarea id="pf-ins" class="input" ${P?"":""}>${P?"Valida antes de declarar algo terminado.":"Responde en español."}</textarea>
+      <p class="hint">${P?"Texto llano o Markdown. Se escribe primero, con la marca «Política del equipo».":`Se escriben <b>detrás</b> de las de la ${term("politica","política")}; no las sustituyen.`}</p>
+      ${goes(["~/.claude/CLAUDE.md","~/.codex/AGENTS.md"], P?"instructions.policy":"instructions.personal")}
+    </div>`;
+  case "orquestador": return `
+    <p class="section-lead">El agente principal de cada cliente: el que conversa contigo y delega en los subagentes.</p>
+    <div class="field"><span class="flabel">Modelo · Claude Code</span>
+      ${P?`<input class="input" value="opus" aria-label="Modelo de Claude Code">
+        <p class="hint">Fijado por la política: los perfiles no pueden cambiarlo.</p>`:`
+      <input class="input" value="${esc(S.claudeProfileModel)}" readonly aria-label="Modelo de Claude Code (solo lectura)">
+      <p class="inherit">Lo fija la ${term("politica","política del equipo")}: ${inh("pol","opus")} · ${S.claudeProfileModel==="opus"?"tu valor coincide con el de la política; ningún archivo cambia por él.":`tu valor <span class="struck mono">${esc(S.claudeProfileModel)}</span> queda <b>anulado por la política</b>.`}</p>`}
+      <div class="inherit">${why("orchestrator.claude.model")}</div>
+      ${goes(["~/.claude/settings.json"],"orchestrator.claude.model")}
+    </div>
+    <div class="field"><label for="pf-ce">Esfuerzo · Claude Code</label>
+      <select id="pf-ce" class="input"><option value="">Vacío</option><option>low</option><option>medium</option><option>high</option><option>xhigh</option><option>max</option></select>
+      <p class="inherit">Si lo dejas vacío: <span class="mono">desconocido</span> · lo decide Claude Code y Reins no puede saberlo.</p>
+      <p class="hint">Admite low, medium, high, xhigh y max.</p>
+    </div>
+    ${P?"":`<div class="field"><label for="pf-cm">Modelo · Codex</label>
+      <input id="pf-cm" class="input" value="${esc(S.codexModel.draft)}">
+      <p class="hint">Nombre de modelo que acepte codex-cli 0.172.0. Vacío usa el predeterminado de Codex.</p>
+      ${S.codexModel.draft!==S.codexModel.disk?`<p class="draft">Borrador sin aplicar · en disco: ${esc(S.codexModel.disk)}</p>`:""}
+      ${goes(["~/.codex/config.toml"],"orchestrator.codex.model")}
+    </div>
+    <div class="field"><label for="pf-cef">Esfuerzo · Codex</label>
+      <select id="pf-cef" class="input">${["low","medium","high","xhigh","max"].map(v => `<option ${v===S.codexEffort.draft?"selected":""}>${v}</option>`).join("")}</select>
+      ${S.codexEffort.draft!==S.codexEffort.disk?`<p class="draft">Borrador sin aplicar · en disco: ${esc(S.codexEffort.disk)}</p>`:`<p class="hint">Igual que en disco.</p>`}
+      ${goes(["~/.codex/config.toml"],"orchestrator.codex.effort")}
+    </div>`}`;
+  case "delegacion": return `
+    <p class="section-lead">Si el agente principal puede delegar en ${term("subagente","subagentes")}.</p>
+    <div class="field"><label class="switch"><input type="checkbox" checked> Permitir delegar en subagentes</label>
+      <p class="hint">Límite de Claude Code: no puede desactivar solo tus subagentes. Si lo desactivas, Reins deniega la herramienta Agent entera en ~/.claude/settings.json, incluidos los integrados.</p>
+      ${goes(["~/.codex/config.toml"],"delegation.enabled")}
+    </div>
+    <div class="field"><label class="switch"><input type="checkbox" checked> Claude Code puede delegar en Codex</label>
+      <p class="hint">Requiere el plugin oficial codex-plugin-cc y la CLI de Codex. Estado: plugin instalado [ejemplo]. Así Claude Code puede pasar a Codex el trabajo de ui-designer.</p>
+    </div>`;
+  case "subagentes": return `
+    <p class="section-lead">Agentes especializados que se instalan en los dos clientes, cada uno en su formato. La maqueta dibuja los archivos de reviewer.</p>
+    ${S.asstDraft==="p1"?`<div class="notice prop" role="note" style="margin:0"><span class="chip s-prop">Borrador</span><div><b>La propuesta del asistente está en el formulario, sin guardar.</b> Revisa los dos subagentes y guarda el perfil; los archivos cambiarán al aplicar desde Cambios.<div class="acts"><button class="btn small primary" type="button" data-draft="save">Guardar el perfil</button><button class="btn small" type="button" data-draft="drop">Quitar del borrador</button></div></div></div>`:""}
+    <div class="items">
+      <div class="item"><div><span class="nm">reviewer</span> <span class="tint t-per">Perfil</span>
+        <p class="small muted">${esc(AG_DESC)}</p>
+        <p class="small">Claude Code: <span class="mono">sonnet</span> · Codex: <span class="mono">gpt-5.6-luna</span> · esfuerzo <span class="mono">${S.asstDraft==="p1"?"high":S.revEffort.draft}</span>${S.asstDraft==="p1"?' <span class="draft">· borrador del asistente, sin guardar (antes medium)</span>':S.revEffort.draft!==S.revEffort.disk?' <span class="draft">· sin aplicar (en disco: medium)</span>':""}</p>
+        ${goes(["~/.claude/agents/reviewer.md","~/.codex/agents/reviewer.toml"],"agents.reviewer")}</div>
+        <button class="btn small" type="button" data-sim="edit-agent">Editar</button></div>
+      ${S.asstDraft==="p1"||S.secAgent!=="none"?`<div class="item"><div><span class="nm">security-reviewer</span> <span class="tint t-per">Perfil</span> ${S.asstDraft==="p1"?'<span class="chip s-prop">Borrador del asistente</span>':S.secAgent==="saved"?'<span class="chip s-warn">Sin aplicar</span>':""}
+        <p class="small muted">${esc(SEC_DESC)} [ejemplo]</p>
+        <p class="small">Claude Code: <span class="mono">sonnet</span> · Codex: <span class="mono">gpt-5.6-luna</span> · esfuerzo <span class="mono">medium</span></p>
+        ${goes(["~/.claude/agents/security-reviewer.md","~/.codex/agents/security-reviewer.toml"],"agents.security")}</div>
+        <button class="btn small" type="button" data-sim="edit-agent">Editar</button></div>`:""}
+      <div class="item"><div><span class="nm">ui-designer</span> <span class="tint t-per">Perfil</span>
+        <p class="small muted">Propone y evalúa decisiones de interfaz. [ejemplo]</p>
+        <p class="small">Claude Code: sin modelo propio = <span class="mono">inherit</span>, es decir ${inh("pol","opus")} · Codex: esfuerzo <span class="mono">high</span></p>
+        ${goes(["~/.claude/agents/ui-designer.md","~/.codex/agents/ui-designer.toml"])}</div>
+        <button class="btn small" type="button" data-sim="edit-agent">Editar</button></div>
+      <div class="item"><div><span class="nm">browser-tester</span> <span class="tint t-per">Perfil</span>
+        <p class="small muted">Prueba flujos en el navegador y devuelve evidencia. [ejemplo]</p>
+        <p class="small">Claude Code: <span class="mono">sonnet</span> · Codex: sin modelo propio, usa <span class="mono">gpt-5.6</span> del agente principal (de tu perfil)</p>
+        ${goes(["~/.claude/agents/browser-tester.md","~/.codex/agents/browser-tester.toml"])}</div>
+        <button class="btn small" type="button" data-sim="edit-agent">Editar</button></div>
+    </div>`;
+  case "mcp": return `
+    <p class="section-lead">Servidores ${term("mcp","MCP")}. Las credenciales se guardan por nombre de variable, nunca su valor.</p>
+    <div class="items">
+      <div class="item"><div><span class="nm">context7</span> <span class="tint t-pol">Política</span> <span class="small muted">http · https://mcp.context7.com/mcp</span>
+        <p class="small">Credencial: <span class="mono">CONTEXT7_API_KEY</span> <span class="chip s-ok">Presente</span></p>
+        ${P?"":`<p class="small muted">Lo define la política: no se edita desde tu perfil.</p>`}
+        ${goes(["~/.claude.json","~/.codex/config.toml"],"mcp.context7")}</div>${why("mcp.context7")}</div>
+      ${P?"":`<div class="item"><div><span class="nm">engram</span> <span class="tint t-per">Perfil</span> <span class="small muted">stdio · /opt/homebrew/bin/engram</span>
+        <p class="small">${S.engram.draft&&!S.engram.disk?'<span class="chip s-warn">Sin aplicar</span> en Claude Code · ya está en Codex':'Aplicado en los dos clientes'}</p>
+        ${goes(["~/.claude.json","~/.codex/config.toml"],"mcp.engram")}</div><button class="btn small" type="button" data-sim="edit-mcp">Editar</button></div>`}
+    </div>`;
+  case "skills": return `
+    <p class="section-lead">${term("skill","Skills")} de la biblioteca que usa este perfil.</p>
+    <div class="items">
+      <div class="item"><div><span class="nm">pytest-skill</span> ${P?'<span class="tint t-pol">Política</span>':'<span class="tint t-per">Perfil</span> <span class="chip s-info">Anulada por la política</span>'}
+        ${P?"":`<p class="small">Gana la entrada de la política con el mismo nombre: <span class="struck">tu copia de la biblioteca</span> · ${inh("pol","pytest-skill")}</p>`}
+        ${goes(["~/.claude/skills/pytest-skill","~/.agents/skills/pytest-skill"],"skills.pytest-skill")}</div>${why("skills.pytest-skill")}</div>
+      ${P?"":`<div class="item"><div><span class="nm">pdf-tools</span> <span class="tint t-per">Perfil</span>
+        ${goes(["~/.claude/skills/pdf-tools","~/.agents/skills/pdf-tools"])}</div><span class="chip s-muted">Manual</span></div>`}
+    </div>`;
+  case "hooks": return `
+    <p class="section-lead">${term("hook","Hooks")}: órdenes que el cliente ejecuta en momentos fijos, por ejemplo tras editar un archivo.</p>
+    <div class="state" style="margin:0;padding:16px 0">
+      <h3>${P?"La política no define hooks.":"Este perfil no declara hooks."}</h3>
+      <p class="muted">Un hook de Claude Code va a ~/.claude/settings.json; uno de Codex, a ~/.codex/hooks.json, y Codex te pide confiar en él antes de ejecutarlo.</p>
+      ${P?"":`<div><button class="btn" type="button" data-sim="add-hook">Añadir hook</button></div>`}
+    </div>`;
+  case "avanzado": return `
+    <p class="section-lead">El ${P?"archivo de la política":"perfil"} tal como se guarda. Útil para revisar o copiar; los formularios escriben aquí.</p>
+    <p class="mono small">${P?"~/.config/reins/corporate/policy.toml":"~/.config/reins/profiles/personal/profile.toml"}</p>
+    <pre class="sheet" style="margin:0;padding:12px 16px;font-family:var(--mono);font-size:13px;line-height:20px;overflow:auto">${esc(P?
+`schema = 1
+instructions = """
+Valida antes de declarar algo terminado.
+"""
+
+[meta]
+name = "Política del equipo"
+version = "1.2.0"
+
+[orchestrator.claude]
+model = "opus"
+
+[[mcp]]
+name = "context7"
+type = "http"
+url = "https://mcp.context7.com/mcp"
+bearer_env = "CONTEXT7_API_KEY"
+
+[[skills]]
+name = "pytest-skill"`:
+`schema = 1
+instructions = """
+Responde en español.
+"""
+
+[meta]
+name = "Personal"
+
+[orchestrator.claude]
+model = "${S.claudeProfileModel}"   # ${S.claudeProfileModel==="opus"?"igual que la política":"anulado por la política"}
+
+[orchestrator.codex]
+model = "${S.codexModel.draft}"
+effort = "${S.codexEffort.draft}"
+
+[delegation]
+enabled = true
+
+[[mcp]]
+name = "engram"
+type = "stdio"
+command = "/opt/homebrew/bin/engram"
+args = ["mcp", "--tools=agent"]
+
+[[skills]]
+name = "pytest-skill"
+
+[[skills]]
+name = "pdf-tools"`)}</pre>`;
+  }
+  return "";
+}
+function viewEditor(r, isPolicy){
+  const key = isPolicy ? "politica" : "perfil";
+  const sec = r.seg[2] || "general";
+  const base = isPolicy ? "#/fuentes/politica" : "#/fuentes/perfil";
+  const header = isPolicy
+    ? `<div class="page-h"><div><h1>Política del equipo · v1.2.0 <span class="small muted">[ejemplo]</span></h1><p class="lead">Lo que decide el equipo. <b>Gana ante cualquier choque con tu perfil</b> y siempre está activa.</p></div>
+       <div class="acts"><div class="seg" role="tablist" aria-label="Vista de la política">${[["contenido","Contenido"],["versiones","Versiones"]].map(([k,l]) => `<button type="button" role="tab" data-poltab="${k}" aria-selected="${S.polTab===k}">${l}</button>`).join("")}</div><button class="btn" type="button" data-sim="export">Exportar .reins</button></div></div>`
+    : `<div class="page-h"><div><h1>Perfil «${esc(S.profile)}» <span class="small muted">[ejemplo]</span></h1><p class="lead">Tus preferencias. Cada campo dice a qué archivo va; lo que fija la política aparece bloqueado y explicado.</p></div>
+       <div class="acts"><label class="sr" for="prof-pick">Perfil que editas</label><select id="prof-pick" class="input" style="width:auto"><option ${S.profile==="Personal"?"selected":""}>Personal</option><option ${S.profile==="Revisión"?"selected":""}>Revisión</option></select>
+       <span class="chip s-ok">Activo</span><button class="btn" type="button" data-sim="dup">Duplicar</button><button class="btn" type="button" data-sim="export">Exportar .reins</button></div></div>`;
+  if (mocked()) return header + stateView(key);
+  if (isPolicy && S.polTab === "versiones") return header + `<div class="detail plain" style="flex:1"><div class="pad">
+    <p class="muted">Cada importación o guardado archiva la versión anterior. Restaurar crea una versión nueva; nunca borra historial.</p>
+    <table class="tbl"><thead><tr><th scope="col">Versión</th><th scope="col">Motivo</th><th scope="col">Acciones</th></tr></thead><tbody>
+      <tr><td><b>v1.2.0</b> [ejemplo] · actual</td><td>Importada</td><td><button class="btn small" type="button" data-sim="export">Exportar</button></td></tr>
+      <tr><td>v1.1.0 [ejemplo]</td><td>Importada</td><td style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" type="button" data-sim="compare">Comparar con la actual</button><button class="btn small" type="button" data-sim="restore">Restaurar</button></td></tr>
+    </tbody></table></div></div>`;
+  return header + `<div class="tray ${r.seg[2]?"has-detail":""}">
+    <div class="list" aria-label="Secciones">
+      <div class="list-h">Secciones</div>
+      ${SECTIONS.map(([k,l]) => `<a class="row" href="${base}/${k}" aria-current="${k===sec}"><span class="grow"><span class="name">${l}</span></span></a>`).join("")}
+      ${isPolicy?"":`<div class="list-h" style="margin-top:12px">Otros perfiles</div><p class="small muted" style="padding:0 16px 12px">«Revisión» [ejemplo] · inactivo. Activar un perfil no escribe nada hasta aplicar.</p>`}
+    </div>
+    <div class="detail plain"><a class="btn back" href="${base}">Volver a las secciones</a>
+      <form class="form" onsubmit="return false" aria-labelledby="sec-h"><h2 id="sec-h">${SECTIONS.find(s=>s[0]===sec)[1]}</h2>${profileSection(sec, isPolicy)}</form>
+    </div>
+  </div>`;
+}
+
+/* =====================================================================
+   Pantalla: Cómo se combina (plano por capas, sin grafos)
+   ===================================================================== */
+const PLAN = [
+  {g:"Orquestador", n:"modelo", k:"Claude Code", pol:{v:"opus"}, per:{v:"sonnet", lost:true}, claude:{v:"opus", f:["~/.claude/settings.json"]}, codex:null},
+  {g:"Orquestador", n:"modelo", k:"Codex", pol:null, per:{v:"gpt-5.6 · high"}, claude:null, codex:{v:"gpt-5.6 · high", f:["~/.codex/config.toml"]}},
+  {g:"MCP", n:"context7", pol:{v:"http"}, per:null, claude:{v:"context7", f:["~/.claude.json"]}, codex:{v:"context7", f:["~/.codex/config.toml"]}},
+  {g:"MCP", n:"engram", pol:null, per:{v:"stdio"}, claude:{v:"engram", f:["~/.claude.json"]}, codex:{v:"engram", f:["~/.codex/config.toml"]}},
+  {g:"Skills", n:"pytest-skill", pol:{v:"copia de la política"}, per:{v:"tu biblioteca", lost:true}, claude:{v:"la de la política", f:["~/.claude/skills/pytest-skill"]}, codex:{v:"la de la política", f:["~/.agents/skills/pytest-skill"]}},
+  {g:"Skills", n:"pdf-tools", pol:null, per:{v:"tu biblioteca"}, claude:{v:"pdf-tools", f:["~/.claude/skills/pdf-tools"]}, codex:{v:"pdf-tools", f:["~/.agents/skills/pdf-tools"]}},
+  {g:"Subagentes", n:"reviewer", pol:null, per:{v:"sonnet / gpt-5.6-luna"}, claude:{v:"sonnet", f:["~/.claude/agents/reviewer.md"]}, codex:{v:"gpt-5.6-luna · medium", f:["~/.codex/agents/reviewer.toml"]}},
+  {g:"Subagentes", n:"ui-designer", pol:null, per:{v:"Codex: esfuerzo high"}, claude:{v:"inherit = opus", f:["~/.claude/agents/ui-designer.md"]}, codex:{v:"gpt-5.6 · high", f:["~/.codex/agents/ui-designer.toml"]}},
+  {g:"Subagentes", n:"browser-tester", pol:null, per:{v:"Claude Code: sonnet"}, claude:{v:"sonnet", f:["~/.claude/agents/browser-tester.md"]}, codex:{v:"gpt-5.6 (principal)", f:["~/.codex/agents/browser-tester.toml"]}},
+];
+function viewCombina(){
+  const header = `<div class="page-h"><div><h1>Cómo se combina</h1><p class="lead">Cada pieza ocupa la misma columna en las tres bandas. Si la política y tu perfil definen lo mismo, gana la política y tu valor aparece tachado. Abajo, lo que acaba en cada cliente y en qué archivo.</p></div></div>`;
+  if (mocked()) return header + stateView("combina");
+  const cols = PLAN.filter(p => S.planFilter === "Todo" || p.g === S.planFilter);
+  const fileLink = p => { const f = buildFiles().find(x => x.path === p); return f ? `<a class="f" href="#/archivos/${f.id}">${esc(p)}</a>` : `<span class="f">${esc(p)}</span>`; };
+  const cell = (c, layer) => {
+    if (!c) return `<div><span class="none">No lo define</span></div>`;
+    return `<div><div class="card t-${layer} ${c.lost?"lost":""}"><span class="lay">${LAYERS[layer].name}${c.lost?" · anulada":""}</span><span class="v">${esc(c.v)}</span></div></div>`;
+  };
+  const res = c => {
+    if (c === null) return `<div><span class="none">No aplica a este cliente</span></div>`;
+    if (c.none) return `<div><span class="none">${esc(c.none)}</span></div>`;
+    return `<div><div class="card res"><span class="v">${esc(c.v)}</span>${c.f.map(fileLink).join("")}</div></div>`;
+  };
+  const gridCols = `grid-template-columns:132px repeat(${cols.length}, minmax(196px, 1fr))`;
+  return header + `<div class="detail plain" style="flex:1"><div class="plan-wrap">
+    <div style="display:flex;gap:12px;align-items:center;flex-wrap:wrap"><span class="small muted" id="pf-l">Mostrar</span>
+      <div class="seg" role="group" aria-labelledby="pf-l">${["Todo","Orquestador","MCP","Skills","Subagentes"].map(g => `<button type="button" data-pf="${g}" aria-pressed="${S.planFilter===g}">${g}</button>`).join("")}</div>
+      <span class="small muted">Sin flechas ni nodos: la alineación vertical cuenta la combinación. Hooks: ninguna capa los define.${S.planFilter==="Todo"?" Desplázate en horizontal para ver todas las piezas.":""}</span></div>
+    <div class="plan-scroll" tabindex="0" role="region" aria-label="Plano por capas (se desplaza en horizontal)">
+      <div class="plan" style="${gridCols}">
+        <div class="corner">Banda</div>
+        ${cols.map(c => `<div class="colh">${esc(c.n)}<small>${esc(c.g)}${c.k?" · "+esc(c.k):""}</small></div>`).join("")}
+        <div class="band">Política<small>gana</small></div>${cols.map(c => cell(c.pol,"pol")).join("")}
+        <div class="band">Perfil<small>${esc(S.profile)}</small></div>${cols.map(c => cell(c.per,"per")).join("")}
+        <div class="band">Resultado<small>Claude Code</small></div>${cols.map(c => res(c.claude)).join("")}
+        <div class="band">Resultado<small>Codex</small></div>${cols.map(c => res(c.codex)).join("")}
+      </div>
+    </div>
+    <section class="instr" aria-labelledby="ins-h">
+      <h2 id="ins-h">Instrucciones: se suman, no se anulan</h2>
+      <div class="blk"><span class="tint t-pol">Política</span><p>Valida antes de declarar algo terminado.</p></div>
+      <div class="blk"><span class="tint t-per">Perfil</span><p>Responde en español.</p></div>
+      <p class="small">Resultado, primero la política y marcada: <a class="mono" href="#/archivos/claude-md">~/.claude/CLAUDE.md</a> · <a class="mono" href="#/archivos/codex-agents-md">~/.codex/AGENTS.md</a></p>
+    </section>
+  </div></div>`;
+}
+
+/* =====================================================================
+   Pantalla: Biblioteca
+   ===================================================================== */
+const LIBFILES = {
+  "web-scraper":{"SKILL.md":["---","name: web-scraper","description: Descarga una página y extrae su texto para resumirlo.","---","","# web-scraper","Ejecuta scripts/fetch.py con la URL que te den."],
+                 "scripts/fetch.py":["import sys, urllib.request","url = sys.argv[1]","html = urllib.request.urlopen(url).read()","print(html.decode(\"utf-8\", \"replace\"))"]},
+  /* Importada desde el asistente con un enlace de GitHub [ejemplo]. */
+  "changelog-writer":{"SKILL.md":["---","name: changelog-writer","description: Redacta la entrada del changelog a partir de los commits desde la última etiqueta.","---","","# changelog-writer","Ejecuta scripts/commits.sh y agrupa los commits por tipo."],
+                 "scripts/commits.sh":["#!/bin/sh","tag=$(git describe --tags --abbrev=0)","git log \"$tag\"..HEAD --pretty=format:'%s'"]},
+  "pytest-skill":{"SKILL.md":["---","name: pytest-skill","description: Escribe y mantiene tests con pytest siguiendo las convenciones del equipo.","---","","# pytest-skill","Usa fixtures antes que setup manual."]},
+  "pdf-tools":{"SKILL.md":["---","name: pdf-tools","description: Lee, divide y combina archivos PDF.","---","","# pdf-tools","Usa pypdf para dividir y combinar."]}
+};
+function viewBiblioteca(r){
+  const header = `<div class="page-h"><div><h1>Biblioteca</h1><p class="lead">Copia interna de las skills que usan tus perfiles. Lo que necesita revisión queda en ${term("cuarentena","cuarentena")} hasta que decidas.</p></div><div class="acts"><button class="btn" type="button" data-sim="add">Añadir skill</button></div></div>`;
+  if (mocked()) return header + stateView("biblioteca");
+  const sel = r.seg[2] || S.libSel;
+  const inQ = S.quarantine.some(q => q.id === sel);
+  const files = LIBFILES[sel] || {};
+  const fsel = files[S.libFile] ? S.libFile : Object.keys(files)[0];
+  const content = files[fsel] || [];
+  const qItem = S.quarantine.find(q => q.id === sel);
+  const findings = inQ ? [["Estructura","s-ok","Correcta","SKILL.md con name y description."],["Reglas","s-warn","Revisar",qItem.rule],["Revisión con agente","s-muted","No ejecutada","Desactivada en Ajustes; es solo consultiva."]]
+                       : [["Estructura","s-ok","Correcta","SKILL.md con name y description."],["Reglas","s-ok","Sin hallazgos","Ninguna regla automática se activó."],["Revisión con agente","s-muted","No ejecutada","Desactivada en Ajustes; es solo consultiva."]];
+  return header + `<div class="tray ${r.seg[2]?"has-detail":""}">
+    <div class="list" aria-label="Skills">
+      <div class="list-h">Cuarentena (${S.quarantine.length})</div>
+      ${S.quarantine.length?S.quarantine.map(q => `<a class="row" href="#/fuentes/biblioteca/${q.id}" aria-current="${q.id===sel}"><span class="grow"><span class="name mono">${q.id}</span><span class="sub">${esc(q.origin)}</span></span><span class="chip s-warn">Revisar</span></a>`).join(""):`<p class="small muted" style="padding:4px 16px 8px">Nada en cuarentena.</p>`}
+      <div class="list-h">Skills (${S.skills.length})</div>
+      ${S.skills.map(s => `<a class="row" href="#/fuentes/biblioteca/${s.id}" aria-current="${s.id===sel}"><span class="grow"><span class="name mono">${s.id}</span><span class="sub">${esc(s.origin)}${s.id==="pytest-skill"?" · anulada por la política en «Personal»":""}</span></span></a>`).join("")}
+    </div>
+    <div class="detail plain"><a class="btn back" href="#/fuentes/biblioteca">Volver a la lista</a><div class="pad">
+      <div style="display:flex;justify-content:space-between;gap:12px;flex-wrap:wrap;align-items:flex-start">
+        <div><h2 class="mono">${esc(sel)}</h2><p class="small muted mono">~/.config/reins/library/${inQ?"quarantine":"skills"}/${esc(sel)}</p></div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn small" type="button" data-askskill="${esc(sel)}">Evaluar con el asistente</button><button class="btn small" type="button" data-sim="finder" data-path="~/.config/reins/library/${inQ?"quarantine":"skills"}/${esc(sel)}">Mostrar en Finder</button></div>
+      </div>
+      <div style="display:grid;grid-template-columns:200px minmax(0,1fr);gap:12px">
+        <div class="items" role="list" aria-label="Archivos de la skill" style="align-self:start">${Object.keys(files).map(fn => `<button type="button" role="listitem" class="row mono" data-libfile="${esc(fn)}" aria-current="${fn===fsel}" style="font-size:13px;min-height:36px">${esc(fn)}</button>`).join("")}</div>
+        <pre class="sheet" style="margin:0;padding:12px 0;font-family:var(--mono);font-size:13px;line-height:20px;overflow:auto">${content.map((t,i) => `<span style="display:block;padding:0 16px;${inQ&&qItem.hl&&fsel===qItem.hl[0]&&i===qItem.hl[1]?"background:var(--warn-bg);box-shadow:inset 0 0 0 1px var(--warn)":""}"><span class="muted" style="display:inline-block;width:28px">${i+1}</span>${esc(t)}</span>`).join("")}</pre>
+      </div>
+      <h3>Análisis por capas</h3>
+      <table class="tbl"><thead><tr><th scope="col">Capa</th><th scope="col">Resultado</th><th scope="col">Detalle</th></tr></thead><tbody>
+        ${findings.map(f => `<tr><td>${f[0]}</td><td><span class="chip ${f[1]}">${f[2]}</span></td><td>${esc(f[3])}</td></tr>`).join("")}
+      </tbody></table>
+      ${inQ?`<div style="display:grid;gap:8px"><h3>Decisión</h3>
+        <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="btn primary" type="button" data-q="approve">Aprobar y copiar a la biblioteca</button><button class="btn" type="button" data-q="cleanup">Pedir limpieza al agente</button><button class="btn" type="button" data-q="reject">Rechazar</button></div>
+        <p class="small muted">Aprobar la copia a library/skills/${esc(sel)} con su huella SHA-256. Rechazar la borra de la cuarentena. Ninguna de las dos la añade a un perfil.</p>
+        ${S.cleanupShown?`<div class="sheet" style="margin:0"><p class="small" style="padding:10px 16px;border-bottom:1px solid var(--line)">Limpieza propuesta por el agente (simulada): limitar la red a un dominio permitido. Se volverá a analizar al aceptarla.</p>
+          <div class="mini-diff" style="margin:12px 16px"><div class="d">- html = urllib.request.urlopen(url).read()</div><div class="a">+ if urllib.parse.urlparse(url).hostname not in ALLOWED: sys.exit("dominio no permitido")</div><div class="a">+ html = urllib.request.urlopen(url).read()</div></div>
+          <div style="padding:0 16px 12px"><button class="btn small" type="button" data-q="approve">Aceptar limpieza y volver a analizar</button></div></div>`:""}</div>`:
+        `<p class="small">Usada por: perfil «Personal»${sel==="pytest-skill"?" (anulada: gana la de la política)":""}.</p>`}
+    </div></div>
+  </div>`;
+}
+
+
+/* =====================================================================
+   Pantallas breves: Variables, Adopción, Inventario, Ajustes
+   ===================================================================== */
+function simplePage(title, lead, body){ return `<div class="page-h"><div><h1>${title}</h1><p class="lead">${lead}</p></div></div><div class="detail plain" style="flex:1">${mocked()?stateView("otros"):`<div class="pad">${body}</div>`}</div>`; }
+function viewVariables(){
+  return simplePage("Variables","Variables de entorno que piden tus fuentes. Reins solo guarda el nombre; el valor nunca sale de tu entorno.",
+  `<table class="tbl"><thead><tr><th scope="col">Variable</th><th scope="col">Estado</th><th scope="col">La pide</th></tr></thead><tbody>
+   <tr><td class="mono">CONTEXT7_API_KEY</td><td><span class="chip s-ok">Presente</span></td><td>MCP context7 · <span class="tint t-pol">Política</span></td></tr>
+   <tr><td class="mono">GITHUB_TOKEN</td><td><span class="chip s-err">Falta</span></td><td>Perfil «Revisión» [ejemplo] · aún no la usa el perfil activo</td></tr>
+  </tbody></table><p class="small muted">Defínela en tu shell o en el archivo de entorno que indiquen los Ajustes y vuelve a comprobar.</p>`);
+}
+function viewAdopcion(){
+  return simplePage("Adopción","Lee lo que ya tienes en ~/.claude y ~/.codex y te deja decidir a qué capa va cada pieza. No escribe nada hasta aplicar.",
+  `<table class="tbl"><thead><tr><th scope="col">Encontrado</th><th scope="col">Dónde</th><th scope="col">Llevar a</th></tr></thead><tbody>
+   <tr><td><span class="mono">engram</span> · MCP</td><td class="mono">~/.claude.json</td><td><select class="input" aria-label="Destino de engram"><option selected>Perfil</option><option>Política</option><option>Ignorar</option></select></td></tr>
+   <tr><td><span class="mono">reviewer</span> · subagente</td><td class="mono">~/.claude/agents/reviewer.md</td><td><select class="input" aria-label="Destino de reviewer"><option selected>Perfil</option><option>Política</option><option>Ignorar</option></select></td></tr>
+   <tr><td><span class="mono">playwright</span> · MCP</td><td class="mono">~/.claude.json</td><td><select class="input" aria-label="Destino de playwright"><option>Perfil</option><option>Política</option><option selected>Ignorar</option></select></td></tr>
+  </tbody></table><div><button class="btn primary" type="button" data-sim="adopt">Adoptar las piezas elegidas</button></div><p class="small muted">Lo ignorado sigue en su archivo como Ajeno.</p>`);
+}
+function viewInventario(){
+  return simplePage("Inventario","Lo que ve cada cliente, lo gestione Reins o no. Verificado solo significa que «Probar» lo comprobó.",
+  `<p class="small">Clientes detectados: <b>Claude Code 2.1.332</b> · <b>codex-cli 0.172.0</b>.</p>
+  <table class="tbl"><thead><tr><th scope="col">Pieza</th><th scope="col">Cliente</th><th scope="col">Capa</th><th scope="col">Estado</th></tr></thead><tbody>
+   <tr><td class="mono">context7</td><td>Claude Code, Codex</td><td><span class="tint t-pol">Política</span></td><td><span class="chip s-ok">Verificado</span></td></tr>
+   <tr><td class="mono">engram</td><td>Claude Code, Codex</td><td><span class="tint t-per">Perfil</span></td><td><span class="chip s-warn">Sin aplicar</span></td></tr>
+   <tr><td class="mono">playwright</td><td>Claude Code</td><td><span class="tint t-aje">Ajeno</span></td><td><span class="chip s-info">Ajeno</span></td></tr>
+   <tr><td class="mono">pdf-tools</td><td>Claude Code, Codex</td><td><span class="tint t-per">Perfil</span></td><td><span class="chip s-muted">Manual</span></td></tr>
+   <tr><td class="mono">browser-tester</td><td>Codex</td><td><span class="tint t-per">Perfil</span></td><td><span class="chip s-err">No cargado</span></td></tr>
+  </tbody></table><div><button class="btn" type="button" data-sim="probar">Probar con Claude Code</button></div><p class="small muted">Estados de ejemplo.</p>`);
+}
+function viewAjustes(){
+  return simplePage("Ajustes","Cómo analiza Reins lo que importas y dónde guarda respaldos.",
+  `<div class="field"><label for="aj-lvl">Nivel de seguridad</label><select id="aj-lvl" class="input" style="max-width:320px"><option>strict</option><option selected>standard</option><option>permissive</option></select><p class="hint">Las reglas críticas (ejecutables, credenciales, órdenes destructivas) bloquean siempre.</p></div>
+   <div class="field"><label class="switch"><input type="checkbox"> Revisión con agente al importar skills</label><p class="hint">Consultiva: nunca aprueba por sí sola.</p></div>
+   <div class="field"><span class="flabel">Respaldos</span><p class="mono small">~/.config/reins/backups/</p></div>`);
+}
+
+/* =====================================================================
+   Asistente (docs/spec/09-asistente.md y app/src/views/AssistantPanel.tsx)
+   Una conversación por perfil o por la política. El agente solo propone: cada
+   propuesta trae resumen y diferencia del perfil; guardar no escribe en los
+   clientes, el flujo sigue en Cambios. Propio de este camino: la propuesta se
+   ve también sobre los archivos, con su margen de procedencia, y el asistente
+   recibe el archivo abierto como contexto (requiere núcleo, ver C.9).
+   Las respuestas están guionizadas o simuladas [ejemplo].
+   ===================================================================== */
+const TARGETS = [{id:"Personal", label:"Personal", opt:"Personal (activo)"}, {id:"Revisión", label:"Revisión", opt:"Revisión"}, {id:"Política del equipo", label:"Política del equipo", opt:"Política del equipo (política)"}];
+const AGENTS = ["Claude Code", "Codex"];
+const EXAMPLES = ["¿Qué hace cada subagente de este perfil?", "¿Con qué modelo trabaja cada cliente?", "Añade un subagente que revise seguridad con Sonnet"];
+const GH = /https:\/\/github\.com\/[^\s)>\]]+/g;
+const PROPS = {
+  p1:{changes:[["Añade","subagente security-reviewer · Claude Code: sonnet · Codex: gpt-5.6-luna, esfuerzo medium · no edita archivos"],["Cambia","esfuerzo de reviewer en Codex: medium → high"]],
+    files:[["claude-agent-sec","c","Se crea · 6 líneas",["per"]],["codex-agent-sec","c","Se crea · 8 líneas",["rei","per"]],["codex-agent-reviewer","u","Cambia 1 línea",["per"]]],
+    toml:[[" ","[[agents]]"],[" ",'name = "reviewer"'],[" ","…"],[" ","[agents.models.codex]"],[" ",'model = "gpt-5.6-luna"'],["d",'effort = "medium"'],["a",'effort = "high"'],["a",""],["a","[[agents]]"],["a",'name = "security-reviewer"'],["a",`description = "${SEC_DESC}"`],["a",'instructions = """'],["a",SEC_INSTR],["a",'"""'],["a",'providers = ["claude", "codex"]'],["a",""],["a","[agents.models.claude]"],["a",'model = "sonnet"'],["a",""],["a","[agents.models.codex]"],["a",'model = "gpt-5.6-luna"'],["a",'effort = "medium"']],
+    save(){ S.secAgent = "saved"; S.revEffort.draft = "high"; }},
+  p2:{changes:[["Cambia","modelo del agente principal de Claude Code: sonnet → opus"]], files:[],
+    noEffect:"Ningún archivo cambia: la Política del equipo ya fija opus en ~/.claude/settings.json (línea 2) y gana. Tu perfil solo queda alineado con ella.",
+    toml:[[" ","[orchestrator.claude]"],["d",'model = "sonnet"'],["a",'model = "opus"']],
+    save(){ S.claudeProfileModel = "opus"; }}
+};
+const A = {
+  open:false, pinned:true, agent:"Claude Code", target:"Personal", web:true,
+  threads:{"Personal":[
+    {role:"user", text:"¿Por qué aparece context7 en este archivo si yo no lo añadí?", file:"~/.codex/config.toml"},
+    {role:"assistant", agent:"Claude Code", text:["Lo define la Política del equipo v1.2.0: en ~/.codex/config.toml son las líneas 7 a 9, con la capa Política en el margen. La línea 10 (enabled = true) la añade Reins para que el servidor arranque.","Tu perfil no puede quitarlo: ante un choque gana la política. Si no lo necesitas, pídeselo a quien la administra."]},
+    {role:"user", text:"Añade un subagente que revise seguridad con Sonnet y sube a high el esfuerzo de reviewer en Codex."},
+    {role:"assistant", agent:"Claude Code", text:["Propongo security-reviewer para los dos clientes, con las mismas restricciones que reviewer (no edita archivos), y el cambio de esfuerzo."], prop:"p1", state:"pending"}
+  ], "Revisión":[], "Política del equipo":[]},
+  draft:"", images:[], imgN:1, skills:{}, imported:[], running:null, confirming:null, notice:null, importing:false,
+  useFile:true, line:null, opener:null, seen:{}, scroll:{}
+};
+const canPin = () => innerWidth >= 1360;
+const asstMode = () => !A.open ? "closed" : (A.pinned && canPin() ? "pinned" : "overlay");
+const pendingProps = target => Object.entries(A.threads).filter(([t]) => !target || t === target).flatMap(([t, th]) => th.filter(m => m.prop && (m.state === "pending" || m.state === "applied")).map(m => Object.assign({target:t}, m)));
+const tName = t => (TARGETS.find(x => x.id === t) || {label:t}).label;
+function currentFile(){
+  const r = parseHash(), a = r.seg[0];
+  if (a === "archivos" && !(S.mock === "first" && !S.firstUseDone) && !mocked()) return fileById(r.seg[1] || (r.q.get("root") ? null : "codex-config"));
+  if (a === "cambios" && r.seg[1]) return fileById(r.seg[1]);
+  return null;
+}
+const editorOpenFor = target => { const r = parseHash(); return r.seg[0] === "fuentes" && r.seg[1] === "perfil" && S.profile === target; };
+
+/* ---------- Pintado ---------- */
+function userMsg(m){
+  const w = [];
+  if (m.file) w.push(`Con el archivo <span class="mono">${esc(m.file)}</span>${m.line?` · línea ${esc(m.line)}`:""}`);
+  if (m.images && m.images.length) w.push(`Imágenes: ${m.images.map(i => esc(i.name)).join(", ")}`);
+  if (m.skills && m.skills.length) w.push(`Skills adjuntas: <span class="mono">${m.skills.map(esc).join(", ")}</span>`);
+  return `<div class="am user"><div class="who">Tú</div>${esc(m.text)}${w.length?`<div class="with">${w.map(x => `<span>${x}</span>`).join("")}</div>`:""}</div>`;
+}
+function propCard(m, target, idx){
+  const P = PROPS[m.prop], key = `${target}|${idx}`, live = m.state === "pending" || m.state === "applied";
+  const stChip = {applied:'<span class="chip s-chg">En el borrador</span>', saved:'<span class="chip s-ok">Guardada</span>', discarded:'<span class="chip s-muted">Descartada</span>'}[m.state] || "";
+  const changed = P.toml.filter(l => l[0] !== " ").length;
+  const files = P.files.length ? `<ul class="pfiles">${P.files.map(([id, k, n, lay]) => { const f = fileById(id) || {path:id}; const path = {"claude-agent-sec":"~/.claude/agents/security-reviewer.md","codex-agent-sec":"~/.codex/agents/security-reviewer.toml"}[id] || f.path;
+      const href = live ? `#/archivos/${id}?prop=${m.prop}` : (m.state === "saved" ? `#/archivos/${id}` : null);
+      return `<li><span class="mk ${k}" aria-hidden="true">${k === "c" ? "+" : "~"}</span><span><span class="p">${esc(path)}</span><span class="n">${esc(n)} · ${lay.map(l => `<span class="tint t-${l}">${LAYERS[l].name}</span>`).join(" ")}</span></span>${href?`<a class="btn small" href="${href}" data-seefile="1" aria-label="Ver ${esc(path)}${live?" con la propuesta":""}">Ver</a>`:""}</li>`; }).join("")}</ul>`
+    : `<p class="noeffect">${esc(P.noEffect)}</p>`;
+  let acts = "";
+  if (live){
+    const conf = A.confirming === key, inEditor = editorOpenFor(target) && m.state === "pending";
+    acts = conf
+      ? `<button class="btn small" type="button" data-prop="cancel|${esc(target)}|${idx}">Cancelar</button><button class="btn small danger" type="button" data-prop="save|${esc(target)}|${idx}">Reemplazar el perfil guardado</button>`
+      : `${inEditor?`<button class="btn small primary" type="button" data-prop="draft|${esc(target)}|${idx}">Aplicar al borrador</button>`:""}<button class="btn small ${inEditor?"":"primary"}" type="button" data-prop="confirm|${esc(target)}|${idx}">${inEditor?"Guardar directamente…":"Guardar en el perfil…"}</button>${P.files.length?`<a class="btn small" href="#/archivos/${P.files[P.files.length-1][0]}?prop=${m.prop}" data-seefile="1">Ver en los archivos</a>`:""}${m.state==="pending"?`<button class="btn small ghost" type="button" data-prop="discard|${esc(target)}|${idx}">Descartar</button>`:""}`;
+    acts += `<span class="small muted">${conf?`Sustituye «${esc(tName(target))}» guardado por esta propuesta. `:""}Guardar no escribe en ~/.claude ni ~/.codex: tus archivos cambian cuando apliques desde Cambios.</span>`;
+  } else if (m.state === "saved"){
+    acts = P.files.length ? `<span class="small">Guardada en «${esc(tName(target))}». ${P.files.length} archivos esperan en Cambios; nada se ha escrito todavía.</span><a class="btn small primary" href="#/cambios/${P.files[0][0]}">Revisar en Cambios</a>` : `<span class="small">Guardada en «${esc(tName(target))}». Ningún archivo cambia.</span>`;
+  } else if (m.state === "discarded"){
+    acts = `<span class="small muted">No se guardó nada.</span>`;
+  }
+  return `<div class="prop-card" role="group" aria-label="Propuesta para «${esc(tName(target))}»">
+    <div class="prop-head"><b>Propuesta para «${esc(tName(target))}»</b><span class="chip s-ok">Válida</span>${stChip}</div>
+    <div><h4>Cambios en el perfil</h4><ul class="prop-changes">${P.changes.map(([op, t]) => `<li><span class="op">${op}</span><span>${esc(t)}</span></li>`).join("")}</ul></div>
+    ${m.state === "discarded" ? "" : `<div><h4>${P.files.length?`Lo que cambiaría en tus archivos (${P.files.length})`:"Lo que cambiaría en tus archivos"}</h4>${files}</div>
+    <div><details><summary>Ver el cambio en el perfil (TOML · ${changed} líneas)</summary><div class="mini-diff" role="region" aria-label="Diferencia del perfil" tabindex="0">${P.toml.map(([k, l]) => `<div class="${k}">${k==="a"?"+ ":k==="d"?"- ":"  "}${esc(l)}</div>`).join("")}</div></details></div>`}
+    <div class="prop-acts">${acts}</div>
+  </div>`;
+}
+function emptyThread(){
+  const f = currentFile();
+  const ex = EXAMPLES.concat(f ? [`¿De dónde sale cada línea de ${f.name}?`] : []);
+  return `<div style="display:grid;gap:10px">
+    <p>Pregunta en lenguaje natural o pide un cambio en «${esc(tName(A.target))}». El asistente propone; tú decides qué se guarda.</p>
+    <p class="small muted">Recibe ${A.target === "Política del equipo" ? "la política" : "el perfil"} en discusión${f && A.useFile ? ", el archivo abierto" : ""} y los 12 mensajes anteriores; no guarda nada entre llamadas. ${A.target === "Política del equipo" ? "Una propuesta aquí reemplaza la política guardada, no tu perfil." : ""}</p>
+    <p class="small muted">Prueba con:</p>
+    <div class="ex">${ex.map(e => `<button type="button" data-ex="${esc(e)}">${esc(e)}</button>`).join("")}
+      <button type="button" data-ex-link="1">Pegar un enlace de GitHub de ejemplo</button></div>
+  </div>`;
+}
+function logHtml(){
+  const th = A.threads[A.target] || [];
+  if (S.mock === "empty" || !th.length) return emptyThread() + mockTail();
+  const head = A.target === "Personal" ? `<p class="small muted">Conversación de ejemplo [ejemplo]. Las respuestas de la maqueta están guionizadas.</p>` : "";
+  return head + th.map((m, i) => {
+    if (m.role === "user") return userMsg(m);
+    if (m.role === "note") return `<p class="am note">${esc(m.text)}</p>`;
+    if (m.role === "error") return `<div class="err-box" role="alert"><span><span class="chip s-err">Error</span> ${esc(m.text)}</span>${m.retry?`<div class="acts"><button class="btn small" type="button" data-asst="retry|${i}">Reintentar</button></div>`:""}</div>`;
+    return `<div class="am"><div class="who">${esc(m.agent || A.agent)}</div>${m.text.map(p => `<p>${esc(p)}</p>`).join("")}${m.prop ? propCard(m, A.target, i) : ""}</div>`;
+  }).join("") + (A.running ? busyHtml(A.running.secs) : "") + mockTail();
+}
+const busyHtml = secs => `<div class="am"><div class="who">${esc(A.agent)}</div><div class="asst-busy" role="status"><i aria-hidden="true"></i><span>Está respondiendo… <span id="asst-secs">${secs}</span> s</span><button class="linkbtn small" type="button" data-asst="cancel">Cancelar</button></div><p class="small muted" style="margin-top:4px">La respuesta llega completa, no por partes. Límite: 120 s.</p></div>`;
+function mockTail(){
+  if (S.mock === "loading") return `<div class="am"><div class="who">${esc(A.agent)}</div><div class="asst-busy" role="status"><i aria-hidden="true"></i><span>Está respondiendo… 14 s</span><button class="linkbtn small" type="button" data-mock="normal">Cancelar</button></div><p class="small muted" style="margin-top:4px">Estado forzado desde «Estado de la maqueta».</p></div>`;
+  if (S.mock === "error") return `<div class="err-box" role="alert"><span><span class="chip s-err">Error</span> La respuesta de ${esc(A.agent)} no es un perfil válido: campo desconocido «modle» en [orchestrator.claude]. No se puede guardar.</span><div class="acts"><button class="btn small" type="button" data-ex="Corrige la propuesta: el campo se llama model.">Pedir que la corrija</button><button class="linkbtn small" type="button" data-mock="normal">Volver a normal</button></div></div>`;
+  return "";
+}
+function composeHtml(){
+  const links = [...new Set(A.draft.match(GH) || [])].filter(l => !A.imported.includes(l));
+  const sk = A.skills[A.target] || [];
+  const f = currentFile();
+  return `<div id="asst-links">${linksHtml(links)}</div>
+    ${A.notice?`<p class="small" role="status" style="${A.notice.err?"color:var(--err)":""}">${A.notice.html}</p>`:""}
+    ${sk.length?`<div class="att"><span class="muted">Skills adjuntas:</span>${sk.map(n => `<span class="att-chip"><span class="mono">${esc(n)}</span><button type="button" data-asst="rmskill|${esc(n)}" aria-label="Quitar ${esc(n)}">quitar</button></span>`).join("")}</div>`:""}
+    ${A.images.length?`<div class="att"><span class="muted">Imágenes:</span>${A.images.map((im, i) => `<span class="att-chip"><span class="img" aria-hidden="true"></span>${esc(im.name)}<button type="button" data-asst="rmimg|${i}" aria-label="Quitar ${esc(im.name)}">quitar</button></span>`).join("")}</div>`:""}
+    <label class="sr" for="asst-input">Mensaje para el asistente</label>
+    <textarea id="asst-input" class="input" rows="3" placeholder="Pregunta, pide un cambio o pega un enlace o una imagen">${esc(A.draft)}</textarea>
+    <div class="tools-row">
+      <label class="switch"><input type="checkbox" id="asst-web" ${A.web?"checked":""}> Leer enlaces y buscar en la web</label>
+      <button class="btn small ghost" type="button" data-asst="img" title="También puedes pegarla o arrastrarla. Máximo 4 de 5 MB (PNG, JPEG, GIF o WebP)." ${A.images.length >= 4 ? "disabled" : ""}>Adjuntar imagen</button>
+      ${A.images.length >= 4 ? '<span class="muted">Máximo alcanzado: 4 imágenes.</span>' : ""}
+    </div>
+    <div class="send-row">
+      <span class="note">Va a ${esc(A.agent)} con tu cuenta, con ${A.target === "Política del equipo" ? "la política" : "el perfil"}${f && A.useFile ? " y el archivo abierto" : ""}. Solo lee: nada se guarda sin tu confirmación.</span>
+      <button class="btn primary" type="submit" ${A.running || S.mock === "loading" ? "disabled" : ""}>Enviar</button>
+    </div>`;
+}
+function linksHtml(links){
+  if (!links.length) return "";
+  return `<div class="link-card"><span>Enlace de GitHub: ${links.map(l => `<code>${esc(l.replace("https://github.com/", ""))}</code>`).join(" ")}</span>
+    <span>Para evaluar una skill, impórtala: el agente leerá sus archivos reales. Queda en la biblioteca o en cuarentena, sin añadirse a ningún perfil ni a Claude Code o Codex. Para un repositorio grande, enlaza la carpeta de la skill (…/tree/main/skills/nombre).</span>
+    <span><button class="btn small" type="button" data-asst="import" ${A.importing ? "disabled" : ""}>${A.importing ? "Importando…" : "Importar y adjuntar"}</button></span></div>`;
+}
+function renderAsst(){
+  const mode = asstMode(), el = $("#asst"), app = $(".app");
+  app.classList.toggle("pinned", mode === "pinned");
+  el.classList.toggle("open", mode !== "closed");
+  el.classList.toggle("overlay", mode === "overlay");
+  $("#scrim").hidden = mode !== "overlay";
+  if (mode === "overlay"){ el.setAttribute("role", "dialog"); el.setAttribute("aria-modal", "true"); }
+  else { el.removeAttribute("role"); el.removeAttribute("aria-modal"); }
+  if (mode === "closed"){ el.innerHTML = ""; return; }
+  const ae = document.activeElement, hadInput = ae && ae.id === "asst-input", sel = hadInput ? [ae.selectionStart, ae.selectionEnd] : null;
+  const oldLog = $(".asst-log", el); if (oldLog) A.scroll[A.target] = oldLog.scrollTop;
+  const f = currentFile();
+  el.innerHTML = `
+    <div class="asst-h"><h2 id="asst-h">Asistente</h2>${term("asistente","Qué hace")}
+      ${canPin()?`<button class="btn small ghost" type="button" data-asst="pin" aria-pressed="${A.pinned}">${A.pinned?"Soltar":"Fijar a la derecha"}</button>`:""}
+      <button class="btn small" type="button" data-asst="close">Ocultar</button></div>
+    <div class="asst-ctx">
+      <div class="r"><label for="asst-target">Sobre</label><select id="asst-target" class="input">${TARGETS.map(t => `<option value="${esc(t.id)}" ${t.id===A.target?"selected":""}>${esc(t.opt)}</option>`).join("")}</select>
+        ${(A.threads[A.target] || []).length?`<button class="btn small ghost" type="button" data-asst="new" ${A.running?"disabled":""}>Nueva</button>`:""}</div>
+      <div class="r"><span id="asst-ag">Agente</span><div class="seg" role="group" aria-labelledby="asst-ag">${AGENTS.map(g => `<button type="button" data-agent="${g}" aria-pressed="${A.agent===g}">${g}</button>`).join("")}</div></div>
+      <div class="r">${f ? (A.useFile ? `<span class="ctx-chip" title="${esc(f.path)}">Archivo abierto: <span class="mono">${esc(f.name)}</span><span class="sr"> (${esc(f.path)})</span>${A.line && A.line.file === f.id ? ` · línea ${esc(A.line.n)}` : ""}<button type="button" data-asst="nofile" aria-label="No enviar el archivo abierto">quitar</button></span>` : `<span class="muted">Sin el archivo abierto.</span><button class="linkbtn small" type="button" data-asst="usefile">Incluir ${esc(f.name)}</button>`) : (editorOpenFor(A.target) ? `<span class="muted">Abierto en el editor: «Aplicar al borrador» lleva la propuesta a sus formularios sin guardarla.</span>` : `<span class="muted">Contexto: ${A.target === "Política del equipo" ? "la política guardada" : "el perfil guardado"} o tu última propuesta sin guardar.</span>`)}</div>
+    </div>
+    <div class="asst-log" aria-live="polite" aria-label="Conversación">${logHtml()}</div>
+    <form class="asst-compose" id="asst-form" aria-label="Escribir al asistente">${composeHtml()}</form>`;
+  if (mode === "overlay") el.setAttribute("aria-labelledby", "asst-h"); else el.removeAttribute("aria-labelledby");
+  const log = $(".asst-log", el), len = (A.threads[A.target] || []).length + (A.running ? 1 : 0);
+  if (A.seen[A.target] !== len){
+    // Mensaje nuevo: se ve su principio si no cabe entero (p. ej., una propuesta larga).
+    const last = [...log.children].filter(x => x.classList.contains("am") || x.classList.contains("err-box")).pop();
+    log.scrollTop = last && last.offsetHeight > log.clientHeight - 24 ? last.offsetTop - log.offsetTop - 8 : log.scrollHeight;
+    A.seen[A.target] = len; }
+  else if (A.scroll[A.target] !== undefined) log.scrollTop = A.scroll[A.target];
+  if (S.mock === "loading" || S.mock === "error") log.scrollTop = log.scrollHeight;  // el estado forzado queda a la vista
+  if (hadInput){ const n = $("#asst-input"); n.focus(); n.setSelectionRange(sel[0], sel[1]); }
+}
+
+/* ---------- Acciones ---------- */
+function openAsst(target, focus=true){
+  if (!A.open) A.opener = document.activeElement;
+  if (target && target !== A.target){ A.target = target; A.confirming = null; }
+  A.open = true; render(false);
+  if (focus){ const i = $("#asst-input"); if (i) i.focus(); }
+}
+function closeAsst(){
+  A.open = false; A.confirming = null; render(false);
+  const o = A.opener; A.opener = null;
+  if (o && document.contains(o)) o.focus(); else { const b = $("#asst-btn"); if (b) b.focus(); }
+}
+function reply(text){
+  const t = text.toLowerCase(), f = currentFile(), sk = A.skills[A.target] || [];
+  if (/seguridad|security/.test(t)){
+    if (S.secAgent !== "none") return {text:["security-reviewer ya está en tu perfil «Personal». No propongo nada nuevo; si quieres cambiarlo, dime qué."]};
+    return {text:["(Respuesta simulada.) Propongo security-reviewer para los dos clientes y el cambio de esfuerzo de reviewer."], prop:"p1"};
+  }
+  if (/opus/.test(t)) return {text:["(Respuesta simulada.) Lo cambio en tu perfil, pero no tendrá efecto en los archivos: la Política del equipo ya fija opus para Claude Code y gana."], prop:"p2"};
+  if (A.line && f && A.line.file === f.id){
+    const ln = f.lines.find(x => x.t === A.line.t) || {};
+    const lay = ln.l ? LAYERS[ln.l].name : "ninguna";
+    const fld = ln.f && FIELDS[ln.f], win = fld ? resolveChain(fld.chain()).find(s => s.win) : null;
+    const tail = {pol:"Tu perfil no puede cambiarla: gana la política.", per:"Sale de tu perfil: si quieres cambiarla, pídemelo y te propongo el cambio.", rei:"La añade Reins para que todo funcione; no sale de ninguna fuente.", aje:"No la gestiona Reins y no la toca al aplicar."}[ln.l] || "Es estructura del formato.";
+    return {text:[`(Respuesta simulada con los datos de la maqueta.) La línea ${A.line.n} de ${f.path} sale de la capa ${lay}${fld && win ? `: ${fld.name}, gana ${win.label} con ${win.value}` : ""}.`, tail]};
+  }
+  if (sk.length && /skill|evalú|evalu|sirve|adapt|implement|changelog/.test(t)) return {text:[`(Respuesta simulada.) He leído los archivos reales de ${sk.join(", ")}. En la app, aquí verías si es implementable o adaptable con tus archivos y qué cambiaría; la skill sigue en cuarentena y no se añade a ningún perfil.`]};
+  return {text:[`(Respuesta simulada.) En la app, ${A.agent} respondería aquí con ${A.target === "Política del equipo" ? "la política" : `el perfil «${tName(A.target)}»`}${f && A.useFile ? ` y ${f.path}` : ""} como contexto. La maqueta solo tiene guionizadas dos propuestas: pide un subagente que revise seguridad o que el agente principal de Claude Code use opus.`]};
+}
+function send(text){
+  text = (text || "").trim();
+  if (!text || A.running || S.mock === "loading") return;
+  const f = currentFile(), th = A.threads[A.target];
+  th.push({role:"user", text, file: f && A.useFile ? f.path : null, line: A.line && f && A.line.file === f.id ? A.line.n : null, images:A.images.slice(), skills:(A.skills[A.target] || []).slice()});
+  A.draft = ""; A.images = []; A.notice = null;
+  const thread = A.target;
+  A.running = {secs:0};
+  A.running.iv = setInterval(() => { A.running.secs++; const s = $("#asst-secs"); if (s) s.textContent = A.running.secs; }, 1000);
+  A.running.to = setTimeout(() => {
+    clearInterval(A.running.iv);
+    const rp = reply(text); A.running = null;
+    A.threads[thread].push(Object.assign({role:"assistant", agent:A.agent, text:rp.text}, rp.prop ? {prop:rp.prop, state:"pending"} : {}));
+    A.line = null; render(false);
+  }, 2400);
+  render(false);
+  const i = $("#asst-input"); if (i) i.focus();
+}
+function cancelRun(){
+  if (!A.running) return;
+  clearInterval(A.running.iv); clearTimeout(A.running.to); A.running = null;
+  A.threads[A.target].push({role:"note", text:"Cancelaste la respuesta: el proceso del agente se detuvo y no se guardó nada."});
+  render(false); const i = $("#asst-input"); if (i) i.focus();
+}
+function saveProp(target, idx){
+  const th = A.threads[target], m = th[idx], P = PROPS[m.prop];
+  P.save(); m.state = "saved"; A.confirming = null; if (S.asstDraft === m.prop) S.asstDraft = null;
+  th.forEach((x, i) => { if (i !== idx && (x.state === "pending" || x.state === "applied")) x.state = "discarded"; });
+  toast(P.files.length ? `Guardada en «${tName(target)}». ${P.files.length} archivos esperan en Cambios; nada se ha escrito todavía.` : `Guardada en «${tName(target)}». Ningún archivo cambia.`);
+  if (PREVIEW === m.prop){ location.hash = `#/archivos/${P.files[0][0]}`; return; }
+  render(false);
+}
+function discardProp(target, idx){
+  const m = A.threads[target][idx]; m.state = "discarded"; A.confirming = null; if (S.asstDraft === m.prop) S.asstDraft = null;
+  toast("Propuesta descartada. No se guardó nada.");
+  if (PREVIEW === m.prop){ location.hash = exitPreviewHref(parseHash().seg[1]); return; }
+  render(false);
+}
+function importLinks(){
+  const links = [...new Set(A.draft.match(GH) || [])].filter(l => !A.imported.includes(l));
+  if (!links.length) return;
+  A.importing = true; A.notice = null; render(false);
+  setTimeout(() => {
+    A.importing = false;
+    const ok = [], bad = [];
+    links.forEach(l => {
+      if (!/\/tree\/[^/]+\/.+/.test(l)) { bad.push(`${l.replace("https://github.com/","")}: el repositorio supera el límite de 1 500 archivos o 50 MB. Enlaza la carpeta de la skill (…/tree/main/skills/nombre).`); return; }
+      const name = l.replace(/\/+$/, "").split("/").pop();
+      if (!S.quarantine.some(q => q.id === name) && !S.skills.some(x => x.id === name)){
+        S.quarantine.push({id:name, origin:"GitHub · acme/agent-skills [ejemplo]", rule:"scripts/commits.sh ejecuta órdenes de terminal (git); necesita tu revisión.", hl:["scripts/commits.sh",2]});
+        if (!LIBFILES[name]) LIBFILES[name] = LIBFILES["changelog-writer"];
+      }
+      ok.push(name); A.imported.push(l);
+    });
+    A.skills[A.target] = [...new Set([...(A.skills[A.target] || []), ...ok])];
+    A.notice = {err: !ok.length, html: [ok.length ? `${ok.map(n => `<span class="mono">${esc(n)}</span>`).join(", ")} quedó en cuarentena: scripts/commits.sh ejecuta órdenes de terminal. Adjuntada para que el agente la lea; no se añade a ningún perfil. <a href="#/fuentes/biblioteca/${esc(ok[0])}">Ver en Biblioteca</a>` : "", ...bad.map(esc)].filter(Boolean).join(" ")};
+    render(false);
+  }, 1500);
+}
+
+/* ---------- Vista previa de la propuesta sobre un archivo ---------- */
+function previewNotice(f){
+  const P = PROPS[PREVIEW], hit = Object.entries(A.threads).flatMap(([t, th]) => th.map((m, i) => [t, i, m])).reverse().find(([, , m]) => m.prop === PREVIEW && (m.state === "pending" || m.state === "applied"));
+  if (!P || !hit) return "";
+  const [target, idx] = hit, key = `${target}|${idx}`, conf = A.confirming === key;
+  return `<div class="notice prop" role="note"><span class="chip s-prop">Propuesta</span><div><b>Vista previa de la propuesta del asistente para «${esc(tName(target))}».</b> ${f.created ? "Este archivo se crearía" : "Las líneas con + y − cambiarían"} si la guardas y aplicas; el margen dice de qué capa saldría cada línea. Nada se ha escrito.
+    <div class="acts">${conf
+      ? `<button class="btn small" type="button" data-prop="cancel|${esc(target)}|${idx}">Cancelar</button><button class="btn small danger" type="button" data-prop="save|${esc(target)}|${idx}">Reemplazar el perfil guardado</button>`
+      : `<button class="btn small primary" type="button" data-prop="confirm|${esc(target)}|${idx}">Guardar en el perfil…</button><button class="btn small" type="button" data-prop="discard|${esc(target)}|${idx}">Descartar</button>`}
+      <button class="btn small" type="button" data-asst-open="${esc(target)}">Volver a la conversación</button><a href="${exitPreviewHref(f.id)}" style="align-self:center">Ver sin la propuesta</a></div></div></div>`;
+}
+
+/* =====================================================================
+   Enrutado y renderizado
+   ===================================================================== */
+function render(focusMain){
+  hidePop();
+  const r = parseHash();
+  const a = r.seg[0], b = r.seg[1];
+  const pp = r.q.get("prop");
+  PREVIEW = pp && PROPS[pp] && pendingProps().some(m => m.prop === pp) ? pp : null;
+  // Al abrir: fijado a la derecha si cabe; en ventanas estrechas, cerrado salvo ?asst=1.
+  if (!A.boot){ A.open = canPin() || r.q.get("asst") === "1"; if (r.q.get("asst") === "0") A.open = false; }
+  A.boot = true;
+  renderNav(r); renderTop();
+  let html;
+  if (a === "archivos") html = viewArchivos(r);
+  else if (a === "cambios") html = viewCambios(r);
+  else if (a === "inventario") html = viewInventario();
+  else if (a === "ajustes") html = viewAjustes();
+  else if (a === "fuentes" && b === "politica") html = viewEditor(r, true);
+  else if (a === "fuentes" && b === "combina") html = viewCombina();
+  else if (a === "fuentes" && b === "biblioteca") html = viewBiblioteca(r);
+  else if (a === "fuentes" && b === "variables") html = viewVariables();
+  else if (a === "fuentes" && b === "adopcion") html = viewAdopcion();
+  else if (a === "fuentes") html = viewEditor(r, false);
+  else html = viewArchivos(r);
+  const main = $("#main");
+  main.innerHTML = html;
+  // Cablear visores de archivo
+  const codeEl = $(".code", main);
+  if (codeEl){
+    const fid = codeEl.dataset.file;
+    let lines;
+    if (fid === "first") lines = firstLines();
+    else lines = (fileById(fid) || {}).lines || [];
+    wireCode(main, lines);
+    const mark = r.q.get("f");
+    if (mark){ const first = $(".ln.mark", main); if (first){ first.scrollIntoView({block:"center"}); first.focus({preventScroll:true}); } }
+    if (codeEl.classList.contains("reveal") && !reduced()) $$(".ln", codeEl).forEach((x, i) => x.style.animationDelay = (i * 150) + "ms");
+  }
+  const lineParam = r.q.get("line");
+  if (lineParam && codeEl){ const row = $$(".ln", main)[+lineParam - 1]; if (row){ row.scrollIntoView({block:"center"}); row.focus({preventScroll:true}); } }
+  renderAsst();
+  if (focusMain && !r.q.get("f") && !lineParam && asstMode() !== "overlay") main.focus({preventScroll:true});
+  if (r.q.get("check")) runCheck();
+}
+
+/* =====================================================================
+   Eventos
+   ===================================================================== */
+document.addEventListener("click", e => {
+  const t = e.target.closest("button, a");
+  if (!t) { if (e.target.id === "scrim") { closeAsst(); return; } if (!e.target.closest("#pop, .menu")) { closeMenus(); hidePop(); } return; }
+  /* ---------- Asistente ---------- */
+  if (t.id === "asst-btn"){ if (A.open) closeAsst(); else openAsst(); return; }
+  if (t.dataset.asstOpen !== undefined){ const tg = t.dataset.asstOpen;
+    if (!tg){ if (A.open) closeAsst(); else openAsst(); return; }
+    openAsst(tg); return; }
+  if (t.dataset.agent){ A.agent = t.dataset.agent; render(false); $(`[data-agent="${t.dataset.agent}"]`).focus(); return; }
+  if (t.dataset.asst){ const [act, arg] = t.dataset.asst.split("|");
+    if (act === "close") return closeAsst();
+    if (act === "pin"){ A.pinned = !A.pinned; render(false); const b = $('[data-asst="pin"]'); if (b) b.focus(); return; }
+    if (act === "new"){ A.threads[A.target] = []; A.confirming = null; A.line = null; A.seen[A.target] = -1; render(false); $("#asst-input").focus(); toast(`Conversación nueva sobre «${tName(A.target)}». La anterior no se guarda en disco.`); return; }
+    if (act === "nofile"){ A.useFile = false; A.line = null; render(false); const b = $('[data-asst="usefile"]'); if (b) b.focus(); return; }
+    if (act === "usefile"){ A.useFile = true; render(false); const b = $('[data-asst="nofile"]'); if (b) b.focus(); return; }
+    if (act === "img"){ if (A.images.length >= 4) return; A.images.push({name:`captura-${A.imgN++}.png`});
+      A.notice = A.images.length >= 4 ? {html:"Como máximo 4 imágenes de 5 MB cada una (PNG, JPEG, GIF o WebP)."} : null;
+      render(false); const b = $('[data-asst="img"]'); (b && !b.disabled ? b : $("#asst-input")).focus();
+      toast("Imagen adjuntada (simulada): en la app se elige un archivo, se pega o se arrastra."); return; }
+    if (act === "rmimg"){ A.images.splice(+arg, 1); A.notice = null; render(false); $("#asst-input").focus(); return; }
+    if (act === "rmskill"){ A.skills[A.target] = (A.skills[A.target] || []).filter(n => n !== arg); render(false); $("#asst-input").focus(); return; }
+    if (act === "import") return importLinks();
+    if (act === "cancel") return cancelRun();
+    return; }
+  if (t.dataset.ex){ if (S.mock === "error" || S.mock === "empty") S.mock = "normal"; send(t.dataset.ex); return; }
+  if (t.dataset.exLink){ A.draft = "Evalúa si esta skill sirve para mi perfil: https://github.com/acme/agent-skills/tree/main/skills/changelog-writer"; render(false); const i = $("#asst-input"); i.focus(); i.setSelectionRange(i.value.length, i.value.length); return; }
+  if (t.dataset.prop){ const [act, tg, idx] = t.dataset.prop.split("|"), i = +idx, inMain = !!t.closest("#main");
+    const focusProp = v => { const scope = inMain ? $("#main") : $("#asst"); const b = $$("[data-prop]", scope).find(x => x.dataset.prop === v); if (b) b.focus(); };
+    if (act === "confirm"){ A.confirming = `${tg}|${i}`; render(false); focusProp(`save|${tg}|${i}`); return; }
+    if (act === "cancel"){ A.confirming = null; render(false); focusProp(`confirm|${tg}|${i}`); return; }
+    if (act === "save") return saveProp(tg, i);
+    if (act === "discard") return discardProp(tg, i);
+    if (act === "draft"){ const m = A.threads[tg][i]; m.state = "applied"; S.asstDraft = m.prop;
+      toast("La propuesta está en el formulario, sin guardar. Guarda el perfil desde el editor.");
+      if (m.prop === "p1" && location.hash !== "#/fuentes/perfil/subagentes") location.hash = "#/fuentes/perfil/subagentes"; else render(false); return; }
+    return; }
+  if (t.dataset.draft){ const th = A.threads[S.profile] || [], i = th.findIndex(m => m.prop === S.asstDraft && m.state === "applied");
+    if (t.dataset.draft === "save"){ if (i >= 0) saveProp(S.profile, i); }
+    else { if (i >= 0) th[i].state = "pending"; S.asstDraft = null; toast("Quitada del borrador. La propuesta sigue en la conversación."); render(false); }
+    return; }
+  if (t.dataset.askfile){ A.useFile = true; A.line = null; openAsst(); return; }
+  if (t.dataset.askline){ const pl = POPLINE; hidePop(); if (!pl) return;
+    const n = pl.n || "eliminada"; A.useFile = true; A.line = {file:pl.file, n, t:pl.t};
+    A.draft = `¿Por qué está la línea ${n} y puedo cambiarla?`; openAsst();
+    const i = $("#asst-input"); if (i) i.setSelectionRange(i.value.length, i.value.length); return; }
+  if (t.dataset.askskill){ const n = t.dataset.askskill; A.skills[A.target] = [...new Set([...(A.skills[A.target] || []), n])];
+    A.draft = `¿${n} es implementable o adaptable con mis archivos?`;
+    A.notice = {html:`<span class="mono">${esc(n)}</span> adjuntada para que el agente lea sus archivos. No se añade a ningún perfil.`}; openAsst(); return; }
+  if (t.dataset.seefile && asstMode() === "overlay"){ A.open = false; if (t.getAttribute("href") === location.hash) render(false); return; }
+  if (t.id === "more-btn"){ S.moreOpen = !S.moreOpen; render(); $("#more-btn").focus(); return; }
+  if (t.id === "search-btn") return openPalette();
+  if (t.id === "prof-btn") return toggleMenu(t, [["menu-h","Perfil activo"],["Personal","Personal [ejemplo]","Tus preferencias del día a día"],["Revisión","Revisión [ejemplo]","Otro perfil; activarlo no escribe nada"]], v => { S.profile = v; toast(`Perfil activo: ${v}. No se escribe nada hasta aplicar.`); render(); });
+  if (t.id === "mock-btn") return toggleMenu(t, [["menu-h","Forzar un estado en la pantalla actual y en el asistente"],["normal","Normal","Datos de ejemplo"],["first","Primer uso","«Vacío que enseña» en Archivos"],["loading","Cargando",""],["empty","Vacío",""],["error","Error",""]], v => { S.mock = v; if (v === "first"){ S.firstUseDone = false; location.hash = "#/archivos"; } render(); }, true);
+  if (t.dataset.mock){ S.mock = t.dataset.mock; render(); return; }
+  if (t.dataset.term){ e.preventDefault(); return showPop(t, `<p>${esc(TERMS[t.dataset.term])}</p>`); }
+  if (t.dataset.why){ e.preventDefault(); POPLINE = null; const ln = {l:FIELDS[t.dataset.why].chain()[0][1]!==null?"pol":"per", t:FIELDS[t.dataset.why].name, f:t.dataset.why}; return showPop(t, popHtml(ln)); }
+  if (t.dataset.ff){ S.fileFilter = t.dataset.ff; render(); return; }
+  if (t.dataset.pf){ S.planFilter = t.dataset.pf; render(); $(`[data-pf="${t.dataset.pf}"]`).focus(); return; }
+  if (t.dataset.poltab){ S.polTab = t.dataset.poltab; render(); $(`[data-poltab="${t.dataset.poltab}"]`).focus(); return; }
+  if (t.dataset.libfile){ S.libFile = t.dataset.libfile; render(); $(`[data-libfile="${CSS.escape(t.dataset.libfile)}"]`).focus(); return; }
+  if (t.dataset.q){
+    const id = S.libSel = (parseHash().seg[2] || S.libSel);
+    if (t.dataset.q === "cleanup"){ if (id !== "web-scraper"){ toast(`La maqueta solo simula la limpieza de web-scraper; en la app el agente propondría una para ${id}.`); return; } S.cleanupShown = true; render(); return; }
+    const q0 = S.quarantine.find(q => q.id === id) || {};
+    S.quarantine = S.quarantine.filter(q => q.id !== id);
+    if (t.dataset.q === "approve"){ S.skills.push({id, origin:(q0.origin || "zip").replace(" [ejemplo]","")}); toast(`${id} copiada a la biblioteca.`); location.hash = `#/fuentes/biblioteca/${id}`; }
+    else { toast(`${id} rechazada y borrada de la cuarentena.`); location.hash = "#/fuentes/biblioteca/pytest-skill"; }
+    S.cleanupShown = false; render(); return;
+  }
+  if (t.dataset.sim){
+    const msgs = {finder:`En la app abriría Finder en ${t.dataset.path || "la carpeta"} (simulado).`, export:"Exportaría un archivo .reins sin secretos (simulado).", dup:"Crearía «Personal (copia)» (simulado).", compare:"Mostraría la diferencia entre v1.1.0 y v1.2.0 (simulado).", restore:"Restauraría v1.1.0 como versión nueva (simulado).", revert:"Restauraría el respaldo de la última aplicación (simulado).", probar:"Lanzaría Claude Code para comprobar qué carga (simulado).", adopt:"Adoptaría las piezas elegidas en tu perfil (simulado).", add:"Pediría una carpeta, un .zip o una URL (simulado).", recalc:"Recalcularía el plan (simulado).", regen:"Regeneraría config.toml con respaldo previo (simulado).", import:"Pediría un archivo .reins de política (simulado)."};
+    toast(msgs[t.dataset.sim] || `${t.dataset.sim} (simulado en la maqueta).`); return;
+  }
+  if (t.id === "adopt-btn"){ S.firstUseDone = true; S.mock = "normal"; toast("Configuración adoptada. El ejemplo desaparece; ahora ves tus archivos reales (de ejemplo)."); render(true); return; }
+  if (t.id === "drift-ok"){ const v = ($('input[name="drift"]:checked') || {}).value; if (!v){ toast("Elige qué versión se queda."); return; }
+    S.drift = {resolved:true, decision:v, applied:false}; toast(v === "keep" ? "settings.json se mantiene como está. No se incluye en esta aplicación." : "settings.json se escribirá con la versión de Reins; tu edición irá al respaldo.");
+    location.hash = "#/cambios"; render(); return; }
+  if (t.id === "apply-btn") return startApply();
+  if (t.id === "pal-close") return $("#palette").close();
+});
+document.addEventListener("submit", e => {
+  const f = e.target;
+  if (f.id === "asst-form"){ e.preventDefault(); send(A.draft); }
+});
+document.addEventListener("input", e => {
+  const t = e.target;
+  if (t.id === "fq"){ S.fileQuery = t.value; const pos = t.selectionStart; render(); const n = $("#fq"); n.focus(); n.setSelectionRange(pos, pos); }
+  if (t.id === "asst-input"){ A.draft = t.value; const box = $("#asst-links");
+    if (box) box.innerHTML = linksHtml([...new Set(A.draft.match(GH) || [])].filter(l => !A.imported.includes(l))); }
+});
+document.addEventListener("change", e => {
+  const t = e.target;
+  if (t.id === "pf-cef"){ S.codexEffort.draft = t.value; render(); $("#pf-cef").focus(); }
+  if (t.id === "pf-cm"){ S.codexModel.draft = t.value.trim() || S.codexModel.disk; render(); $("#pf-cm").focus(); }
+  if (t.id === "prof-pick"){ S.profile = t.value; toast(`Editando y activando «${t.value}». No se escribe nada hasta aplicar.`); render(); }
+  if (t.id === "asst-target"){ A.target = t.value; A.confirming = null; A.line = null; render(false); $("#asst-target").focus(); }
+  if (t.id === "asst-web"){ A.web = t.checked; }
+});
+document.addEventListener("keydown", e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k"){ e.preventDefault(); openPalette(); }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j"){ e.preventDefault(); if (A.open) closeAsst(); else openAsst(); return; }
+  if (e.target.id === "asst-input" && e.key === "Enter" && (e.metaKey || e.ctrlKey)){ e.preventDefault(); send(A.draft); return; }
+  if (e.key === "Escape"){
+    const hadMenu = !!$(".menu"), hadPop = !$("#pop").hidden;
+    if (hadPop){ const a = popAnchor; hidePop(); if (a && document.contains(a)) a.focus(); }
+    closeMenus();
+    if (!hadMenu && !hadPop && !$("#palette").open && asstMode() === "overlay") closeAsst();
+  }
+  // Hoja superpuesta del asistente: el foco no sale del panel.
+  if (e.key === "Tab" && asstMode() === "overlay" && $("#pop").hidden){
+    const f = $$('#asst button:not([disabled]), #asst a[href], #asst input, #asst select, #asst textarea, #asst summary, #asst [tabindex="0"]').filter(x => x.offsetParent !== null);
+    if (f.length){ const i = f.indexOf(document.activeElement);
+      if (e.shiftKey && (i <= 0)){ e.preventDefault(); f[f.length - 1].focus(); }
+      else if (!e.shiftKey && (i === f.length - 1 || i === -1)){ e.preventDefault(); f[0].focus(); } }
+  }
+  // Flechas en listas de pestañas
+  const tl = e.target.closest && e.target.closest('[role="tablist"]');
+  if (tl && (e.key === "ArrowRight" || e.key === "ArrowLeft")){
+    const tabs = $$('[role="tab"]', tl), i = tabs.indexOf(e.target);
+    const n = tabs[(i + (e.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length]; n.focus(); n.click();
+  }
+});
+$("#pop").addEventListener("mouseleave", e => { if (popAnchor && popAnchor.classList.contains("ln") && !popAnchor.contains(e.relatedTarget)) hidePop(); });
+window.addEventListener("hashchange", () => render(true));
+let lastPin = canPin();
+window.addEventListener("resize", () => { hidePop(); if (canPin() !== lastPin){ lastPin = canPin(); render(false); } });
+
+/* Menús simples */
+function closeMenus(){ $$(".menu").forEach(m => m.remove()); $$('[aria-haspopup="menu"]').forEach(b => b.setAttribute("aria-expanded","false")); }
+function toggleMenu(btn, items, onPick, right){
+  const open = btn.getAttribute("aria-expanded") === "true";
+  closeMenus(); if (open) return;
+  const ul = document.createElement("ul"); ul.className = "menu" + (right ? " right" : ""); ul.setAttribute("role","menu");
+  items.forEach(([v, l, d]) => {
+    const li = document.createElement("li"); li.setAttribute("role","none");
+    if (v === "menu-h"){ li.className = "menu-h"; li.textContent = l; ul.appendChild(li); return; }
+    const b = document.createElement("button"); b.type = "button"; b.setAttribute("role","menuitemradio");
+    b.setAttribute("aria-checked", String(v === S.profile || v === S.mock));
+    b.innerHTML = `${esc(l)}${d?`<small>${esc(d)}</small>`:""}`;
+    b.addEventListener("click", ev => { ev.stopPropagation(); closeMenus(); onPick(v); });
+    li.appendChild(b); ul.appendChild(li);
+  });
+  ul.addEventListener("keydown", ev => {
+    const bs = $$("button", ul), i = bs.indexOf(document.activeElement);
+    if (ev.key === "ArrowDown"){ ev.preventDefault(); bs[(i + 1) % bs.length].focus(); }
+    if (ev.key === "ArrowUp"){ ev.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
+    if (ev.key === "Escape"){ closeMenus(); btn.focus(); }
+  });
+  btn.parentElement.appendChild(ul); btn.setAttribute("aria-expanded","true");
+  $("button", ul).focus();
+}
+
+/* Aplicar con progreso por pasos reales (simulado) */
+function startApply(){
+  S.applying = 0; render();
+  const step = () => {
+    S.applying++;
+    if (S.applying >= 4){
+      S.engram.disk = S.engram.draft; S.codexEffort.disk = S.codexEffort.draft; S.codexModel.disk = S.codexModel.draft;
+      S.revEffort.disk = S.revEffort.draft; if (S.secAgent === "saved") S.secAgent = "applied";
+      if (S.drift.decision === "reins") S.drift.applied = true;
+      S.applying = "done"; toast("Aplicado y verificado. Respaldo guardado en ~/.config/reins/backups/.");
+      if (pending().length) S.applying = null;
+      render(); return;
+    }
+    render(); setTimeout(step, reduced() ? 300 : 700);
+  };
+  setTimeout(step, reduced() ? 300 : 700);
+}
+
+/* Paleta de búsqueda (⌘K): archivos, líneas, fuentes y el asistente */
+let palSel = 0, palItems = [];
+function openPalette(){ const d = $("#palette"); if (!d.open) d.showModal(); $("#pal-q").value = ""; palSearch(""); $("#pal-q").focus(); }
+function palSearch(q){
+  q = q.toLowerCase().trim();
+  const files = buildFiles(), out = [];
+  files.forEach(f => { if (!q || f.path.toLowerCase().includes(q)) out.push({g:"Archivos", t:f.name, p:f.path, h:`#/archivos/${f.id}`}); });
+  if (q) files.forEach(f => f.lines.forEach(l => { if (l.t && l.t.toLowerCase().includes(q) && out.filter(o => o.g === "Líneas").length < 8) out.push({g:"Líneas", t:l.t.trim(), p:`${f.path} · ${LAYERS[l.l].name}`, h:`#/archivos/${f.id}${l.f?`?f=${l.f}`:""}`}); }));
+  Object.entries(FIELDS).forEach(([k, v]) => { if (q && v.name.toLowerCase().includes(q)) out.push({g:"Fuentes", t:v.name, p:k, h:v.edit}); });
+  if (!q || "asistente".includes(q)) out.push({g:"Asistente", t:"Abrir el asistente", p:"Pregunta o pide un cambio en tu perfil", h:"asst"});
+  [["Política del equipo","#/fuentes/politica"],["Perfiles","#/fuentes/perfil"],["Cómo se combina","#/fuentes/combina"],["Biblioteca","#/fuentes/biblioteca"],["Variables","#/fuentes/variables"],["Cambios","#/cambios"],["Inventario","#/inventario"],["Ajustes","#/ajustes"]].forEach(([t, h]) => { if (!q || t.toLowerCase().includes(q)) out.push({g:"Pantallas", t, p:"", h}); });
+  palItems = out.slice(0, 40); palSel = 0;
+  let g = null, html = "";
+  palItems.forEach((it, i) => { if (it.g !== g){ g = it.g; html += `<div class="grp" role="presentation">${g}</div>`; } html += `<button type="button" role="option" id="po-${i}" data-pi="${i}" aria-selected="${i===palSel}">${esc(it.t)}${it.p?`<span class="p">${esc(it.p)}</span>`:""}</button>`; });
+  $("#pal-res").innerHTML = html || `<p class="muted" style="padding:12px">Nada coincide con «${esc(q)}». Prueba con una ruta, una clave como model o el nombre de una fuente.</p>`;
+  $("#pal-q").setAttribute("aria-activedescendant", palItems.length ? "po-0" : "");
+}
+$("#pal-q").addEventListener("input", e => palSearch(e.target.value));
+$("#pal-q").addEventListener("keydown", e => {
+  if (e.key === "ArrowDown" || e.key === "ArrowUp"){ e.preventDefault(); palSel = (palSel + (e.key === "ArrowDown" ? 1 : -1) + palItems.length) % palItems.length;
+    $$("#pal-res [data-pi]").forEach(b => b.setAttribute("aria-selected", String(+b.dataset.pi === palSel))); const cur = $(`#po-${palSel}`); if (cur) cur.scrollIntoView({block:"nearest"}); $("#pal-q").setAttribute("aria-activedescendant", `po-${palSel}`); }
+  if (e.key === "Enter" && palItems[palSel]){ e.preventDefault(); $("#palette").close(); palGo(palItems[palSel].h); }
+});
+$("#pal-res").addEventListener("click", e => { const b = e.target.closest("[data-pi]"); if (!b) return; $("#palette").close(); palGo(palItems[+b.dataset.pi].h); });
+function palGo(h){ if (h === "asst") openAsst(); else location.hash = h; }
+
+/* Comprobación interna usada solo para las capturas (#...?check=1): desborde horizontal. */
+function runCheck(){
+  const de = document.documentElement;
+  document.title = `CHECK scrollW=${de.scrollWidth} clientW=${de.clientWidth} bodyW=${document.body.scrollWidth}`;
+}
+
+render(false);
+</script>
+</body>
+</html>

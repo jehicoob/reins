@@ -1,0 +1,42 @@
+[package]
+name = "reins-core"
+description = "Núcleo de Reins: capas, perfiles de harness y adaptadores de Claude Code y Codex."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[lib]
+name = "reins_core"
+path = "src/lib.rs"
+
+[[bin]]
+name = "reins"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+clap = { version = "4.6.10", features = ["derive"] }
+serde = { version = "1.0.229", features = ["derive"] }
+serde_json = { version = "1.0.154", features = ["preserve_order"] }
+sha2 = "0.11.2"
+thiserror = "2.0.21"
+toml = "1.2.3"
+toml_edit = "0.25.21"
+ureq = "3.5.2"
+zip = { version = "9.9.0", default-features = false, features = ["deflate"] }
+
+# Junctions de Windows para enlazar las carpetas de skills sin permisos de administrador
+# (`docs/spec/21-windows-y-wsl.md`). Crearlas exige llamadas `unsafe` a la API de Windows, que
+# el espacio de trabajo prohíbe en nuestro código (`unsafe_code = "forbid"`); esta crate las
+# encapsula. Sin funciones por defecto: `unstable_admin` pediría privilegios de copia de
+# seguridad, que no hacen falta para crear junctions en la carpeta del usuario.
+[target.'cfg(windows)'.dependencies]
+junction = { version = "2.1.0", default-features = false }
+
+[dev-dependencies]
+tempfile = "3.27.0"

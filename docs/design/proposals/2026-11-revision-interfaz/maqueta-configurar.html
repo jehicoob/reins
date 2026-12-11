@@ -1,0 +1,424 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reins · maqueta propuesta · Configurar</title>
+<!--
+  Maqueta estática de la propuesta 2026-11-revision-interfaz (capa «Configurar»).
+  No es código de producción. Reutiliza los colores de app/src/styles/brand.css (tema oscuro)
+  y aplica los tokens de espaciado, tipografía y ancho que propone el documento.
+  Datos de ejemplo ficticios (Acme).
+-->
+<style>
+:root {
+  /* Colores: copia literal del tema oscuro de brand.css */
+  --bg: #181c22; --panel: #222831; --raised: #2b333d; --subtle: #303a46; --sunken: #141920;
+  --text: #e7ebf0; --text-2: #c6ced8; --muted: #abb5c3; --line: #39424e; --control: #8292a4;
+  --accent: #adc0d8; --accent-hover: #c0d0e2; --accent-soft: #344556; --on-accent: #181c22; --accent-line: #8292a4;
+  --success-text: #b1d3bc; --success-bg: #21382c; --success-line: #658b72;
+  --warning-text: #e6c38d; --warning-bg: #392f20; --warning-line: #9b7d50;
+  --danger-text: #efb2a8; --danger-bg: #402a2a; --danger-line: #aa756e;
+  --info-text: #acd3c8; --info-bg: #213932; --info-line: #638e81;
+
+  /* Propuesta: espaciado en base 4 */
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px; --space-7: 48px;
+  /* Propuesta: tipografía (decisión abierta: system-ui en lugar de Arial) */
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --type-caption: 12px/16px var(--font-sans);
+  --type-detail: 13px/18px var(--font-sans);
+  --type-body: 14px/20px var(--font-sans);
+  --type-section: 600 15px/22px var(--font-sans);
+  --type-page: 600 20px/28px var(--font-sans);
+  /* Propuesta: radios por papel */
+  --radius-control: 6px; --radius-surface: 8px; --radius-overlay: 10px;
+  /* Propuesta: anchos de contenido */
+  --content-form: 800px; --content-list: 1040px; --content-wide: 1360px;
+  --topbar-h: 48px; --sidebar-w: 232px; --dock-w: 380px;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: var(--type-body); color: var(--text); background: var(--bg); }
+h1, h2, h3, p { margin: 0; }
+code, .mono { font-family: var(--font-mono); font-size: 12.5px; }
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---------- Marco */
+.app { display: grid; height: 100vh; grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  grid-template-columns: var(--sidebar-w) minmax(0, 1fr) var(--dock-w);
+  grid-template-areas: "top top top" "nav main dock"; }
+.topbar { grid-area: top; display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-4);
+  background: var(--sunken); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; font-size: 15px; width: calc(var(--sidebar-w) - var(--space-4)); }
+.brand svg { flex: none; }
+.modes { display: inline-flex; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.modes button { border: 0; background: none; padding: 4px 14px; border-radius: 4px; color: var(--muted); font-weight: 500; min-height: 28px; }
+.modes button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.profile-switch { display: inline-flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-3);
+  border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); }
+.profile-switch .k { color: var(--muted); font: var(--type-detail); }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 24px; padding: 0 8px; border-radius: 999px;
+  font: var(--type-caption); font-weight: 600; border: 1px solid var(--line); color: var(--text-2); background: var(--panel); white-space: nowrap; }
+.chip.warning { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-line); }
+.chip.success { color: var(--success-text); background: var(--success-bg); border-color: var(--success-line); }
+.chip.info { color: var(--info-text); background: var(--info-bg); border-color: var(--info-line); }
+.chip.accent { color: var(--accent); background: var(--accent-soft); border-color: var(--accent-line); }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--radius-control);
+  border: 1px solid var(--line); background: var(--panel); font-weight: 500; white-space: nowrap; }
+.btn:hover { border-color: var(--control); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.quiet { border-color: transparent; background: none; color: var(--text-2); }
+.btn.quiet:hover { background: var(--panel); }
+.btn[aria-disabled="true"] { background: none; border-style: dashed; color: var(--muted); cursor: not-allowed; }
+.btn.pending { border-color: var(--accent-line); background: var(--accent-soft); }
+.btn .count { min-width: 18px; padding: 0 5px; border-radius: 9px; background: var(--accent); color: var(--on-accent); font: var(--type-caption); font-weight: 700; text-align: center; }
+kbd { font: var(--type-caption); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+/* ---------- Navegación agrupada */
+.nav { grid-area: nav; background: var(--sunken); border-right: 1px solid var(--line); padding: var(--space-4) var(--space-3); overflow: auto; display: flex; flex-direction: column; gap: var(--space-5); }
+.nav-group h2 { font: var(--type-caption); font-weight: 600; color: var(--muted); padding: 0 var(--space-2); margin-bottom: var(--space-1); }
+.nav-group ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.nav-item { width: 100%; display: flex; align-items: center; gap: var(--space-2); min-height: 32px; padding: 0 var(--space-2);
+  border: 0; border-radius: var(--radius-control); background: none; color: var(--text-2); text-align: left; }
+.nav-item:hover { background: var(--panel); color: var(--text); }
+.nav-item[aria-current="page"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.nav-item .n { margin-left: auto; font: var(--type-caption); font-weight: 600; color: var(--warning-text); }
+.nav-item svg { flex: none; opacity: .8; }
+.nav details summary { list-style: none; cursor: pointer; font: var(--type-caption); font-weight: 600; color: var(--muted); padding: 0 var(--space-2); }
+.nav details summary::-webkit-details-marker { display: none; }
+.nav details[open] summary { margin-bottom: var(--space-1); }
+
+/* ---------- Contenido: centrado en el espacio disponible */
+.main { grid-area: main; overflow: auto; }
+.page { width: 100%; max-width: calc(var(--content-form) + 2 * var(--space-6)); margin-inline: auto; padding: var(--space-6) var(--space-6) var(--space-7); }
+.crumbs { font: var(--type-detail); color: var(--muted); margin-bottom: var(--space-1); }
+.page-head { display: flex; align-items: flex-end; gap: var(--space-4); margin-bottom: var(--space-4); }
+.page-head h1 { font: var(--type-page); }
+.page-head .desc { color: var(--muted); font: var(--type-detail); margin-top: 2px; }
+.page-head .actions { margin-left: auto; display: flex; gap: var(--space-2); align-items: center; }
+.tabs { display: flex; gap: var(--space-1); border-bottom: 1px solid var(--line); margin-bottom: var(--space-6); }
+.tab { border: 0; background: none; padding: var(--space-2) var(--space-3); color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.tab .n { color: var(--muted); font-weight: 400; }
+
+/* Secciones planas: título + filas, sin caja dentro de caja */
+.block { padding-bottom: var(--space-6); margin-bottom: var(--space-6); border-bottom: 1px solid var(--line); }
+.block:last-child { border-bottom: 0; }
+.block > header { display: flex; align-items: baseline; gap: var(--space-3); margin-bottom: var(--space-4); }
+.block h2 { font: var(--type-section); }
+.block .help { color: var(--muted); font: var(--type-detail); max-width: 72ch; }
+
+/* Fila de ajuste: etiqueta a la izquierda (columna fija), control a la derecha */
+.setting { display: grid; grid-template-columns: 200px minmax(0, 1fr); gap: var(--space-2) var(--space-5); padding: var(--space-3) 0; }
+.setting + .setting { border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.setting > .label { padding-top: 6px; }
+.setting > .label strong { display: block; font-weight: 600; }
+.setting > .label span { display: block; color: var(--muted); font: var(--type-caption); margin-top: 2px; }
+.setting > .label .provider-head, .provider-head { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; }
+.pill-claude, .pill-codex { width: 8px; height: 8px; border-radius: 2px; display: inline-block; }
+.pill-claude { background: #d7a37c; } .pill-codex { background: #9fb5a8; }
+
+/* Selector de modelo (lista real, no texto libre) */
+.picker { position: relative; display: grid; gap: var(--space-2); justify-items: start; }
+.picker > .select, .picker > .menu { justify-self: stretch; }
+.select { display: flex; align-items: center; gap: var(--space-2); min-height: 34px; padding: 0 var(--space-3);
+  border: 1px solid var(--control); border-radius: var(--radius-control); background: var(--raised); max-width: 420px; }
+.select .val { font-weight: 600; }
+.select .src { color: var(--muted); font: var(--type-detail); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.select .caret { margin-left: auto; color: var(--muted); }
+.menu { position: relative; width: 420px; max-width: 100%; padding: var(--space-1); background: var(--raised);
+  border: 1px solid var(--control); border-radius: var(--radius-overlay); box-shadow: 0 18px 60px #00000060; }
+.menu h3 { font: var(--type-caption); font-weight: 600; color: var(--muted); padding: var(--space-2) var(--space-2) var(--space-1); }
+.opt { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--space-2); align-items: start; padding: 6px var(--space-2); border-radius: 4px; }
+.opt[aria-selected="true"] { background: var(--accent-soft); }
+.opt .t { display: block; font-weight: 600; } .opt .d { display: block; color: var(--muted); font: var(--type-caption); }
+.opt .tick { color: var(--accent); }
+.opt .tag { font: var(--type-caption); color: var(--muted); }
+.menu hr { border: 0; border-top: 1px solid var(--line); margin: var(--space-1) 0; }
+.resolved { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font: var(--type-detail); color: var(--text-2); }
+.resolved .arrow { color: var(--muted); }
+.resolved a { color: var(--accent); text-decoration: underline; text-underline-offset: 2px; }
+
+/* Esfuerzo: control segmentado con el valor heredado visible */
+.seg { display: inline-flex; border: 1px solid var(--control); border-radius: var(--radius-control); overflow: hidden; }
+.seg button { border: 0; border-right: 1px solid var(--line); background: var(--panel); padding: 0 12px; min-height: 32px; color: var(--text-2); }
+.seg button:last-child { border-right: 0; }
+.seg button[aria-checked="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.seg button .inh { color: var(--muted); font-weight: 400; }
+
+/* Delegación: diagrama legible + interruptores */
+.flow { display: grid; grid-template-columns: minmax(0, 1fr) 40px minmax(0, 1fr) 40px minmax(0, 1fr); align-items: center; margin-bottom: var(--space-4); }
+.node { padding: var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--panel); min-height: 76px; }
+.node.lead { border-color: var(--accent-line); }
+.node.off { border-style: dashed; color: var(--muted); }
+.node .k { font: var(--type-caption); color: var(--muted); }
+.node .v { font-weight: 600; margin-top: 2px; }
+.node .s { font: var(--type-caption); color: var(--text-2); margin-top: 4px; }
+.link { height: 2px; background: var(--control); position: relative; }
+.link::after { content: ""; position: absolute; right: -1px; top: -4px; border-left: 7px solid var(--control); border-top: 5px solid transparent; border-bottom: 5px solid transparent; }
+.link.off { background: repeating-linear-gradient(90deg, var(--line) 0 6px, transparent 6px 10px); }
+.link.off::after { border-left-color: var(--line); }
+.switch-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: var(--space-4); align-items: center; padding: var(--space-3) 0; border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent); }
+.switch-row strong { font-weight: 600; }
+.switch-row p { color: var(--muted); font: var(--type-detail); margin-top: 2px; max-width: 64ch; }
+
+/* ---------- Asistente acoplado */
+.dock { grid-area: dock; display: grid; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto minmax(0, 1fr) auto; background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
+.dock-head { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-3) var(--space-4); border-bottom: 1px solid var(--line); }
+.dock-head strong { font-weight: 600; }
+.dock-head .tools { margin-left: auto; display: flex; gap: 2px; }
+.icon-btn { width: 28px; height: 28px; display: inline-grid; place-items: center; border: 0; border-radius: var(--radius-control); background: none; color: var(--muted); }
+.icon-btn:hover { background: var(--raised); color: var(--text); }
+.icon-btn[aria-pressed="true"] { color: var(--accent); }
+.dock-context { display: flex; flex-wrap: wrap; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); font: var(--type-detail); color: var(--muted); }
+.dock-log { overflow: auto; padding: var(--space-4); display: grid; grid-template-columns: minmax(0, 1fr); align-content: start; gap: var(--space-4); }
+.msg-user { justify-self: end; max-width: 88%; padding: var(--space-2) var(--space-3); background: var(--accent-soft); border-radius: var(--radius-surface); }
+.md p + p, .md p + ul, .md ul + p { margin-top: var(--space-2); }
+.md ul { margin: 0; padding-left: 18px; }
+.md li + li { margin-top: 2px; }
+.md strong { font-weight: 650; color: var(--text); }
+.md code { background: var(--subtle); padding: 1px 4px; border-radius: 4px; }
+.proposal { border: 1px solid var(--accent-line); border-radius: var(--radius-surface); background: var(--bg); }
+.proposal header { padding: var(--space-3); border-bottom: 1px solid var(--line); display: flex; gap: var(--space-2); align-items: center; }
+.proposal header strong { font-weight: 600; }
+.proposal ul { list-style: none; margin: 0; padding: var(--space-3); display: grid; gap: var(--space-2); }
+.proposal li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: var(--space-2); }
+.proposal li .op { font: var(--type-caption); font-weight: 600; color: var(--success-text); }
+.proposal .more { padding: 0 var(--space-3) var(--space-3); font: var(--type-detail); color: var(--accent); }
+.proposal footer { display: flex; flex-wrap: wrap; gap: var(--space-2); padding: var(--space-3); border-top: 1px solid var(--line); }
+.compose { padding: var(--space-3) var(--space-4) var(--space-4); border-top: 1px solid var(--line); display: grid; gap: var(--space-2); }
+.compose textarea { width: 100%; min-height: 64px; resize: none; font: inherit; color: var(--text); background: var(--raised); border: 1px solid var(--control); border-radius: var(--radius-control); padding: var(--space-2) var(--space-3); }
+.compose .row { display: flex; align-items: center; gap: var(--space-2); font: var(--type-caption); color: var(--muted); }
+.compose .row .btn { margin-left: auto; }
+
+/* ---------- Adaptación por ancho disponible */
+@media (max-width: 1279px) {
+  /* El asistente pasa a hoja superpuesta con fondo; el contenido recupera el ancho. */
+  .app { grid-template-columns: var(--sidebar-w) minmax(0, 1fr); grid-template-areas: "top top" "nav main"; }
+  .dock { position: fixed; top: var(--topbar-h); right: 0; bottom: 0; width: min(420px, 100vw); z-index: 20; box-shadow: -18px 0 60px #00000060; }
+  .scrim { position: fixed; inset: var(--topbar-h) 0 0 0; background: #101419b3; z-index: 19; }
+}
+@media (min-width: 1280px) { .scrim { display: none; } }
+@media (max-width: 959px) {
+  /* La navegación se reduce a iconos con nombre accesible. */
+  :root { --sidebar-w: 64px; }
+  .brand span, .nav-group h2, .nav details summary, .nav-item .label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+  .brand { width: auto; }
+  .nav { padding: var(--space-3) var(--space-2); gap: var(--space-3); }
+  .nav-item { justify-content: center; position: relative; }
+  .nav-item .n { position: absolute; top: 2px; right: 6px; margin: 0; }
+  .profile-switch .k { display: none; }
+  .page { padding: var(--space-5) var(--space-4) var(--space-6); }
+  .setting { grid-template-columns: minmax(0, 1fr); }
+  .flow { grid-template-columns: minmax(0, 1fr); gap: var(--space-2); }
+  .link { width: 2px; height: 20px; justify-self: center; }
+  .link::after { display: none; }
+  .top-right .hide-narrow { display: none; }
+  .menu { width: min(420px, calc(100vw - 120px)); }
+}
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 3l7 11 7-11M12 14v7"/></svg>
+      <span>reins</span>
+    </div>
+    <div class="modes" role="group" aria-label="Capa">
+      <button aria-pressed="true">Configurar</button>
+      <button aria-pressed="false">Trabajar</button>
+    </div>
+    <button class="profile-switch" aria-haspopup="listbox"><span class="k">Perfil activo</span> <strong>Personal</strong> <span aria-hidden="true">▾</span></button>
+    <div class="top-right">
+      <span class="chip warning hide-narrow">1 aviso</span>
+      <button class="btn pending">Aplicar cambios <span class="count">2</span></button>
+      <button class="btn quiet" aria-pressed="true" aria-controls="dock">Asistente <kbd class="hide-narrow">⌘J</kbd></button>
+    </div>
+  </header>
+
+  <nav class="nav" aria-label="Secciones de Configurar">
+    <div class="nav-group">
+      <h2>Ver</h2>
+      <ul>
+        <li><button class="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="8.5" y="14" width="7" height="7" rx="1"/><path d="M6.5 10v2h11v-2M12 12v2"/></svg><span class="label">Vista general</span><span class="n" aria-label="1 aviso">1</span></button></li>
+      </ul>
+    </div>
+    <div class="nav-group">
+      <h2>Editar</h2>
+      <ul>
+        <li><button class="nav-item" aria-current="page"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg><span class="label">Perfiles</span></button></li>
+        <li><button class="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 5h6v15H4zM14 5l5 1-2 14-5-1z"/></svg><span class="label">Biblioteca</span><span class="n" aria-label="1 en cuarentena">1</span></button></li>
+        <li><button class="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M7 4c-2 0-3 1-3 3v3l-2 2 2 2v3c0 2 1 3 3 3M17 4c2 0 3 1 3 3v3l2 2-2 2v3c0 2-1 3-3 3"/></svg><span class="label">Variables</span><span class="n" aria-label="1 sin definir">1</span></button></li>
+      </ul>
+    </div>
+    <div class="nav-group">
+      <h2>Aplicar</h2>
+      <ul>
+        <li><button class="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 12l4 4 10-10"/></svg><span class="label">Cambios</span><span class="n" style="color:var(--accent)" aria-label="2 pendientes">2</span></button></li>
+      </ul>
+    </div>
+    <details class="nav-group">
+      <summary>Mantenimiento</summary>
+      <ul>
+        <li><button class="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M12 3v12M7 10l5 5 5-5M4 21h16"/></svg><span class="label">Adopción</span></button></li>
+        <li><button class="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h10"/></svg><span class="label">Inventario</span></button></li>
+        <li><button class="nav-item"><svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M4.9 19.1L7 17M17 7l2.1-2.1"/></svg><span class="label">Ajustes</span></button></li>
+      </ul>
+    </details>
+  </nav>
+
+  <main class="main">
+    <div class="page">
+      <p class="crumbs">Perfiles / Personal</p>
+      <div class="page-head">
+        <div>
+          <h1>Personal</h1>
+          <p class="desc">Perfil activo · se combina con la política «Acme» 1.1.0</p>
+        </div>
+        <div class="actions">
+          <span class="chip">Sin cambios sin guardar</span>
+          <button class="btn primary" aria-disabled="true" style="background:none;border:1px dashed var(--line);color:var(--muted)">Guardado</button>
+        </div>
+      </div>
+      <div class="tabs" role="tablist">
+        <button class="tab" role="tab" aria-selected="true">General</button>
+        <button class="tab" role="tab" aria-selected="false">Subagentes <span class="n">1</span></button>
+        <button class="tab" role="tab" aria-selected="false">MCP <span class="n">2</span></button>
+        <button class="tab" role="tab" aria-selected="false">Skills <span class="n">2</span></button>
+        <button class="tab" role="tab" aria-selected="false">Hooks <span class="n">0</span></button>
+        <button class="tab" role="tab" aria-selected="false">Variables <span class="n">0</span></button>
+        <button class="tab" role="tab" aria-selected="false">Avanzado</button>
+      </div>
+
+      <section class="block" aria-labelledby="h-main">
+        <header><h2 id="h-main">Agente principal</h2><p class="help">El modelo con el que hablas. Los subagentes lo heredan salvo que elijas otro.</p></header>
+
+        <div class="setting">
+          <div class="label"><span class="provider-head"><i class="pill-claude" aria-hidden="true"></i>Claude Code</span><span>Modelo y esfuerzo</span></div>
+          <div class="picker">
+            <button class="select" aria-haspopup="listbox" aria-expanded="true"><span class="val">Opus</span><span class="src">fijado en este perfil</span><span class="caret" aria-hidden="true">▾</span></button>
+            <div class="menu" role="listbox" aria-label="Modelo en Claude Code">
+              <div class="opt" role="option" aria-selected="false"><span></span><span><span class="t">No cambiar</span><span class="d">Se queda el que ya tiene Claude Code: Sonnet (leído de su configuración)</span></span><span class="tag">heredar</span></div>
+              <hr>
+              <h3>Modelos de Claude Code</h3>
+              <div class="opt" role="option" aria-selected="true"><span class="tick">✓</span><span><span class="t">Opus</span><span class="d">El más capaz; más lento y consume más cuota</span></span><span class="tag mono">opus</span></div>
+              <div class="opt" role="option" aria-selected="false"><span></span><span><span class="t">Sonnet</span><span class="d">Equilibrio entre calidad y velocidad</span></span><span class="tag mono">sonnet</span></div>
+              <div class="opt" role="option" aria-selected="false"><span></span><span><span class="t">Haiku</span><span class="d">Rápido y económico, para tareas sencillas</span></span><span class="tag mono">haiku</span></div>
+              <h3>Usados en tu equipo</h3>
+              <div class="opt" role="option" aria-selected="false"><span></span><span><span class="t mono">claude-opus-x-20261001</span><span class="d">Aparece en la política «Acme»</span></span><span class="tag"></span></div>
+              <hr>
+              <div class="opt" role="option" aria-selected="false"><span></span><span><span class="t">Otro identificador…</span><span class="d">Escribe un ID completo</span></span><span class="tag"></span></div>
+            </div>
+            <p class="resolved">Lo heredan: <strong>ui-designer</strong> en Claude Code <span class="arrow">·</span> <a href="#">ver subagentes</a></p>
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="label"><span class="provider-head"><i class="pill-claude" aria-hidden="true"></i>Esfuerzo en Claude Code</span><span>Cuánto piensa antes de responder</span></div>
+          <div class="picker">
+            <div class="seg" role="radiogroup" aria-label="Esfuerzo en Claude Code">
+              <button role="radio" aria-checked="true">Heredar <span class="inh">· medio</span></button>
+              <button role="radio" aria-checked="false">Bajo</button>
+              <button role="radio" aria-checked="false">Medio</button>
+              <button role="radio" aria-checked="false">Alto</button>
+              <button role="radio" aria-checked="false">Muy alto</button>
+              <button role="radio" aria-checked="false">Máximo</button>
+            </div>
+            <p class="resolved">Valor real: <strong>medio</strong> <span class="arrow">←</span> configuración actual de Claude Code <span class="arrow">·</span> <a href="#">ver de dónde sale</a></p>
+          </div>
+        </div>
+
+        <div class="setting">
+          <div class="label"><span class="provider-head"><i class="pill-codex" aria-hidden="true"></i>Codex</span><span>Modelo y esfuerzo</span></div>
+          <div class="picker">
+            <button class="select" aria-haspopup="listbox"><span class="val">gpt-6</span><span class="src">fijado en este perfil</span><span class="caret" aria-hidden="true">▾</span></button>
+            <div class="seg" role="radiogroup" aria-label="Esfuerzo en Codex">
+              <button role="radio" aria-checked="true">Heredar <span class="inh">· desconocido</span></button>
+              <button role="radio" aria-checked="false">Bajo</button>
+              <button role="radio" aria-checked="false">Medio</button>
+              <button role="radio" aria-checked="false">Alto</button>
+              <button role="radio" aria-checked="false">Muy alto</button>
+              <button role="radio" aria-checked="false">Máximo</button>
+            </div>
+            <p class="resolved">Valor real: <strong>el predeterminado de Codex</strong> <span class="arrow">·</span> Reins no encontró un esfuerzo en <code>~/.codex/config.toml</code></p>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="h-del">
+        <header><h2 id="h-del">¿Quién hace el trabajo?</h2><p class="help">Así reparte las tareas el agente principal con esta configuración.</p></header>
+        <div class="flow" aria-hidden="true">
+          <div class="node lead"><div class="k">Agente principal</div><div class="v">Claude Code · Opus</div><div class="s">Recibe tus mensajes</div></div>
+          <div class="link"></div>
+          <div class="node"><div class="k">Subagentes (1)</div><div class="v">ui-designer</div><div class="s">Hereda Opus · en Codex usa gpt-6, alto</div></div>
+          <div class="link off"></div>
+          <div class="node off"><div class="k">Codex como ayudante</div><div class="v">Desactivado</div><div class="s">Claude Code no le pasa tareas</div></div>
+        </div>
+        <div class="switch-row">
+          <div><strong>Puede delegar en subagentes</strong><p>Si lo desactivas, el agente principal hace todo él mismo aunque haya subagentes instalados.</p></div>
+          <div class="seg" role="radiogroup" aria-label="Delegar en subagentes">
+            <button role="radio" aria-checked="false">Sí</button><button role="radio" aria-checked="false">No</button><button role="radio" aria-checked="true">No cambiar <span class="inh">· ahora sí</span></button>
+          </div>
+        </div>
+        <div class="switch-row">
+          <div><strong>Claude Code puede pasar tareas a Codex</strong><p>Necesita el plugin oficial de Codex para Claude Code. <span class="chip">plugin no detectado</span></p></div>
+          <div class="seg" role="radiogroup" aria-label="Claude Code delega en Codex">
+            <button role="radio" aria-checked="false">Sí</button><button role="radio" aria-checked="true">No</button><button role="radio" aria-checked="false">No cambiar</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="block" aria-labelledby="h-data">
+        <header><h2 id="h-data">Datos del perfil</h2></header>
+        <div class="setting"><div class="label"><strong>Nombre</strong></div><div><span class="select" style="max-width:420px">Personal</span></div></div>
+        <div class="setting"><div class="label"><strong>Instrucciones</strong><span>Archivo enlazado como CLAUDE.md y AGENTS.md</span></div><div><span class="select mono" style="max-width:none">~/dotfiles/AGENTS.md</span></div></div>
+      </section>
+    </div>
+  </main>
+
+  <div class="scrim" aria-hidden="true"></div>
+  <aside class="dock" id="dock" aria-label="Asistente">
+    <div class="dock-head">
+      <strong>Asistente</strong>
+      <span class="chip">Claude Code</span>
+      <div class="tools">
+        <button class="icon-btn" aria-pressed="true" title="Fijar al lado"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M9 3h6l-1 6 3 3H7l3-3zM12 12v9"/></svg><span class="sr">Fijado</span></button>
+        <button class="icon-btn" title="Historial"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></svg><span class="sr">Historial</span></button>
+        <button class="icon-btn" title="Ocultar (⌘J)"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg><span class="sr">Ocultar</span></button>
+      </div>
+    </div>
+    <div class="dock-context">Sobre: <strong style="color:var(--text)">Personal</strong> (abierto en el editor) <span>·</span> <button class="btn quiet" style="min-height:24px;padding:0 6px">cambiar</button></div>
+    <div class="dock-log" aria-live="polite">
+      <div class="msg-user">¿Qué hace cada subagente de este perfil?</div>
+      <div class="md">
+        <p>Este perfil tiene <strong>un subagente</strong>:</p>
+        <ul>
+          <li><strong>ui-designer</strong>: diseña interfaces y cuida la coherencia visual. En Claude Code usa el mismo modelo que el agente principal (<strong>Opus</strong>); en Codex usa <code>gpt-6</code> con esfuerzo alto.</li>
+        </ul>
+        <p>La delegación está permitida, así que Claude Code puede pedirle ayuda cuando la tarea sea de diseño.</p>
+      </div>
+      <div class="msg-user">Añade uno que revise seguridad con Sonnet</div>
+      <div class="md"><p>Propongo añadir <strong>security-reviewer</strong>, solo en Claude Code y con Sonnet.</p></div>
+      <div class="proposal">
+        <header><strong>Propuesta para «Personal»</strong><span class="chip info">válida</span></header>
+        <ul>
+          <li><span class="op">AÑADE</span><span>Subagente <strong>security-reviewer</strong> · «Revisa seguridad antes de cada commit» · Claude Code · Sonnet</span></li>
+        </ul>
+        <div class="more">Ver el cambio en TOML (8 líneas)</div>
+        <footer><button class="btn primary">Aplicar al borrador</button><button class="btn">Guardar directamente…</button><button class="btn quiet">Descartar</button></footer>
+      </div>
+    </div>
+    <form class="compose" onsubmit="return false">
+      <label class="sr" for="m">Mensaje para el asistente</label>
+      <textarea id="m" placeholder="Pregunta o pide un cambio"></textarea>
+      <div class="row">El perfil se envía a Claude Code con tu cuenta. Nada se guarda sin tu confirmación. <button class="btn primary" type="submit">Enviar</button></div>
+    </form>
+  </aside>
+</div>
+</body>
+</html>

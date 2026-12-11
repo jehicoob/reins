@@ -1,0 +1,1914 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reins · Maqueta ronda 2 · Camino A «Lienzo»</title>
+<!--
+  Maqueta navegable del camino A («Lienzo») de la ronda 2 del rediseño de Reins.
+  Especificación: 2026-12-01-explorar-rediseno-reins-r2-caminos.md (§1 y camino A).
+  Autocontenida: sin red, sin fuentes externas, sin imágenes ni librerías.
+  Todo el contenido son datos de ejemplo; el comportamiento del núcleo está simulado.
+-->
+<style>
+:root{
+  --bg:#111111; --surface:#1c1c1c; --surface-2:#242424; --line:#2e2e2e; --edge:#4a4a4a;
+  --ink:#f2f2f2; --muted:#8f8f8f; --accent:#a08672; --accent-hover:#b29a87; --accent-ink:#111111;
+  --err:#dc6868; --ok:#39c671; --warn:#e69419; --info:#5c8dd6;
+  --sans:"Mona Sans","Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+  --mono:"Geist Mono",ui-monospace,"SF Mono",Menlo,monospace;
+  --t-fast:120ms; --t-base:220ms; --t-slow:360ms;
+  --ease-out:cubic-bezier(.2,.8,.2,1); --ease-io:cubic-bezier(.4,0,.2,1);
+  --float:0 12px 40px rgb(0 0 0 / .5);
+  --r-node:10px; --r-ctl:8px; --r-panel:14px;
+}
+*{box-sizing:border-box}
+[hidden]{display:none !important}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.45 var(--sans);-webkit-font-smoothing:antialiased;overflow:hidden}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+p{margin:0}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font-family:var(--mono);font-size:12.5px}
+.muted{color:var(--muted)}
+svg.i{width:12px;height:12px;flex:none;display:inline-block;vertical-align:-1px}
+svg.i14{width:14px;height:14px}
+kbd{font-family:var(--mono);font-size:11px;line-height:1;padding:3px 6px;border-radius:5px;border:1px solid var(--line);color:var(--muted)}
+
+/* ── Botones ───────────────────────────────────────────── */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;height:32px;padding:0 12px;border-radius:var(--r-ctl);border:1px solid transparent;background:none;font-size:13px;color:var(--ink);white-space:nowrap}
+.btn:hover{background:var(--surface-2)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:hover{background:var(--accent-hover)}
+.btn.line{border-color:var(--line)}
+.btn[disabled]{opacity:.45;cursor:not-allowed}
+.btn.primary[disabled]:hover{background:var(--accent)}
+.icon-btn{width:32px;padding:0}
+.link{display:inline;background:none;border:0;padding:2px 0;margin:0;color:var(--ink);font-size:13px;text-decoration:underline;text-decoration-color:#5a5a5a;text-underline-offset:3px;cursor:pointer}
+.link:hover{text-decoration-color:var(--ink)}
+.link.muted{color:var(--muted)}
+
+/* ── Barra superior ────────────────────────────────────── */
+.topbar{position:absolute;inset:0 0 auto 0;height:48px;display:grid;grid-template-columns:1fr auto 1fr;align-items:center;padding:0 12px 0 16px;z-index:20;background:var(--bg)}
+.tb-left,.tb-right{display:flex;align-items:center;gap:6px;min-width:0}
+.tb-right{justify-content:flex-end}
+.brand{font-weight:600;font-size:14px;margin-right:6px;letter-spacing:-.01em}
+.seg{display:flex;padding:2px;border-radius:var(--r-ctl);background:var(--surface)}
+.seg button{height:28px;padding:0 12px;border:0;border-radius:6px;background:none;color:var(--muted);font-size:13px}
+.seg button:hover{color:var(--ink)}
+.seg button[aria-pressed="true"]{background:var(--surface-2);color:var(--ink)}
+.ver{color:var(--muted);font-size:12px;margin-left:2px}
+
+/* ── Menús y globos ────────────────────────────────────── */
+.menu{position:absolute;z-index:70;min-width:230px;padding:4px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--float);opacity:0;transform:translateY(-4px);transition:opacity var(--t-fast) var(--ease-out),transform var(--t-fast) var(--ease-out)}
+.menu.up{transform:translateY(4px)}
+.menu.open{opacity:1;transform:none}
+.menu [role^="menuitem"]{display:flex;align-items:center;justify-content:space-between;gap:16px;width:100%;min-height:32px;padding:0 10px;border:0;border-radius:6px;background:none;text-align:left;font-size:13px;color:var(--ink)}
+.menu [role^="menuitem"]:hover,.menu [role^="menuitem"]:focus-visible{background:var(--surface-2);outline:none}
+.menu [role^="menuitem"][aria-checked="true"]::after{content:"";width:6px;height:6px;border-radius:50%;background:var(--ink)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 0}
+.menu .mhead{padding:6px 10px 4px;font-size:12px;color:var(--muted)}
+.pop{position:absolute;z-index:70;width:320px;padding:12px 14px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:var(--float);font-size:13px;opacity:0;transform:translateY(-4px);transition:opacity var(--t-fast) var(--ease-out),transform var(--t-fast) var(--ease-out)}
+.pop.open{opacity:1;transform:none}
+.pop ul{margin:0;padding-left:16px}
+.pop li+li{margin-top:6px}
+
+/* ── Lienzo ────────────────────────────────────────────── */
+.canvas{position:absolute;inset:48px 0 0 0;overflow:hidden;background-color:var(--bg);background-image:radial-gradient(circle at 1px 1px,rgb(242 242 242 / .06) 1px,transparent 1.6px);background-size:24px 24px;touch-action:none;outline:none}
+.canvas.space{cursor:grab}
+.canvas.panning{cursor:grabbing}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+.edges{position:absolute;left:0;top:0;width:1px;height:1px;overflow:visible;pointer-events:none}
+.edges path{fill:none;vector-effect:non-scaling-stroke}
+.edges path.e{stroke:var(--edge);stroke-width:1;transition:opacity var(--t-fast) var(--ease-out)}
+.edges.focusing path.e:not(.hot){opacity:.3}
+.edges path.e.hot{stroke:#9a9a9a}
+.edges path.e.conflict{stroke:var(--warn);stroke-dasharray:5 4}
+.edges path.e.dim{opacity:.3}
+.edges path.hit{stroke:transparent;stroke-width:14;pointer-events:stroke}
+.edges path.gone{opacity:0}
+.elabel,.clabel{scale:var(--inv,1)}
+.elabel{position:absolute;transform:translate(-50%,-50%);width:max-content;max-width:250px;padding:4px 10px;border-radius:999px;background:var(--bg);border:1px solid var(--line);font-size:12px;line-height:1.35;color:var(--muted);text-align:center;opacity:0;pointer-events:none;transition:opacity var(--t-fast) var(--ease-out)}
+.elabel.long{border-radius:10px;text-align:left;padding:6px 10px}
+.elabel .elead{display:block;color:var(--ink)}
+.elabel.show{opacity:1}
+.clabel{position:absolute;transform:translate(-50%,-50%);display:flex;align-items:center;gap:8px;width:max-content;padding:5px 10px;border-radius:10px;background:var(--bg);border:1px solid rgb(230 148 25 / .55);font-size:12px;line-height:1.3;color:var(--ink);text-align:left;cursor:pointer}
+.clabel:hover{background:#1a1611}
+.clabel svg{color:var(--warn)}
+.clabel span span{display:block;color:var(--muted)}
+.clabel.left{transform:translate(0,-50%);transform-origin:0 50%}
+.clabel.solo span span{display:none}
+
+.node{position:absolute;left:0;top:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0 12px;background:var(--surface);border:1px solid #2b2b2b;border-radius:var(--r-node);text-align:center;user-select:none;-webkit-user-select:none;cursor:pointer;transition:opacity var(--t-slow) var(--ease-out)}
+.node:hover{border-color:#404040}
+.node .nm{display:flex;align-items:center;gap:6px;max-width:100%;font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap}
+.node .nm b{font-weight:600;overflow:hidden;text-overflow:ellipsis}
+.node .sb{display:flex;align-items:center;gap:5px;max-width:100%;font-size:12px;color:var(--muted);white-space:nowrap;overflow:hidden}
+.node .sb.warn{color:var(--warn)}
+.node .sb.prop{color:var(--accent)}
+.node .ov{color:var(--muted)}
+.node.child{border-radius:8px;padding:0 10px}
+.node.child .nm{font-size:13px}
+.node.sel{box-shadow:0 0 0 2px var(--bg),0 0 0 4px var(--accent)}
+.node.prop{border:1px dashed var(--accent)}
+.node.foreign{background:transparent;border:1px dotted #6a6a6a}
+.node.dim{opacity:.3}
+.node.ghost{opacity:0;pointer-events:none}
+.node.off{display:none}
+.node.policy-fill{background:var(--surface-2)}
+.node.empty-main{background:transparent;border:1px dashed #4a4a4a;color:var(--muted);cursor:default}
+.node::after{content:"";position:absolute;inset:-5px;border-radius:14px;border:1.5px solid var(--accent);opacity:0;pointer-events:none}
+.node.ok-relay::after{border-color:var(--ok)}
+.readtag{position:absolute;right:-6px;top:-10px;padding:1px 6px;border-radius:999px;background:var(--accent);color:var(--accent-ink);font-size:11px;font-weight:600;display:none}
+.node.read-fixed .readtag{display:block}
+.split{display:grid;grid-template-columns:1fr 1fr;width:100%;gap:0}
+.split > div{padding:0 6px;text-align:left;font-size:12px;line-height:1.3}
+.split > div + div{border-left:1px solid #333}
+.split .c{font-weight:600;color:var(--ink)}
+.split s{color:var(--muted)}
+
+/* ── Capas por encima del lienzo ───────────────────────── */
+.overlay-top{position:absolute;top:60px;left:50%;transform:translateX(-50%);z-index:22;display:flex;align-items:center;gap:10px;padding:6px 8px 6px 14px;border-radius:999px;background:var(--surface);border:1px solid var(--line);font-size:13px;opacity:0;visibility:hidden;pointer-events:none;transition:opacity 200ms var(--ease-out),visibility 0s linear 200ms}
+.overlay-top.show{opacity:1;visibility:visible;pointer-events:auto;transition:opacity 200ms var(--ease-out),visibility 0s}
+.toast{position:absolute;top:60px;left:50%;z-index:90;transform:translate(-50%,-6px);padding:8px 14px;border-radius:var(--r-ctl);background:var(--surface-2);border:1px solid var(--line);box-shadow:var(--float);font-size:13px;opacity:0;pointer-events:none;transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out)}
+.toast.show{opacity:1;transform:translate(-50%,0)}
+
+.zoom.away{opacity:0;pointer-events:none}
+.zoom{transition:opacity var(--t-base) var(--ease-out);position:absolute;right:16px;bottom:24px;z-index:24;display:flex;align-items:center;gap:8px}
+.zgroup{display:flex;align-items:center;padding:2px;background:var(--surface);border:1px solid #262626;border-radius:var(--r-ctl)}
+.zgroup .btn{height:30px;min-width:30px;padding:0 8px;color:var(--muted)}
+.zgroup .btn:hover{color:var(--ink)}
+.zgroup .pct{min-width:58px;font-variant-numeric:tabular-nums}
+.zoom .btn.solo{background:var(--surface);border:1px solid #262626;height:36px;color:var(--muted)}
+.zoom .btn.solo:hover{color:var(--ink)}
+.zoom .btn.solo[aria-pressed="true"]{color:var(--ink);border-color:#4a4a4a}
+.zoom .order{opacity:0;pointer-events:none;transform:translateX(6px);transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out)}
+.zoom .order.show{opacity:1;pointer-events:auto;transform:none}
+
+.mock{position:absolute;left:16px;bottom:24px;z-index:24;display:flex;align-items:center;gap:10px;font-size:12px;color:var(--muted)}
+.mock .btn{height:28px;font-size:12px;color:var(--muted);border:1px dashed #3a3a3a;padding:0 10px}
+.mock .btn:hover{color:var(--ink)}
+
+/* ── Barra del asistente ───────────────────────────────── */
+.abar{position:absolute;z-index:25;left:50%;bottom:24px;width:640px;height:52px;margin-left:-320px;display:flex;align-items:center;gap:12px;padding:0 12px 0 18px;background:var(--surface);border:1px solid #2a2a2a;border-radius:var(--r-panel);box-shadow:var(--float);color:var(--muted);font-size:14px;text-align:left;transition:opacity 180ms var(--ease-out),transform 180ms var(--ease-out)}
+.abar:hover{border-color:#3a3a3a}
+.abar .txt{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.abar .txt b{color:var(--ink);font-weight:600}
+.abar.away{opacity:0;transform:translateY(6px) scale(.98);pointer-events:none}
+.abar .short{display:none}
+
+/* ── Paneles ───────────────────────────────────────────── */
+.panel{position:fixed;z-index:30;display:flex;flex-direction:column;background:var(--surface);border:1px solid #2a2a2a;border-radius:var(--r-panel);box-shadow:var(--float);opacity:0;visibility:hidden;pointer-events:none;transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out),visibility 0s linear var(--t-base)}
+.panel.open{opacity:1;visibility:visible;pointer-events:auto;transform:none;transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out),visibility 0s}
+.side{top:60px;right:12px;width:400px;max-height:calc(100% - 72px);transform:translateX(24px)}
+.asst{right:24px;bottom:24px;width:560px;height:520px;max-height:calc(100% - 84px);transform-origin:50% 100%;transform:translateY(10px) scale(.96);transition-duration:180ms}
+.asst.open{transition-duration:240ms}
+.drawer{left:12px;right:12px;bottom:12px;height:calc((100% - 48px) * .55);opacity:1;transform:translateY(calc(100% + 16px));transition:transform 280ms var(--ease-out),visibility 0s linear 280ms}
+.drawer.open{transition:transform 280ms var(--ease-out),visibility 0s}
+.ph{display:flex;align-items:flex-start;gap:12px;padding:14px 12px 0 20px}
+.ph .t{flex:1;min-width:0}
+.ph h2{margin:0;font-size:16px;font-weight:600;line-height:1.35;overflow-wrap:anywhere}
+.ph .meta{font-size:12px;color:var(--muted);margin-top:2px}
+.pb{padding:14px 20px 20px;overflow:auto;flex:1;min-height:0}
+.pf{display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 20px 16px;border-top:1px solid var(--line)}
+.lead{margin-bottom:14px}
+.kv{display:grid;grid-template-columns:104px 1fr;gap:6px 12px;margin:0 0 16px;font-size:13px}
+.kv dt{color:var(--muted)}
+.kv dd{margin:0;overflow-wrap:anywhere}
+.note{display:flex;gap:8px;align-items:flex-start;padding:9px 12px;border-radius:var(--r-ctl);font-size:13px;margin-bottom:14px}
+.note svg{margin-top:3px}
+.note.warn{background:rgb(230 148 25 / .08);border:1px solid rgb(230 148 25 / .3)}
+.note.warn > svg{color:var(--warn)}
+.note.err{background:rgb(220 104 104 / .08);border:1px solid rgb(220 104 104 / .35)}
+.note.err > svg{color:var(--err)}
+.note.plain{background:var(--surface-2);border:1px solid transparent}
+.note.ok > svg{color:var(--ok)}
+.note .grow{flex:1;min-width:0}
+.actions{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;margin-top:4px}
+.actions .btn.primary{margin-right:4px}
+.origin{margin-top:14px;padding:10px 12px;border-left:2px solid var(--line);font-size:13px;color:var(--ink)}
+.origin p+p{margin-top:6px}
+.block{margin-top:14px}
+.block h3{margin:0 0 8px;font-size:13px;font-weight:600}
+.list{list-style:none;margin:0 0 14px;padding:0;border-top:1px solid var(--line)}
+.list li{border-bottom:1px solid var(--line)}
+.list button{display:flex;justify-content:space-between;align-items:center;gap:12px;width:100%;min-height:40px;padding:0 4px;border:0;background:none;text-align:left;font-size:13px}
+.list button:hover{background:var(--surface-2)}
+.list .r{color:var(--muted);font-size:12px}
+.desc2{display:grid;gap:8px;margin:0 0 14px}
+.desc2 > div{padding:10px 12px;border-radius:var(--r-ctl);background:var(--surface-2);font-size:13px}
+.desc2 b{display:block;font-size:12px;color:var(--muted);font-weight:400;margin-bottom:2px}
+.desc2 u{text-decoration:underline wavy var(--warn);text-underline-offset:3px}
+.form label{display:block;font-size:12px;color:var(--muted);margin:0 0 4px}
+.form .f{margin-bottom:12px}
+.form textarea,.form input,.form select,.rules textarea{width:100%;padding:8px 10px;border-radius:var(--r-ctl);border:1px solid #3a3a3a;background:var(--bg);font-size:13px}
+.form textarea{min-height:64px;resize:vertical}
+.probe{margin-top:12px;font-size:13px;display:flex;align-items:center;gap:8px}
+
+/* Código y diferencias */
+.code{margin:0;font-family:var(--mono);font-size:12.5px;line-height:1.6;background:#151515;border:1px solid var(--line);border-radius:var(--r-ctl);padding:8px 0;overflow:auto}
+.code .ln{position:relative;display:grid;grid-template-columns:44px 18px minmax(0,1fr);align-items:baseline;padding-right:12px;white-space:pre}
+.code .ln > .tail{position:absolute;right:8px;top:0;line-height:inherit}
+.code .ln.fnote{white-space:normal}
+.code .ln > i{font-style:normal;color:#7a7a7a;text-align:right;padding-right:10px;user-select:none}
+.code .ln > em{font-style:normal;color:var(--muted);user-select:none}
+.code .ln.add{background:rgb(57 198 113 / .1)}
+.code .ln.add > em{color:var(--ok)}
+.code .ln.del{background:rgb(220 104 104 / .09)}
+.code .ln.del > em{color:var(--err)}
+.code .ln .lay{font-family:var(--sans);font-size:11px;color:var(--muted);opacity:0;padding:1px 6px;border-radius:4px;background:#151515;transition:opacity var(--t-fast) var(--ease-out)}
+.code .ln:hover .lay,.code.layers .ln .lay{opacity:1}
+.code.layers .ln::before{content:"";position:absolute;left:0;top:0;bottom:0;width:4px}
+.code.layers .ln.l-pol::before{background:#d6d6d6}
+.code.layers .ln.l-per::before{background:#6e6e6e}
+.code.layers .ln.l-aje::before{border-left:2px dotted #8f8f8f}
+.code.layers .ln.l-rei::before{background:#3d3d3d}
+.code .ln.flag{background:rgb(230 148 25 / .1)}
+.code .ln .fl{font-family:var(--sans);font-size:12px;color:var(--warn);display:inline-flex;align-items:center;gap:5px;padding:0 0 4px}
+.code.wrap .ln{white-space:pre-wrap}
+.code.wrap .ln > span{overflow-wrap:anywhere}
+
+/* ── Asistente ─────────────────────────────────────────── */
+.a-head{display:flex;align-items:center;gap:6px;padding:10px 10px 10px 18px;border-bottom:1px solid var(--line)}
+.a-head h2{margin:0;font-size:14px;font-weight:600;flex:1}
+.a-head select{height:30px;padding:0 8px;border-radius:var(--r-ctl);border:1px solid var(--line);background:var(--surface);font-size:13px}
+.a-body{flex:1;min-height:0;overflow:auto;padding:16px 18px}
+.a-foot{padding:10px 12px 12px;border-top:1px solid var(--line)}
+.composer{display:flex;align-items:flex-end;gap:8px;padding:6px 6px 6px 12px;border-radius:12px;border:1px solid #3a3a3a;background:var(--bg)}
+.composer textarea{flex:1;min-height:36px;max-height:110px;padding:8px 0;border:0;background:none;resize:none;font-size:14px;outline:none}
+.composer:focus-within{border-color:var(--accent)}
+.attach{display:flex;gap:6px;margin-bottom:8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 4px 0 10px;border-radius:999px;background:var(--surface-2);font-size:12px}
+.chip button{width:22px;height:22px;border:0;border-radius:50%;background:none;color:var(--muted);display:inline-flex;align-items:center;justify-content:center}
+.chip button:hover{color:var(--ink);background:#333}
+.a-meta{display:flex;justify-content:space-between;margin-top:8px;font-size:12px;color:var(--muted)}
+.umsg{margin:0 0 16px auto;max-width:88%;padding:10px 12px;border-radius:12px;background:var(--surface-2);font-size:13px;width:fit-content}
+.umsg .mono{font-size:12px;overflow-wrap:anywhere}
+.umsg .clamp{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.a-foot .a-actions{margin-top:0}
+.a-foot .hint{margin-top:6px}
+.ask1{display:flex;align-items:center;flex-wrap:wrap;gap:6px 12px;padding:8px 10px 8px 12px;margin-bottom:10px;border-radius:var(--r-ctl);background:rgb(230 148 25 / .08);border:1px solid rgb(230 148 25 / .3);font-size:13px}
+.ask1 > svg{color:var(--warn)}
+.ask1 .q{flex:1;min-width:200px}
+.fold1{display:flex;align-items:center;gap:10px;font-size:13px;padding:9px 0;border-top:1px solid var(--line);border-bottom:1px solid var(--line);margin:12px 0}
+.fold1 .grow{flex:1;color:var(--muted)}
+.fold1 b{color:var(--ink);font-weight:600}
+.prog{display:flex;align-items:center;gap:10px;font-size:14px}
+.bar{height:2px;background:var(--line);border-radius:2px;overflow:hidden;margin:10px 0 8px}
+.bar > span{display:block;height:100%;width:100%;background:var(--accent);transform-origin:0 50%;transform:scaleX(0);transition:transform var(--t-slow) var(--ease-out)}
+.steps{margin:8px 0 0;padding:0;list-style:none;font-size:13px}
+.steps li{display:flex;gap:8px;align-items:center;padding:3px 0;color:var(--muted)}
+.steps li.done{color:var(--ink)}
+.steps li.done svg{color:var(--ok)}
+.steps li.now{color:var(--ink)}
+.changes{list-style:none;margin:12px 0 14px;padding:0;border-top:1px solid var(--line)}
+.changes > li{padding:9px 0;border-bottom:1px solid var(--line)}
+.changes .row{display:flex;align-items:center;gap:10px;font-size:13px}
+.changes .row .grow{flex:1}
+.pn{font-family:var(--mono);font-size:12px;color:var(--muted);width:20px}
+.changes .code{margin-top:8px}
+.srow{display:flex;align-items:flex-start;gap:8px;font-size:13px;padding:6px 0}
+.srow > svg{margin-top:3px}
+.srow.warn > svg{color:var(--warn)}
+.srow.ok > svg{color:var(--ok)}
+.srow .grow{flex:1}
+.cl{margin:4px 0 6px 20px;padding:0;list-style:none;font-size:13px}
+.cl li{padding:6px 0 6px 10px;border-left:2px solid rgb(230 148 25 / .5)}
+.cl li + li{margin-top:6px}
+details.fold{border-top:1px solid var(--line)}
+details.fold:last-of-type{border-bottom:1px solid var(--line)}
+details.fold summary{display:flex;align-items:center;gap:8px;min-height:40px;cursor:pointer;font-size:13px;list-style:none}
+details.fold summary::-webkit-details-marker{display:none}
+details.fold summary::after{content:"";margin-left:auto;width:7px;height:7px;border-right:1.5px solid var(--muted);border-bottom:1.5px solid var(--muted);transform:rotate(45deg);transition:transform var(--t-fast) var(--ease-out)}
+details.fold[open] summary::after{transform:rotate(-135deg)}
+details.fold .in{padding:0 0 12px;font-size:13px}
+details.fold .in p + p,details.fold .in p + .code,details.fold .in .code + p{margin-top:8px}
+.decide{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.decide .btn{border-color:var(--line)}
+.decide .btn[aria-pressed="true"]{border-color:var(--accent);background:rgb(160 134 114 / .14)}
+.a-actions{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px}
+.hint{font-size:12px;color:var(--muted);margin-top:8px}
+.notice{padding:12px 14px;border-radius:10px;background:var(--surface-2);font-size:13px;margin-bottom:16px}
+.notice .actions{margin-top:8px}
+.example{display:block;width:100%;text-align:left;padding:10px 12px;border-radius:10px;border:1px dashed #3a3a3a;background:none;font-size:13px;color:var(--ink)}
+.example:hover{border-color:#5a5a5a}
+.example small{display:block;color:var(--muted);font-size:12px;margin-bottom:2px}
+
+/* ── Archivos (cajón) ──────────────────────────────────── */
+.d-head{display:flex;align-items:center;gap:8px;padding:10px 10px 10px 16px;border-bottom:1px solid var(--line)}
+.d-head .t{flex:1;min-width:0;display:flex;align-items:baseline;gap:10px}
+.d-head .t b{font-size:14px;font-weight:600}
+.d-head .t .mono{color:var(--muted);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.d-head .btn[aria-pressed="true"]{background:var(--surface-2)}
+.d-body{flex:1;min-height:0;display:grid;grid-template-columns:230px 1fr}
+.d-list{border-right:1px solid var(--line);overflow:auto;padding:6px}
+.d-list button{display:flex;align-items:center;justify-content:space-between;gap:8px;width:100%;min-height:34px;padding:0 10px;border:0;border-radius:6px;background:none;text-align:left;font-size:13px;color:var(--muted)}
+.d-list button:hover{color:var(--ink)}
+.d-list button[aria-current="true"]{background:var(--surface-2);color:var(--ink)}
+.d-list .op{font-size:11px;color:var(--accent)}
+.d-list .ind{padding-left:24px}
+.d-view{overflow:auto;padding:12px 16px}
+.d-view .code{border:0;background:none;padding:0;overflow:visible}
+.d-cap{font-size:12px;color:var(--muted);margin-bottom:8px;display:flex;gap:14px;flex-wrap:wrap}
+.fm{border:1px solid var(--line);border-radius:var(--r-ctl);padding:10px 12px;margin-bottom:14px;font-size:13px}
+.fm dl{display:grid;grid-template-columns:100px 1fr;gap:4px 12px;margin:0}
+.fm dt{color:var(--muted)}
+.fm dd{margin:0}
+.md h1{font-size:16px;margin:0 0 8px}
+.md p,.md ol{font-size:13px;margin:0 0 8px;max-width:72ch}
+.md ol{padding-left:18px}
+.linkrow{font-size:13px;padding:6px 0}
+
+/* ── Aplicar ───────────────────────────────────────────── */
+.rows{list-style:none;margin:0;padding:0;border-top:1px solid var(--line)}
+.rows > li{border-bottom:1px solid var(--line)}
+.rows .rbtn{display:grid;grid-template-columns:78px 1fr;align-items:center;gap:2px 8px;width:100%;min-height:44px;padding:6px 4px;border:0;background:none;text-align:left}
+.rows .rbtn:hover{background:var(--surface-2)}
+.rows .verb{font-size:12px;color:var(--muted)}
+.rows .path{font-family:var(--mono);font-size:12px;overflow-wrap:anywhere}
+.rows .st{grid-column:2;font-size:12px;color:var(--muted);display:inline-flex;align-items:center;gap:5px;white-space:nowrap}
+.rows .st.ok{color:var(--ok)}
+.rows .st.drift{color:var(--warn)}
+.rows .st.now{color:var(--ink)}
+.rows .diffwrap{padding:0 4px 12px}
+
+/* ── Hoja de reglas (diálogo nativo) ───────────────────── */
+dialog.sheet{width:640px;max-width:calc(100vw - 32px);max-height:86vh;padding:0;border:1px solid #2a2a2a;border-radius:var(--r-panel);background:var(--surface);color:var(--ink);box-shadow:var(--float);opacity:0;transform:translateY(8px);transition:opacity var(--t-base) var(--ease-out),transform var(--t-base) var(--ease-out),overlay var(--t-base) allow-discrete,display var(--t-base) allow-discrete}
+dialog.sheet[open]{opacity:1;transform:none;display:flex;flex-direction:column}
+@starting-style{dialog.sheet[open]{opacity:0;transform:translateY(8px)}}
+dialog.sheet::backdrop{background:rgb(0 0 0 / .55)}
+.rules{padding:4px 22px 8px;overflow:auto}
+.rules section{padding:14px 0;border-bottom:1px solid var(--line)}
+.rules section:last-child{border-bottom:0}
+.rules h3{margin:0 0 8px;font-size:13px;font-weight:600;display:flex;align-items:center;gap:8px}
+.rules h3 .muted{font-weight:400;font-size:12px}
+.rl{display:flex;align-items:center;justify-content:space-between;gap:16px;min-height:36px;font-size:13px}
+.rl.lock{color:var(--muted)}
+.switch{appearance:none;-webkit-appearance:none;position:relative;flex:none;width:34px;height:20px;margin:0;border-radius:999px;background:#3a3a3a;cursor:pointer}
+.switch::after{content:"";position:absolute;top:3px;left:3px;width:14px;height:14px;border-radius:50%;background:var(--ink);transition:transform var(--t-fast) var(--ease-out)}
+.switch:checked{background:var(--accent)}
+.switch:checked::after{transform:translateX(14px);background:var(--accent-ink)}
+.radios{display:flex;gap:8px}
+.radios label{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border:1px solid var(--line);border-radius:var(--r-ctl);font-size:13px;cursor:pointer}
+.radios input{accent-color:var(--accent);margin:0}
+.radios label:has(input:checked){border-color:var(--accent)}
+
+/* ── Vista de lista (alternativa accesible) ────────────── */
+.listview{position:absolute;inset:48px 0 0 0;z-index:15;overflow:auto;background:var(--bg);padding:24px 24px 120px;display:none}
+.listview.show{display:block}
+.listview .inner{max-width:620px;margin:0 auto}
+.listview h2{font-size:14px;margin:0 0 12px;font-weight:600}
+#tree,#tree [role="group"]{list-style:none;margin:0;padding:0}
+#tree [role="group"]{padding-left:22px}
+[role="treeitem"]{outline:none}
+[role="treeitem"][aria-expanded="false"] > [role="group"]{display:none}
+[role="treeitem"] > .ti{display:flex;align-items:baseline;gap:10px;padding:7px 10px;border-radius:6px;font-size:13px}
+[role="treeitem"]:focus-visible > .ti{outline:2px solid var(--accent);outline-offset:-2px}
+[role="treeitem"] > .ti:hover{background:var(--surface)}
+.ti b{font-weight:600}
+.ti .rel{color:var(--muted);font-size:12px}
+.ti .ex{color:var(--warn);font-size:12px;display:inline-flex;gap:4px;align-items:center}
+
+/* ── Estados de la maqueta: vacío y carga ──────────────── */
+.center-state{position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:12;text-align:center;width:min(440px,90vw);display:none}
+.center-state.show{display:block}
+.center-state p{color:var(--muted);font-size:13px;margin:16px 0}
+.center-state .actions{justify-content:center}
+.loadbox{width:300px;margin:0 auto;text-align:left}
+.loadbox .mono{color:var(--muted);display:block;margin-top:4px;min-height:20px}
+
+/* ── Ventana estrecha (< 1100 px) ──────────────────────── */
+@media (max-width:1099px){
+  .side,.asst{left:12px;right:12px;width:auto;top:auto;bottom:12px;height:auto;max-height:min(50%,420px);transform:translateY(16px)}
+  .asst{height:min(50%,420px);max-height:none}
+  .abar{width:auto;left:50%;margin-left:0;transform:translateX(-50%);padding:0 14px}
+  .abar.away{transform:translateX(-50%) translateY(6px) scale(.98)}
+  .abar .long,.abar .txt{display:none}
+  .abar .short{display:inline}
+  .abar{height:44px}
+  .d-body{grid-template-columns:190px 1fr}
+}
+
+/* ── Movimiento reducido: estado final sin desplazamientos ─ */
+@media (prefers-reduced-motion: reduce){
+  *,*::before,*::after{transition-duration:0s !important;transition-delay:0s !important;animation:none !important}
+  .panel,.side,.asst,.drawer,.menu,.pop,dialog.sheet{transform:none !important}
+  .toast{transform:translate(-50%,0) !important}
+  @starting-style{dialog.sheet[open]{opacity:1;transform:none}}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="i-tri" viewBox="0 0 12 12"><path d="M6 1.4 11.2 10.6H.8Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/><path d="M6 4.8v2.6M6 8.9v.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-rhomb" viewBox="0 0 12 12"><path d="M6 1 11 6 6 11 1 6Z" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"/></symbol>
+    <symbol id="i-ring" viewBox="0 0 12 12"><circle cx="6" cy="6" r="4.3" fill="none" stroke="currentColor" stroke-width="1.3"/></symbol>
+    <symbol id="i-lock" viewBox="0 0 12 12"><rect x="2.2" y="5.2" width="7.6" height="5.6" rx="1.2" fill="none" stroke="currentColor" stroke-width="1.2"/><path d="M3.9 5.2V3.9a2.1 2.1 0 0 1 4.2 0v1.3" fill="none" stroke="currentColor" stroke-width="1.2"/></symbol>
+    <symbol id="i-layers" viewBox="0 0 12 12"><path d="M6 1.5 10.5 4 6 6.5 1.5 4Z" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/><path d="M1.5 6.6 6 9.1l4.5-2.5" fill="none" stroke="currentColor" stroke-width="1.1" stroke-linejoin="round"/></symbol>
+    <symbol id="i-check" viewBox="0 0 12 12"><path d="M2.2 6.3 4.8 8.8 9.8 3.4" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-x" viewBox="0 0 12 12"><path d="M3 3l6 6M9 3 3 9" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 12 12"><path d="M3.2 4.6 6 7.4l2.8-2.8" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="i-dots" viewBox="0 0 16 16"><circle cx="3.5" cy="8" r="1.3" fill="currentColor"/><circle cx="8" cy="8" r="1.3" fill="currentColor"/><circle cx="12.5" cy="8" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.2" fill="none" stroke="currentColor" stroke-width="1.3"/><path d="M8 1.8v1.8M8 12.4v1.8M1.8 8h1.8M12.4 8h1.8M3.6 3.6l1.3 1.3M11.1 11.1l1.3 1.3M3.6 12.4l1.3-1.3M11.1 4.9l1.3-1.3" stroke="currentColor" stroke-width="1.3" stroke-linecap="round"/></symbol>
+  </defs>
+</svg>
+
+<header class="topbar">
+  <div class="tb-left">
+    <span class="brand">Reins</span>
+    <button class="btn" id="profileBtn" data-act="menu-profile" aria-haspopup="menu" aria-expanded="false"><span id="profileName">Personal</span><svg class="i"><use href="#i-chev"/></svg></button>
+  </div>
+  <div class="seg" role="group" aria-label="Cliente" id="filter">
+    <button data-act="filter" data-v="both" aria-pressed="true">Ambos</button>
+    <button data-act="filter" data-v="claude" aria-pressed="false">Claude Code</button>
+    <button data-act="filter" data-v="codex" aria-pressed="false">Codex</button>
+  </div>
+  <div class="tb-right">
+    <button class="btn primary" id="applyBtn" data-act="open-apply" hidden>Aplicar 3 cambios</button>
+    <button class="btn icon-btn" id="moreBtn" data-act="menu-more" aria-haspopup="menu" aria-expanded="false" aria-label="Más"><svg class="i14" style="width:16px;height:16px"><use href="#i-dots"/></svg></button>
+  </div>
+</header>
+
+<main class="canvas" id="canvas" aria-label="Estructura del harness" aria-describedby="canvasHelp">
+  <p class="sr" id="canvasHelp">Lienzo de piezas. Flechas: ir a la pieza vecina. Intro: inspeccionar (en un grupo, desplegar). Alt y flechas: mover la pieza. Escape: cerrar. L: ver como lista.</p>
+  <div class="world" id="world">
+    <svg class="edges" id="edges" aria-hidden="true"></svg>
+    <div id="labels"></div>
+    <div id="nodes"></div>
+  </div>
+  <div class="center-state" id="emptyState">
+    <p>Aún no hay piezas. Adopta tu configuración actual o pide al asistente el primer subagente.</p>
+    <div class="actions">
+      <button class="btn primary" data-act="adopt">Adoptar mi configuración actual</button>
+      <button class="btn line" data-act="asst-open">Empezar con el asistente</button>
+    </div>
+  </div>
+  <div class="center-state" id="loadState" role="status">
+    <div class="loadbox">
+      <span>Leyendo tu configuración</span>
+      <div class="bar"><span id="loadBar"></span></div>
+      <span class="mono" id="loadFile"></span>
+    </div>
+  </div>
+</main>
+
+<div class="overlay-top" id="capasBar" aria-live="polite">
+  <span>La política gana en 2 valores.</span>
+  <button class="link" data-act="capas-which" aria-haspopup="dialog" aria-expanded="false">Ver cuáles</button>
+  <button class="btn icon-btn" data-act="capas-off" aria-label="Quitar capas" style="height:26px;width:26px"><svg class="i"><use href="#i-x"/></svg></button>
+</div>
+
+<section class="listview" id="listview" aria-label="Estructura como lista">
+  <div class="inner">
+    <h2 id="treeTitle">Estructura del harness</h2>
+    <ul role="tree" aria-labelledby="treeTitle" id="tree"></ul>
+  </div>
+</section>
+
+<div class="zoom" id="zoom">
+  <button class="btn solo order" id="orderBtn" data-act="order" tabindex="-1">Ordenar <kbd>O</kbd></button>
+  <div class="zgroup" role="group" aria-label="Zoom">
+    <button class="btn" data-act="zoom-out" aria-label="Alejar">−</button>
+    <button class="btn pct" data-act="zoom-fit" id="zoomPct" aria-label="Encajar todo">100 %</button>
+    <button class="btn" data-act="zoom-in" aria-label="Acercar">+</button>
+  </div>
+  <button class="btn solo" data-act="list" id="listBtn" aria-pressed="false">Ver como lista</button>
+</div>
+
+<div class="mock">
+  <span>Datos de ejemplo</span>
+  <button class="btn" data-act="menu-mock" aria-haspopup="menu" aria-expanded="false" id="mockBtn">Control de la maqueta</button>
+</div>
+
+<button class="abar" id="abar" data-act="asst-open" aria-keyshortcuts="Meta+K">
+  <span class="txt" id="abarTxt">Pide un cambio o pregunta…</span>
+  <span class="short">Asistente</span>
+  <kbd>⌘K</kbd>
+</button>
+
+<aside class="panel side" id="insp" aria-label="Inspector" tabindex="-1"></aside>
+<aside class="panel side" id="apply" aria-label="Aplicar cambios" tabindex="-1"></aside>
+<section class="panel asst" id="asst" aria-label="Asistente" tabindex="-1"></section>
+<section class="panel drawer" id="drawer" aria-label="Archivos" tabindex="-1"></section>
+
+<dialog class="sheet" id="rules" aria-labelledby="rulesTitle"></dialog>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="menus"></div>
+<script>
+"use strict";
+/* ════════════════════════════════════════════════════════════════════
+   Maqueta del camino A («Lienzo»). Todo es estado local simulado.
+   ════════════════════════════════════════════════════════════════════ */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const ic = (id, cls = "i") => `<svg class="${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ── Movimiento: duraciones de la especificación y versión reducida ── */
+const RM = matchMedia("(prefers-reduced-motion: reduce)");
+const reduce = () => RM.matches;
+const running = new Set();
+RM.addEventListener("change", () => { if (RM.matches) [...running].forEach((a) => a.finish()); });
+
+function cubic(p1x, p1y, p2x, p2y) {
+  const cx = 3 * p1x, bx = 3 * (p2x - p1x) - cx, ax = 1 - cx - bx;
+  const cy = 3 * p1y, by = 3 * (p2y - p1y) - cy, ay = 1 - cy - by;
+  const sx = (t) => ((ax * t + bx) * t + cx) * t, sy = (t) => ((ay * t + by) * t + cy) * t;
+  const dsx = (t) => (3 * ax * t + 2 * bx) * t + cx;
+  return (x) => { let t = x; for (let i = 0; i < 7; i++) { const d = sx(t) - x, dd = dsx(t); if (Math.abs(d) < 1e-4 || !dd) break; t -= d / dd; } return sy(Math.min(1, Math.max(0, t))); };
+}
+const E_OUT = cubic(.2, .8, .2, 1), E_IO = cubic(.4, 0, .2, 1);
+
+/** Interpolación con requestAnimationFrame; con movimiento reducido salta al final. */
+function tween(dur, ease, frame, done, delay = 0) {
+  const h = {
+    finished: false,
+    cancel() { h.finished = true; cancelAnimationFrame(h.raf); clearTimeout(h.to); running.delete(h); },
+    finish() { if (h.finished) return; h.cancel(); frame(1); done && done(); },
+  };
+  if (reduce() || dur <= 0) { frame(1); done && done(); h.finished = true; return h; }
+  running.add(h);
+  const go = () => {
+    const t0 = performance.now();
+    const step = (now) => {
+      if (h.finished) return;
+      const p = Math.min(1, (now - t0) / dur);
+      frame(ease(p));
+      if (p < 1) h.raf = requestAnimationFrame(step);
+      else { h.finished = true; running.delete(h); done && done(); }
+    };
+    h.raf = requestAnimationFrame(step);
+  };
+  delay ? (h.to = setTimeout(go, delay)) : go();
+  return h;
+}
+/** Web Animations API registrada para poder cancelarla si cambia la preferencia. */
+function anim(el, frames, opts) {
+  if (reduce() || !el) return null;
+  const a = el.animate(frames, opts);
+  const h = { finish() { try { a.finish(); } catch (_) {} running.delete(h); } };
+  running.add(h);
+  a.addEventListener("finish", () => running.delete(h));
+  return a;
+}
+
+/* ── Datos de ejemplo (§1.2) ───────────────────────────────────────── */
+const DESC_OLD = "Revisa diffs antes de un commit. Úsalo cuando haya cambios listos.";
+const DESC_NEW = "Revisa diffs buscando errores de lógica antes de un commit. No cubre seguridad: para eso está pr-security-check.";
+const PRSEC_DESC = "Revisa diffs de pull requests en busca de problemas de seguridad y dependencias vulnerables.";
+const REQUEST = "Quiero una skill que revise la seguridad de los PR, a partir de github.com/[org-de-ejemplo]/agent-skills/tree/main/pr-security-check, y que no choque con lo que ya tengo.";
+
+const N = {
+  "n-instr":   { name: "Instrucciones", kind: "instr", x: 720, y: 150, w: 200, h: 52, type: "Instrucciones", layer: "Política + Perfil", clients: ["claude", "codex"], policy: true },
+  "n-main":    { name: "Agente principal", kind: "main", x: 720, y: 290, w: 232, h: 68, type: "Orquestador", layer: "Política + Perfil", clients: ["claude", "codex"], policy: true },
+  "n-rev":     { name: "reviewer", kind: "sub", x: 470, y: 460, w: 184, h: 56, type: "Subagente", layer: "Perfil", clients: ["claude", "codex"] },
+  "n-ui":      { name: "ui-designer", kind: "sub", x: 720, y: 460, w: 184, h: 56, type: "Subagente", layer: "Perfil", clients: ["claude", "codex"] },
+  "n-bt":      { name: "browser-tester", kind: "sub", x: 970, y: 460, w: 184, h: 56, type: "Subagente", layer: "Perfil", clients: ["claude"] },
+  "n-c7":      { name: "context7", kind: "mcp", x: 300, y: 250, w: 168, h: 52, type: "MCP · http", layer: "Política", clients: ["claude", "codex"], policy: true, pfill: true },
+  "n-eng":     { name: "engram", kind: "mcp", x: 300, y: 340, w: 168, h: 52, type: "MCP · stdio", layer: "Perfil", clients: ["claude", "codex"] },
+  "n-skills":  { name: "Skills", kind: "group", x: 1140, y: 230, w: 168, h: 52, type: "Grupo de skills", layer: "Política + Perfil", clients: ["claude", "codex"], policy: true, children: ["n-pytest", "n-pdf", "n-prsec"] },
+  "n-hooks":   { name: "Hooks", kind: "group", x: 1140, y: 320, w: 168, h: 52, type: "Grupo de hooks", layer: "Perfil + Ajeno", clients: ["claude", "codex"], children: ["n-fmt", "n-prettier"] },
+  "n-plug":    { name: "codex-plugin-cc", kind: "plugin", x: 1140, y: 410, w: 168, h: 52, type: "Plugin de solo lectura", layer: "Ajeno", clients: ["claude"], foreign: true },
+  "n-pytest":  { name: "pytest-skill", kind: "skill", parent: "n-skills", x: 1342, y: 170, w: 148, h: 44, type: "Skill", layer: "Política", clients: ["claude", "codex"], policy: true, pfill: true },
+  "n-pdf":     { name: "pdf-tools", kind: "skill", parent: "n-skills", x: 1342, y: 222, w: 148, h: 44, type: "Skill", layer: "Perfil", clients: ["claude", "codex"] },
+  "n-prsec":   { name: "pr-security-check", kind: "skill", parent: "n-skills", x: 1342, y: 274, w: 148, h: 44, type: "Skill", layer: "Perfil", clients: ["claude", "codex"] },
+  "n-fmt":     { name: "fmt-on-save", kind: "hook", parent: "n-hooks", x: 1342, y: 336, w: 148, h: 44, type: "Hook", layer: "Perfil", clients: ["claude", "codex"] },
+  "n-prettier":{ name: "prettier", kind: "hook", parent: "n-hooks", x: 1342, y: 396, w: 148, h: 44, type: "Hook", layer: "Ajeno", clients: ["claude"], foreign: true },
+};
+const DEF = Object.fromEntries(Object.entries(N).map(([id, n]) => [id, { x: n.x, y: n.y }]));
+
+const BASE_EDGES = [
+  { id: "e-instr", a: "n-instr", b: "n-main", label: ["Recibe estas instrucciones al empezar"] },
+  { id: "e-rev", a: "n-main", b: "n-rev", label: ["Delega cuando…", "desc:n-rev"] },
+  { id: "e-ui", a: "n-main", b: "n-ui", label: ["Delega cuando…", "Propone estados y criterios de interfaz."] },
+  { id: "e-bt", a: "n-main", b: "n-bt", label: ["Delega cuando…", "Comprueba flujos en el navegador."] },
+  { id: "e-c7", a: "n-main", b: "n-c7", label: ["Puede usar sus herramientas"] },
+  { id: "e-eng", a: "n-main", b: "n-eng", label: ["Puede usar sus herramientas"] },
+  { id: "e-skills", a: "n-main", b: "n-skills", label: ["Puede cargarlas cuando encajan con su descripción"] },
+  { id: "e-hooks", a: "n-hooks", b: "n-main", label: ["Se ejecutan tras Edit o Write"] },
+  { id: "e-plug", a: "n-plug", b: "n-main", label: ["Añade lo suyo; Reins no lo gestiona"] },
+];
+
+/* ── Estado ────────────────────────────────────────────────────────── */
+const S = {
+  mode: "normal",          // normal | empty | loading
+  errMode: false,          // control de la maqueta: el asistente y Aplicar fallan
+  pos: {}, view: { x: 0, y: -48, s: 1 },
+  expanded: new Set(), settling: new Set(),
+  sel: null, hot: null, hotEdge: null, focusId: "n-main",
+  filter: "both", capas: false, scope: "profile", list: false,
+  panel: null, insp: { id: null, sub: null, origin: false, both: false, diff: false, probe: null },
+  proposal: false, saved: false, applied: false, layoutDirty: false,
+  asst: { phase: "idle", firstUse: true, view: "main", attach: [], step: 0, t0: 0, text: "", decided: null, agent: "Claude Code", note: null, open: {}, steps: false, retried: false },
+  apply: { phase: "idle", st: {}, open: null },
+  drawer: { mode: "files", file: "settings", capas: false, compare: false },
+  rules: {
+    can: { links: true, images: true, import: true },
+    checks: { overlap: true, hooks: true, instr: true, risk: true, override: true },
+    own: "Prefiere sonnet para subagentes de revisión.\nEscribe las descripciones de skills en español y en una frase.",
+    agent: "Claude Code",
+  },
+};
+
+const canvas = $("#canvas"), world = $("#world"), edgesSvg = $("#edges"), labelsHost = $("#labels"), nodesHost = $("#nodes");
+
+/* ── Visibilidad y estados de cada pieza ───────────────────────────── */
+function visibleNode(id) {
+  const n = N[id];
+  if (S.mode === "loading") return false;
+  if (S.mode === "empty") return id === "n-main";
+  if (n.parent) {
+    if (!S.expanded.has(n.parent)) return false;
+    if (id === "n-prsec" && !(S.proposal || S.applied)) return false;
+  }
+  return true;
+}
+const ghosted = (id) => S.scope === "policy" && !N[id].policy;
+function clientsOf(id) { if (id === "n-fmt" && S.applied) return ["codex"]; return N[id].clients; }
+const dimmed = (id) => S.filter !== "both" && !clientsOf(id).includes(S.filter);
+const c2Active = () => !S.applied && S.scope !== "policy" && S.expanded.has("n-hooks") && !S.settling.has("n-hooks");
+const c1Active = () => S.proposal && !S.applied && S.scope !== "policy" && S.expanded.has("n-skills") && !S.settling.has("n-skills");
+const hooksConflict = () => !S.applied;
+const skillCount = () => (S.scope === "policy" ? 1 : (S.proposal || S.applied) ? 3 : 2);
+const FOCUS_SET = new Set(["n-main", "n-rev", "n-skills", "n-hooks", "n-pytest", "n-pdf", "n-prsec", "n-fmt", "n-prettier"]);
+/** Con una propuesta en el panel del asistente, lo que no toca la propuesta baja al 30 %. */
+const outOfFocus = (id) => S.panel === "asst" && S.proposal && !S.applied && !FOCUS_SET.has(id);
+const isProp = (id) => !S.applied && S.proposal && (id === "n-prsec" || id === "n-rev" || id === "n-fmt");
+
+function mainLine() {
+  if (S.scope === "policy") return "opus · solo Claude Code";
+  if (S.filter === "claude") return "opus";
+  if (S.filter === "codex") return "gpt-5.6 · alto";
+  return "opus · gpt-5.6";
+}
+
+function nodeInner(id) {
+  const n = N[id];
+  let name = esc(n.name), extra = "", sub = "";
+  if (id === "n-skills") name = `Skills · ${skillCount()}`;
+  if (id === "n-hooks") name = "Hooks · 2";
+  if (S.mode === "empty") return `<span class="nm"><b>Agente principal</b></span><span class="sb">Sin piezas</span>`;
+  if (S.capas && id === "n-main" && S.scope !== "policy") {
+    return `<div class="split"><div><span class="c">Claude Code</span><br>opus <s>sonnet</s><br><span class="muted">Política</span></div><div><span class="c">Codex</span><br>gpt-5.6 · alto<br><span class="muted">Perfil</span></div></div><span class="readtag">leído</span>`;
+  }
+  if (S.capas) {
+    sub = `<span class="sb">${esc(S.scope === "policy" ? "Política" : n.layer)}</span>`;
+  } else if (isProp(id)) {
+    sub = `<span class="sb prop">Propuesta · ${id === "n-prsec" ? "P1" : id === "n-rev" ? "P2" : "P3"}</span>`;
+  } else if (id === "n-instr") {
+    sub = S.scope === "policy" ? `<span class="sb">CLAUDE.md · AGENTS.md</span>` : `<span class="sb warn">${ic("tri")}Conflicto</span>`;
+  } else if (id === "n-hooks") {
+    sub = hooksConflict() && !S.expanded.has("n-hooks") ? `<span class="sb warn">${ic("tri")}Conflicto</span>` : "";
+  } else if (id === "n-main") sub = `<span class="sb">${mainLine()}</span>`;
+  else if (n.kind === "sub") sub = `<span class="sb">Subagente</span>`;
+  else if (n.kind === "mcp") sub = `<span class="sb">${n.type}</span>`;
+  else if (n.foreign) sub = `<span class="sb">No gestionado</span>`;
+  else if (id === "n-pytest") sub = `<span class="sb">Gana la política</span>`;
+  else if (id === "n-fmt" && S.applied) sub = `<span class="sb">Solo Codex</span>`;
+  return `<span class="nm"><b>${name}</b>${extra}</span>${sub}<span class="readtag">leído</span>`;
+}
+
+function ariaFor(id) {
+  const n = N[id];
+  const parts = [id === "n-skills" ? `Skills, ${skillCount()}` : id === "n-hooks" ? "Hooks, 2" : n.name, n.type];
+  if (isProp(id)) parts.push("Propuesta");
+  if (id === "n-instr" && S.scope !== "policy") parts.push("Conflicto");
+  if (id === "n-hooks" && hooksConflict() && !S.expanded.has(id)) parts.push("Conflicto");
+  if (n.foreign) parts.push("No gestionado");
+  if (n.kind === "group") parts.push(S.expanded.has(id) ? "desplegado" : "plegado");
+  if (dimmed(id)) parts.push("no se instala en este cliente");
+  return parts.join(", ");
+}
+
+/* ── Nodos ─────────────────────────────────────────────────────────── */
+function buildNodes() {
+  nodesHost.innerHTML = "";
+  for (const id in N) {
+    const n = N[id], el = document.createElement("div");
+    el.id = id; el.className = "node"; el.setAttribute("role", "button");
+    el.tabIndex = id === "n-main" ? 0 : -1;
+    el.style.width = n.w + "px"; el.style.height = n.h + "px";
+    nodesHost.appendChild(el); n.el = el;
+    S.pos[id] = { ...DEF[id] };
+    placeNode(id);
+  }
+}
+function placeNode(id) { const n = N[id], p = S.pos[id]; n.el.style.translate = `${p.x - n.w / 2}px ${p.y - n.h / 2}px`; }
+function renderNode(id) {
+  const n = N[id], el = n.el, c = el.classList;
+  el.innerHTML = nodeInner(id);
+  c.toggle("child", !!n.parent);
+  c.toggle("off", !visibleNode(id));
+  c.toggle("sel", S.sel === id);
+  c.toggle("prop", isProp(id) && !S.capas);
+  c.toggle("foreign", !!n.foreign && S.mode !== "empty");
+  c.toggle("dim", S.mode === "normal" && (dimmed(id) || outOfFocus(id)));
+  c.toggle("ghost", ghosted(id));
+  c.toggle("policy-fill", S.capas && !!n.pfill);
+  c.toggle("empty-main", S.mode === "empty");
+  el.setAttribute("aria-label", ariaFor(id));
+  if (n.kind === "group") el.setAttribute("aria-expanded", S.expanded.has(id)); else el.removeAttribute("aria-expanded");
+}
+
+/* ── Aristas ───────────────────────────────────────────────────────── */
+const EL = new Map();
+const svgEl = (tag, attrs) => { const e = document.createElementNS("http://www.w3.org/2000/svg", tag); for (const k in attrs) e.setAttribute(k, attrs[k]); return e; };
+
+function edgeList() {
+  const L = [...BASE_EDGES];
+  for (const g of ["n-skills", "n-hooks"]) if (S.expanded.has(g)) for (const c of N[g].children) if (visibleNode(c)) L.push({ id: "k-" + c, a: g, b: c, kind: "child" });
+  if (c2Active()) L.push({ id: "c2", a: "n-fmt", b: "n-prettier", conflict: "C2", route: "bracket" });
+  if (c1Active()) L.push({ id: "c1", a: "n-prsec", b: "n-rev", conflict: "C1", route: "curve" });
+  return L.filter((e) => visibleNode(e.a) && visibleNode(e.b) && !(ghosted(e.a) || ghosted(e.b)));
+}
+function anchor(id, side) {
+  const n = N[id], p = S.pos[id];
+  return side === "t" ? { x: p.x, y: p.y - n.h / 2 } : side === "b" ? { x: p.x, y: p.y + n.h / 2 } : side === "l" ? { x: p.x - n.w / 2, y: p.y } : { x: p.x + n.w / 2, y: p.y };
+}
+const bez = (a, c1, c2, b, t) => { const u = 1 - t; return { x: u * u * u * a.x + 3 * u * u * t * c1.x + 3 * u * t * t * c2.x + t * t * t * b.x, y: u * u * u * a.y + 3 * u * u * t * c1.y + 3 * u * t * t * c2.y + t * t * t * b.y }; };
+function geom(e) {
+  if (e.route === "curve") {
+    // C1: una sola curva suave entre las dos piezas; pasa por el hueco entre Skills y Hooks
+    // y por encima de los subagentes. La etiqueta va en su punto medio real.
+    const a0 = anchor(e.a, "l"), a = { x: a0.x, y: a0.y + 6 }, b = anchor(e.b, "r"), dx = a.x - b.x;
+    const c1 = { x: a.x - 0.52 * dx, y: a.y - 24 }, c2 = { x: b.x + 0.14 * dx, y: b.y - 20 };
+    const m = bez(a, c1, c2, b, 0.55);
+    return { d: `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`, lx: m.x, ly: m.y };
+  }
+  if (e.route === "bracket") {
+    // C2: corchete corto por la derecha de la pareja de hooks; la etiqueta queda a su lado.
+    const a = anchor(e.a, "r"), b = anchor(e.b, "r");
+    return { d: `M${a.x} ${a.y} C${a.x + 16} ${a.y} ${b.x + 16} ${b.y} ${b.x} ${b.y}`, lx: a.x + 22, ly: (a.y + b.y) / 2, left: true };
+  }
+  let a, b, c1, c2;
+  if (e.kind === "child") {
+    a = anchor(e.a, "r"); b = anchor(e.b, "l"); const k = Math.max(16, (b.x - a.x) / 2);
+    c1 = { x: a.x + k, y: a.y }; c2 = { x: b.x - k, y: b.y };
+  } else {
+    const pa = S.pos[e.a], pb = S.pos[e.b], dx = pb.x - pa.x, dy = pb.y - pa.y;
+    if (Math.abs(dy) >= Math.abs(dx) * 0.5) {
+      a = anchor(e.a, dy > 0 ? "b" : "t"); b = anchor(e.b, dy > 0 ? "t" : "b");
+      const k = Math.max(20, Math.abs(b.y - a.y) / 2) * Math.sign(dy || 1);
+      c1 = { x: a.x, y: a.y + k }; c2 = { x: b.x, y: b.y - k };
+    } else {
+      a = anchor(e.a, dx > 0 ? "r" : "l"); b = anchor(e.b, dx > 0 ? "l" : "r");
+      const k = Math.max(20, Math.abs(b.x - a.x) / 2) * Math.sign(dx || 1);
+      c1 = { x: a.x + k, y: a.y }; c2 = { x: b.x - k, y: b.y };
+    }
+  }
+  const m = bez(a, c1, c2, b, 0.5);
+  return { d: `M${a.x} ${a.y} C${c1.x} ${c1.y} ${c2.x} ${c2.y} ${b.x} ${b.y}`, lx: m.x, ly: m.y };
+}
+function labelHTML(e) {
+  if (e.conflict === "C1") return `${ic("tri")}<span>Se solapan<span>P2 lo resuelve</span></span>`;
+  if (e.conflict === "C2") return `${ic("tri")}<span>Mismo evento<span>${S.proposal ? "P3 lo resuelve" : "Sin resolver"}</span></span>`;
+  const [lead, rest] = e.label;
+  if (!rest) return esc(lead);
+  const txt = rest === "desc:n-rev" ? (S.applied ? DESC_NEW : DESC_OLD) : rest;
+  return `<span class="elead">${esc(lead)}</span>${esc(txt)}`;
+}
+function renderEdges(opts = {}) {
+  const list = edgeList(), keep = new Set();
+  for (const e of list) {
+    keep.add(e.id);
+    let r = EL.get(e.id);
+    const fresh = !r;
+    if (fresh) {
+      r = { path: svgEl("path", { class: "e" + (e.conflict ? " conflict" : "") }), hit: svgEl("path", { class: "hit" }) };
+      r.hit.dataset.edge = e.id;
+      edgesSvg.append(r.path, r.hit);
+      if (e.conflict) {
+        r.label = document.createElement("button");
+        r.label.className = "clabel"; r.label.dataset.act = "conflict"; r.label.dataset.c = e.conflict;
+        r.label.tabIndex = -1;
+      } else if (e.label) { r.label = document.createElement("div"); r.label.className = "elabel" + (e.label[1] ? " long" : ""); r.label.setAttribute("aria-hidden", "true"); }
+      if (r.label) labelsHost.appendChild(r.label);
+      EL.set(e.id, r);
+    }
+    r.e = e;
+    const g = geom(e);
+    r.path.setAttribute("d", g.d); r.hit.setAttribute("d", g.d);
+    if (r.label) {
+      r.label.style.left = g.lx + "px"; r.label.style.top = g.ly + "px"; r.label.classList.toggle("left", !!g.left);
+      const html = labelHTML(e); if (r.label._h !== html) { r.label.innerHTML = html; r.label._h = html; }
+      if (e.conflict) r.label.setAttribute("aria-label", e.conflict === "C1" ? "Conflicto C1: pr-security-check y reviewer se solapan. P2 lo resuelve." : `Conflicto C2: fmt-on-save y prettier en el mismo evento. ${S.proposal ? "P3 lo resuelve." : "Sin resolver."}`);
+    }
+    if (fresh && opts.anim) edgeIn(r, e);
+  }
+  for (const [id, r] of EL) if (!keep.has(id)) { r.path.remove(); r.hit.remove(); r.label && r.label.remove(); EL.delete(id); }
+  updateHot();
+}
+/** Entrada de una arista: las de conflicto se trazan (stroke-dashoffset sobre una máscara) y su marca llega después. */
+function edgeIn(r, e) {
+  if (reduce()) return;
+  if (e.kind === "child") { anim(r.path, [{ opacity: 0 }, { opacity: 1 }], { duration: 260, easing: "cubic-bezier(.2,.8,.2,1)" }); return; }
+  if (!e.conflict) return;
+  const len = r.path.getTotalLength() * 1.5 + 20;
+  const id = "m-" + e.id;
+  let defs = edgesSvg.querySelector("defs"); if (!defs) { defs = svgEl("defs", {}); edgesSvg.prepend(defs); }
+  const mask = svgEl("mask", { id, maskUnits: "userSpaceOnUse", x: -4000, y: -4000, width: 12000, height: 12000 });
+  const mp = svgEl("path", { d: r.path.getAttribute("d"), fill: "none", stroke: "#fff", "stroke-width": 8, "stroke-dasharray": `${len} ${len}` });
+  mask.appendChild(mp); defs.appendChild(mask);
+  r.path.setAttribute("mask", `url(#${id})`);
+  const a = anim(mp, [{ strokeDashoffset: len }, { strokeDashoffset: 0 }], { duration: 400, easing: "cubic-bezier(.2,.8,.2,1)", fill: "both" });
+  const clean = () => { r.path.removeAttribute("mask"); mask.remove(); };
+  a ? a.addEventListener("finish", clean) : clean();
+  if (r.label) anim(r.label, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 400, easing: "ease-out", fill: "backwards" });
+}
+function updateHot() {
+  const h = S.hot || S.sel, he = S.hotEdge;
+  edgesSvg.classList.toggle("focusing", !!(h || he));
+  for (const [id, r] of EL) {
+    const e = r.e;
+    const hot = (h && (e.a === h || e.b === h)) || he === id;
+    r.path.classList.toggle("hot", !!hot || !!e.conflict);
+    r.path.classList.toggle("dim", S.mode === "normal" && (dimmed(e.a) || dimmed(e.b) || outOfFocus(e.a) || outOfFocus(e.b)));
+    // m1: sin etiqueta mientras se arrastra, ni cuando la arista es tan corta que taparía sus piezas.
+    const roomy = !r.label || e.conflict ? true : r.path.getTotalLength() > (r.label.offsetHeight || 40) + 90;
+    if (r.label && !e.conflict) r.label.classList.toggle("show", !S.dragging && roomy && (he === id || (!!hot && h !== "n-main")));
+  }
+}
+
+/* ── Vista: desplazar, ampliar y encajar ───────────────────────────── */
+function applyView() {
+  const v = S.view;
+  world.style.transform = `translate(${v.x}px,${v.y}px) scale(${v.s})`;
+  canvas.style.backgroundPosition = `${v.x}px ${v.y}px`;
+  canvas.style.backgroundSize = `${24 * v.s}px ${24 * v.s}px`;
+  $("#zoomPct").textContent = Math.round(v.s * 100) + " %";
+  world.style.setProperty("--inv", Math.min(1.15, Math.max(1, 1 / v.s)).toFixed(3));
+}
+let viewAnim = null;
+function setView(t, dur = 0, ease = E_IO) {
+  if (viewAnim) viewAnim.cancel();
+  const f = { ...S.view };
+  viewAnim = tween(dur, ease, (p) => { S.view = { x: f.x + (t.x - f.x) * p, y: f.y + (t.y - f.y) * p, s: f.s + (t.s - f.s) * p }; applyView(); });
+}
+function region() {
+  const W = canvas.clientWidth, H = canvas.clientHeight, narrow = innerWidth < 1100;
+  const R = { l: 0, t: 0, r: W, b: H - 92 };
+  const p = S.panel;
+  if (p === "insp" || p === "apply") { if (narrow) R.b = H - $("#" + p).offsetHeight - 24; else R.r = W - 400 - 24; }
+  if (p === "asst") { if (narrow) R.b = H - $("#asst").offsetHeight - 24; else { R.r = W - 560 - 36; R.b = H - 16; } }
+  if (p === "drawer") R.b = H - $("#drawer").offsetHeight - 20;
+  if (S.capas) R.t = 44;
+  return R;
+}
+function bbox(ids, extra) {
+  let l = 1e9, t = 1e9, r = -1e9, b = -1e9;
+  for (const id of ids) { const n = N[id], p = S.pos[id]; l = Math.min(l, p.x - n.w / 2); t = Math.min(t, p.y - n.h / 2); r = Math.max(r, p.x + n.w / 2); b = Math.max(b, p.y + n.h / 2); }
+  if (extra) { l = Math.min(l, extra.l); t = Math.min(t, extra.t); r = Math.max(r, extra.r); b = Math.max(b, extra.b); }
+  return { l, t, r, b };
+}
+function fitTo(ids, { dur = 360, max = 1, extra = null, pad = 36, posOverride = null } = {}) {
+  const R = region();
+  const saved = posOverride ? { ...S.pos } : null;
+  if (posOverride) Object.assign(S.pos, posOverride);
+  const B = bbox(ids, extra);
+  if (saved) S.pos = saved;
+  const bw = B.r - B.l + pad * 2, bh = B.b - B.t + pad * 2, rw = R.r - R.l, rh = R.b - R.t;
+  const s = Math.max(.5, Math.min(2, max, rw / bw, rh / bh));
+  setView({ x: R.l + (rw - (B.r - B.l) * s) / 2 - B.l * s, y: R.t + (rh - (B.b - B.t) * s) / 2 - B.t * s, s }, dur);
+}
+/**
+ * Encaje en «L» con el panel del asistente abierto (ventana ancha): coloca el grafo arriba a la
+ * izquierda con la mayor escala en la que ninguna pieza queda bajo el panel. Devuelve false si no
+ * hay hueco (entonces se usa el encaje normal a la izquierda del panel).
+ */
+function fitAvoid(ids, extras = [], posOverride = null) {
+  if (innerWidth < 1100 || S.panel !== "asst") return false;
+  const W = canvas.clientWidth, H = canvas.clientHeight, pad = 24, gap = 16;
+  const P = { l: innerWidth - 24 - 560 - gap, t: innerHeight - 24 - Math.min(520, innerHeight - 84) - 48 - gap };
+  const pos = posOverride || S.pos;
+  const rects = ids.map((id) => ({ l: pos[id].x - N[id].w / 2, t: pos[id].y - N[id].h / 2, r: pos[id].x + N[id].w / 2, b: pos[id].y + N[id].h / 2 })).concat(extras);
+  const B = rects.reduce((a, r) => ({ l: Math.min(a.l, r.l), t: Math.min(a.t, r.t), r: Math.max(a.r, r.r), b: Math.max(a.b, r.b) }), { l: 1e9, t: 1e9, r: -1e9, b: -1e9 });
+  for (let s = 1; s >= .6; s -= .01) {
+    const x = pad - B.l * s, y = pad - B.t * s;
+    if (B.r * s + x > W - pad || B.b * s + y > H - pad) continue;
+    if (rects.some((r) => r.r * s + x > P.l && r.b * s + y > P.t)) continue;
+    setView({ x, y, s }, 360); return true;
+  }
+  return false;
+}
+const visibleIds = () => Object.keys(N).filter((id) => visibleNode(id) && !ghosted(id));
+function initialView() {
+  // Encaje centrado entre la barra superior y la del asistente (escala máxima 1).
+  fitTo(visibleIds(), { dur: 0 });
+}
+/** Caja aproximada de la etiqueta de C2, a la derecha de la pareja de hooks. */
+const C2_LABEL_BOX = () => { const a = anchor("n-fmt", "r"), b = anchor("n-prettier", "r"); return { l: a.x + 22, t: (a.y + b.y) / 2 - 22, r: a.x + 22 + 150, b: (a.y + b.y) / 2 + 22 }; };
+const n_kids = (id) => (N[id] && N[id].kind === "group" && S.expanded.has(id) ? N[id].children.filter(visibleNode) : []);
+/** Desplaza el lienzo lo justo para que la pieza (o el grupo con sus hijos) quede fuera de los paneles. */
+function ensureVisible(ids, dur = 320, extra = null) {
+  const B = bbox([].concat(ids), extra), v = S.view, R = region(), m = 28;
+  const l = B.l * v.s + v.x, r = B.r * v.s + v.x, t = B.t * v.s + v.y, b = B.b * v.s + v.y;
+  let dx = 0, dy = 0;
+  if (r > R.r - m) dx = R.r - m - r; if (l + dx < R.l + m) dx = R.l + m - l;
+  if (b > R.b - m) dy = R.b - m - b; if (t + dy < R.t + m) dy = R.t + m - t;
+  if (dx || dy) setView({ x: v.x + dx, y: v.y + dy, s: v.s }, dur);
+}
+function zoomBy(f, cx, cy, dur = 0) {
+  const v = S.view, s2 = Math.max(.5, Math.min(2, v.s * f));
+  if (cx == null) { const R = region(); cx = (R.l + R.r) / 2; cy = (R.t + R.b) / 2; }
+  setView({ x: cx - (cx - v.x) * (s2 / v.s), y: cy - (cy - v.y) * (s2 / v.s), s: s2 }, dur);
+}
+
+/* ── Grupos: desplegar y plegar ────────────────────────────────────── */
+function toggleGroup(g, force, opts = {}) {
+  const open = force != null ? force : !S.expanded.has(g);
+  if (open === S.expanded.has(g) && !opts.only) return;
+  if (!open) { S.expanded.delete(g); renderAll(); return; }
+  const before = new Set(N[g].children.filter(visibleNode));
+  S.expanded.add(g);
+  const kids = opts.only ? opts.only.filter(visibleNode) : N[g].children.filter((c) => visibleNode(c) && !before.has(c));
+  const from = { ...S.pos[g] };
+  const target = Object.fromEntries(kids.map((c) => [c, { ...S.pos[c] }]));
+  S.settling.add(g);
+  kids.forEach((c) => { S.pos[c] = { ...from }; });
+  renderAll({ anim: true });
+  kids.forEach((c, i) => {
+    placeNode(c);
+    anim(N[c].el, [{ opacity: 0, scale: .96 }, { opacity: 1, scale: 1 }], { duration: 260, delay: i * 40, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+    tween(260, E_OUT, (p) => { S.pos[c] = { x: from.x + (target[c].x - from.x) * p, y: from.y + (target[c].y - from.y) * p }; placeNode(c); renderEdges(); }, null, i * 40);
+  });
+  const total = reduce() ? 0 : 260 + kids.length * 40 + 20;
+  const finishSettle = () => { S.settling.delete(g); renderEdges({ anim: true }); };
+  total ? setTimeout(finishSettle, total) : finishSettle();
+}
+
+/* ── Ordenar (tecla O) ─────────────────────────────────────────────── */
+function orderLayout() {
+  const from = Object.fromEntries(Object.keys(N).map((id) => [id, { ...S.pos[id] }]));
+  tween(360, E_IO, (p) => { for (const id in N) { S.pos[id] = { x: from[id].x + (DEF[id].x - from[id].x) * p, y: from[id].y + (DEF[id].y - from[id].y) * p }; placeNode(id); } renderEdges(); });
+  S.layoutDirty = false; updateOrderBtn();
+}
+function updateOrderBtn() { const b = $("#orderBtn"); b.classList.toggle("show", S.layoutDirty); b.tabIndex = S.layoutDirty ? 0 : -1; }
+
+/* ── Momentos de movimiento ────────────────────────────────────────── */
+function flashRead(id) {
+  const el = N[id].el;
+  if (reduce()) { $$(".node.read-fixed").forEach((e) => e.classList.remove("read-fixed")); el.classList.add("read-fixed"); return; }
+  anim(el, [{ opacity: 0 }, { opacity: 1, offset: .35 }, { opacity: 0 }], { duration: 600, easing: "ease-out", pseudoElement: "::after" });
+}
+function confirmMoment(ids) {
+  for (const id of ids) {
+    const el = N[id].el; if (!el || el.classList.contains("off")) continue;
+    if (reduce()) continue;
+    el.classList.add("ok-relay");
+    const a = anim(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 600, easing: "cubic-bezier(.2,.8,.2,1)", pseudoElement: "::after" });
+    const done = () => el.classList.remove("ok-relay");
+    a ? a.addEventListener("finish", done) : done();
+  }
+}
+function enterNodes() {
+  // Entrada tras adoptar o terminar la carga: por filas, escalonado 40 ms.
+  const rows = [["n-instr"], ["n-c7", "n-main", "n-skills"], ["n-eng", "n-hooks"], ["n-plug", "n-rev", "n-ui", "n-bt"]];
+  rows.forEach((row, i) => row.forEach((id) => anim(N[id].el, [{ opacity: 0, scale: .96 }, { opacity: 1, scale: 1 }], { duration: 220, delay: i * 40, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" })));
+}
+</script>
+<script>
+"use strict";
+/* ── Código y diferencias ──────────────────────────────────────────── */
+const LAY = { pol: "Política", per: "Perfil", rei: "Reins", aje: "Ajeno" };
+/** lines: [{t, op, n, layer, flag}] */
+function codeHTML(lines, { layers = false, wrap = false, label = "" } = {}) {
+  let n = 0;
+  return `<pre class="code${layers ? " layers" : ""}${wrap ? " wrap" : ""}"${label ? ` aria-label="${esc(label)}"` : ""}>${lines.map((l) => {
+    const op = l.op || " ";
+    if (op !== "-" && !l.nonum) n++;
+    const num = l.nonum ? "" : op === "-" ? "" : (l.n ?? n);
+    const sign = op === "+" ? `<em><span class="sr">añadida </span>+</em>` : op === "-" ? `<em><span class="sr">quitada </span>−</em>` : "<em></em>";
+    const tail = l.layer ? `<span class="tail"><span class="lay">${LAY[l.layer]}</span></span>` : "";
+    const cls = `${op === "+" ? " add" : op === "-" ? " del" : ""}${l.layer ? " l-" + l.layer : ""}${l.flag ? " flag" : ""}`;
+    const note = l.flag ? `<div class="ln fnote${cls}"><i></i><em></em><span class="fl">${ic("tri")}${esc(l.flag)}</span></div>` : "";
+    return `<div class="ln${cls}"><i>${num}</i>${sign}<span>${esc(l.t)}</span>${tail}</div>${note}`;
+  }).join("")}</pre>`;
+}
+const L = (t, layer, op, extra = {}) => ({ t, layer, op, ...extra });
+
+const DIFF = {
+  P1: [L('[[skills]]', null, " "), L('name = "pdf-tools"', null, " "), L("", null, "+"), L("[[skills]]", null, "+"), L('name = "pr-security-check"', null, "+")],
+  P2: [L("[[agents]]", null, " "), L('name = "reviewer"', null, " "), L(`description = "${DESC_OLD}"`, null, "-"), L(`description = "${DESC_NEW}"`, null, "+")],
+  P3: [L("[[hooks]]", null, " "), L('name = "fmt-on-save"', null, " "), L('event = "PostToolUse"', null, " "), L('matcher = "Edit|Write"', null, " "), L('command = "~/bin/fmt.sh"', null, " "), L('providers = ["codex"]', null, "+")],
+};
+const INSTR = [
+  L("<!-- reins:begin (gestionado por Reins; no editar a mano) -->", "rei", " ", { nonum: true }),
+  L("Valida antes de declarar algo terminado.", "pol"),
+  L("No hagas commit sin revisión humana.", "pol"),
+  L("Responde en español.", "per"),
+  L("Haz commit al terminar cada tarea.", "per", " ", { flag: "Contradice a la política (línea 2)" }),
+  L("<!-- reins:end -->", "rei", " ", { nonum: true }),
+];
+const PRETTIER = '      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "prettier --write ." }] }';
+const FMT = '      { "matcher": "Edit|Write", "hooks": [{ "type": "command", "command": "~/bin/fmt.sh" }] }';
+const FILES = {
+  "cl-skill": { name: "pr-security-check", path: "~/.claude/skills/pr-security-check", op: "Crear", why: "P1", link: true },
+  "ag-skill": { name: "pr-security-check", path: "~/.agents/skills/pr-security-check", op: "Crear", why: "P1", link: true },
+  "rev-md": { name: "reviewer.md", path: "~/.claude/agents/reviewer.md", op: "Actualizar", why: "P2",
+    cur: [L("---"), L("name: reviewer", "per"), L("description: " + DESC_OLD, "per"), L("model: sonnet", "per"), L("---"), L("Revisa el diff buscando errores de lógica. No edites archivos.", "per")],
+    diff: [L("---"), L("name: reviewer", "per"), L("description: " + DESC_OLD, "per", "-"), L("description: " + DESC_NEW, "per", "+"), L("model: sonnet", "per"), L("---"), L("Revisa el diff buscando errores de lógica. No edites archivos.", "per")] },
+  "rev-toml": { name: "reviewer.toml", path: "~/.codex/agents/reviewer.toml", op: "Actualizar", why: "P2",
+    cur: [L('name = "reviewer"', "per"), L(`description = "${DESC_OLD}"`, "per"), L('model = "gpt-5.6-luna"', "per"), L('model_reasoning_effort = "medium"', "per"), L('developer_instructions = """', "per"), L("Revisa el diff buscando errores de lógica. No edites archivos.", "per"), L('"""', "per")],
+    diff: [L('name = "reviewer"', "per"), L(`description = "${DESC_OLD}"`, "per", "-"), L(`description = "${DESC_NEW}"`, "per", "+"), L('model = "gpt-5.6-luna"', "per"), L('model_reasoning_effort = "medium"', "per"), L('developer_instructions = """', "per"), L("Revisa el diff buscando errores de lógica. No edites archivos.", "per"), L('"""', "per")] },
+  "settings": { name: "settings.json", path: "~/.claude/settings.json", op: "Actualizar", why: "P3 (el hook de prettier queda igual)",
+    cur: [L("{"), L('  "model": "opus",', "pol"), L('  "hooks": {'), L('    "PostToolUse": ['), L(PRETTIER + ",", "aje"), L(FMT, "per"), L("    ]"), L("  }"), L("}")],
+    diff: [L("{"), L('  "model": "opus",', "pol"), L('  "hooks": {'), L('    "PostToolUse": ['), L(PRETTIER + ",", "aje", "-"), L(PRETTIER, "aje", "+"), L(FMT, "per", "-"), L("    ]"), L("  }"), L("}")],
+    disk: [L("{"), L('  "env": { "EDITOR": "nvim" },', null, "-"), L('  "model": "opus",', "pol"), L('  "hooks": {'), L('    "PostToolUse": ['), L(PRETTIER + ",", "aje", "-"), L(PRETTIER, "aje", "+"), L(FMT, "per", "-"), L("    ]"), L("  }"), L("}")] },
+  "claude-md": { name: "CLAUDE.md", path: "~/.claude/CLAUDE.md", cur: INSTR },
+  "agents-md": { name: "AGENTS.md", path: "~/.codex/AGENTS.md", cur: INSTR },
+};
+FILES["settings"].after = FILES["settings"].diff.filter((l) => l.op !== "-").map((l) => ({ ...l, op: " " }));
+FILES["rev-md"].after = FILES["rev-md"].diff.filter((l) => l.op !== "-").map((l) => ({ ...l, op: " " }));
+FILES["rev-toml"].after = FILES["rev-toml"].diff.filter((l) => l.op !== "-").map((l) => ({ ...l, op: " " }));
+const APPLY_ORDER = ["cl-skill", "ag-skill", "rev-md", "rev-toml", "settings"];
+const OSV = [
+  "#!/bin/sh", "# Consulta vulnerabilidades conocidas en OSV para las dependencias del lockfile.", "# Envía solo nombres y versiones; nunca código.", "set -eu", "",
+  'lockfile="${1:-package-lock.json}"', '[ -f "$lockfile" ] || { echo "No hay lockfile" >&2; exit 1; }', "",
+  "jq -c '.packages | to_entries[] | select(.key != \"\")", '  | {package: {name: (.key | sub("^node_modules/"; "")), ecosystem: "npm"}, version: .value.version}\' \\',
+  '  "$lockfile" | while read -r query; do', '  curl -s https://api.osv.dev/v1/query -d "$query"', "done",
+];
+const FMTSH = ["#!/bin/sh", "# Formatea el archivo que acaba de editar el agente.", "file=$(jq -r '.tool_input.file_path')", 'case "$file" in', '  *.rs) rustfmt "$file" ;;', '  *.ts|*.tsx|*.json|*.md) prettier --write "$file" ;;', "esac"];
+
+/* ── Paneles: solo uno abierto a la vez ────────────────────────────── */
+let returnFocus = null;
+function openPanel(name) {
+  if (S.panel && S.panel !== name) closePanel({ keepSel: name === "drawer", silent: true });
+  S.panel = name;
+  for (const p of ["insp", "apply", "asst", "drawer"]) $("#" + p).classList.toggle("open", p === name);
+  updateAbar(); updateTopbar();
+}
+function closePanel({ keepSel = false, silent = false } = {}) {
+  const was = S.panel; if (!was) return;
+  $("#" + was).classList.remove("open");
+  S.panel = null;
+  if (was === "asst") stopProbeTimers();
+  if (!keepSel && S.sel) { S.sel = null; }
+  // Al cerrar el inspector o Aplicar, el lienzo vuelve a donde estaba si no se movió a mano.
+  if ((was === "insp" || was === "apply") && S.preView && !silent) { setView(S.preView, 320); }
+  if (!keepSel || was !== "insp") S.preView = null;
+  updateAbar(); updateTopbar();
+  if (!silent) {
+    renderAll();
+    if (was === "asst" && S.mode === "normal") fitTo(visibleIds());
+    const f = returnFocus; returnFocus = null;
+    if (f && document.contains(f)) f.focus({ preventScroll: true });
+  }
+}
+
+/* ── Inspector ─────────────────────────────────────────────────────── */
+const FILE_FOR = { "n-instr": "agents-md", "n-main": "settings", "n-rev": "rev-md", "n-hooks": "settings", "n-fmt": "settings", "n-prettier": "settings" };
+function inspect(id, opts = {}) {
+  returnFocus = N[id] && !S.list ? N[id].el : document.activeElement;
+  S.sel = N[id] ? id : null;
+  S.insp = { id, sub: null, origin: false, both: false, diff: false, probe: null };
+  if (!S.preView) S.preView = { ...S.view };
+  openPanel("insp"); renderInsp(); renderAll();
+  if (N[id]) {
+    const kids = n_kids(id);
+    const extra = id === "n-hooks" && kids.length && c2Active() ? C2_LABEL_BOX() : null;
+    if (kids.length) setTimeout(() => ensureVisible([id, ...kids], 320, extra), reduce() ? 0 : 320); else ensureVisible(id);
+  }
+  if (opts.focus !== false) $("#inspTitle").focus({ preventScroll: true });
+}
+function head(title, meta) {
+  return `<div class="ph"><div class="t"><h2 tabindex="-1" id="inspTitle">${title}</h2><div class="meta">${meta}</div></div><button class="btn icon-btn" data-act="close-panel" aria-label="Cerrar">${ic("x")}</button></div>`;
+}
+const linkBtn = (act, txt, extra = "") => `<button class="link" data-act="${act}" ${extra}>${txt}</button>`;
+function originBlock(id) {
+  const T = {
+    "n-main": ["Claude Code: opus, de la política del equipo v1.2.0. Anula sonnet del perfil Personal.", "Codex: gpt-5.6, esfuerzo alto, del perfil Personal. La política no lo fija."],
+    "n-rev": ["Claude Code: sonnet, del perfil Personal. La política no fija este subagente.", "Codex: gpt-5.6-luna, esfuerzo medio, del perfil Personal."],
+    "n-ui": ["Sin modelo propio: hereda el del agente principal en cada cliente. Del perfil Personal."],
+    "n-bt": ["Del perfil Personal, con providers = [\"claude\"]: no se instala en Codex."],
+    "n-c7": ["Lo fija la política del equipo v1.2.0. Tu perfil no puede cambiarlo."],
+    "n-eng": ["Del perfil Personal. La política no lo fija."],
+    "n-instr": ["Primero las dos líneas de la política del equipo v1.2.0; después las dos de tu perfil Personal. Las instrucciones se suman, no se anulan."],
+    "n-pytest": ["La política del equipo v1.2.0 y tu perfil definen pytest-skill. Se instala la de la política; la tuya queda anulada."],
+    "n-pdf": ["Del perfil Personal, desde tu biblioteca."],
+    "n-prsec": ["Importada a cuarentena desde github.com/[org-de-ejemplo]/agent-skills, carpeta pr-security-check."],
+    "n-fmt": ["Del perfil Personal. Reins lo escribe como un elemento propio en hooks.PostToolUse."],
+    "n-skills": ["pytest-skill viene de la política del equipo v1.2.0 (gana sobre la tuya); pdf-tools, de tu perfil."],
+    "n-hooks": ["fmt-on-save es de tu perfil; prettier lo instalaste fuera de Reins."],
+  };
+  return (T[id] || []).map((t) => `<p>${esc(t)}</p>`).join("");
+}
+function probeHTML(id) {
+  const p = S.insp.probe; if (!p) return "";
+  if (p.state === "run") return `<div class="probe" role="status">Probando con Claude Code · <span data-elapsed="${p.t0}">0</span> s</div>`;
+  const R = { "n-plug": "Ajeno: Claude Code lo ve; Reins no lo gestiona.", "n-bt": "Verificado: Claude Code lo ve. En Codex no se instala.", "n-pytest": "Verificado: Claude Code ve la versión de la política." };
+  return `<div class="probe" role="status" style="color:var(--ok)">${ic("check")}<span style="color:var(--ink)">${R[id] || "Verificado: Claude Code lo ve."}</span></div>`;
+}
+function actionsRow(id, items) {
+  // items: lista de [acción, texto]; el primero puede ser primario.
+  return `<div class="actions">${items.map(([act, txt, primary], i) => primary ? `<button class="btn primary" data-act="${act}" data-id="${id}">${txt}</button>` : linkBtn(act, txt, `data-id="${id}"${act === "origin" ? ` aria-expanded="${S.insp.origin}"` : ""}`)).join("")}</div>`;
+}
+function editForm(id) {
+  const n = N[id];
+  let f = "";
+  if (n.kind === "sub") {
+    f = `<div class="f"><label for="fDesc">Descripción</label><textarea id="fDesc">${esc(id === "n-rev" ? (S.applied ? DESC_NEW : DESC_OLD) : id === "n-ui" ? "Propone estados y criterios de interfaz." : "Comprueba flujos en el navegador.")}</textarea></div>
+      <div class="f"><label for="fMc">Modelo en Claude Code</label><select id="fMc"><option>Heredar (opus)</option><option ${id === "n-rev" ? "selected" : ""}>sonnet</option><option>opus</option><option>haiku</option></select></div>
+      <div class="f"><label for="fMx">Modelo en Codex</label><select id="fMx"><option>Heredar (gpt-5.6)</option><option ${id === "n-rev" ? "selected" : ""}>gpt-5.6-luna</option><option>gpt-5.6</option></select></div>`;
+  } else if (n.kind === "hook") {
+    f = `<div class="f"><label for="fEv">Evento</label><input id="fEv" value="PostToolUse"></div><div class="f"><label for="fMa">Matcher</label><input id="fMa" class="mono" value="Edit|Write"></div><div class="f"><label for="fCm">Orden</label><input id="fCm" class="mono" value="~/bin/fmt.sh"></div>`;
+  } else {
+    f = `<div class="f"><label for="fCm">Orden</label><input id="fCm" class="mono" value="/opt/homebrew/bin/engram"></div><div class="f"><label for="fAr">Argumentos</label><input id="fAr" class="mono" value="mcp --tools=agent"></div>`;
+  }
+  return `<form class="form" data-form="edit">${f}<div class="actions"><button class="btn primary" type="submit">Guardar en el perfil</button><button class="btn line" type="button" data-act="edit-cancel">Cancelar</button></div></form>`;
+}
+function c1Note(withLink = true) {
+  return `<div class="note warn">${ic("tri")}<div class="grow">pr-security-check y reviewer se solapan: los dos dicen «revisa diffs». P2 lo resuelve.${withLink ? `<div style="margin-top:4px">${linkBtn("both", "Ver las dos descripciones", `aria-expanded="${S.insp.both}"`)}</div>` : ""}</div></div>`;
+}
+const c2Text = () => `fmt-on-save y prettier formatean lo mismo tras Edit o Write en Claude Code.${S.proposal ? " P3 lo resuelve." : ""}`;
+function bothDescs() {
+  return `<div class="desc2"><div><b>pr-security-check</b><u>Revisa diffs</u> de pull requests en busca de problemas de seguridad y dependencias vulnerables.</div><div><b>reviewer (hoy)</b><u>Revisa diffs</u> antes de un commit. Úsalo cuando haya cambios listos.</div></div>`;
+}
+
+function inspBody(id) {
+  const I = S.insp, n = N[id];
+  const std = (lead, kv, acts, pre = "") => `<p class="lead">${lead}</p>${kv ? `<dl class="kv">${kv}</dl>` : ""}${pre}${I.sub === "edit" ? editForm(id) : actionsRow(id, acts)}${I.origin ? `<div class="origin">${originBlock(id)}</div>` : ""}${probeHTML(id)}`;
+  const kv = (rows) => rows.map(([k, v]) => `<dt>${k}</dt><dd>${v}</dd>`).join("");
+  switch (id) {
+    case "n-main":
+      return head("Agente principal", "Orquestador · Política y Perfil") + `<div class="pb">${std("Recibe las instrucciones y delega en los subagentes.", kv([["Claude Code", "opus"], ["Codex", "gpt-5.6 · alto"]]), [["ask", "Pedir un cambio", 1], ["file", "Ver archivo"], ["origin", "¿De dónde sale?"], ["probe", "Probar"]])}</div>`;
+    case "n-rev": {
+      const pre = isProp(id) ? c1Note() + (I.both ? bothDescs() : "") : "";
+      const diff = isProp(id) ? `<div style="margin:-6px 0 14px">${linkBtn("diff", I.diff ? "Ocultar diferencia de P2" : "Ver diferencia de P2", `aria-expanded="${I.diff}"`)}${I.diff ? `<div style="margin-top:8px">${codeHTML(DIFF.P2, { wrap: true })}</div>` : ""}</div>` : "";
+      const lead = S.applied ? DESC_NEW : "Revisa diffs antes de un commit.";
+      return head("reviewer", "Subagente · Perfil") + `<div class="pb">${std(lead, kv([["Claude Code", "sonnet"], ["Codex", "gpt-5.6-luna · medio"]]), [["ask", "Pedir un cambio", 1], ["edit", "Editar"], ["file", "Ver archivo"], ["origin", "¿De dónde sale?"], ["probe", "Probar"]], pre + diff)}</div>`;
+    }
+    case "n-ui":
+      return head("ui-designer", "Subagente · Perfil") + `<div class="pb">${std("Propone estados y criterios de interfaz.", kv([["Claude Code", "hereda · opus"], ["Codex", "hereda · gpt-5.6"]]), [["ask", "Pedir un cambio", 1], ["edit", "Editar"], ["origin", "¿De dónde sale?"], ["probe", "Probar"]])}</div>`;
+    case "n-bt":
+      return head("browser-tester", "Subagente · Perfil · solo Claude Code") + `<div class="pb">${std("Comprueba flujos en el navegador.", kv([["Claude Code", "hereda · opus"], ["Codex", "no se instala"]]), [["ask", "Pedir un cambio", 1], ["edit", "Editar"], ["origin", "¿De dónde sale?"], ["probe", "Probar"]])}</div>`;
+    case "n-c7":
+      return head("context7", "MCP http · Política") + `<div class="pb">${std("Documentación al día de librerías y frameworks.", kv([["URL", '<span class="mono">https://mcp.context7.com/mcp</span>'], ["Credencial", 'variable <span class="mono">CONTEXT7_API_KEY</span>']]), [["ask", "Pedir un cambio", 1], ["origin", "¿De dónde sale?"], ["probe", "Probar"]])}</div>`;
+    case "n-eng":
+      return head("engram", "MCP stdio · Perfil") + `<div class="pb">${std("Memoria entre sesiones.", kv([["Orden", '<span class="mono">/opt/homebrew/bin/engram mcp --tools=agent</span>']]), [["ask", "Pedir un cambio", 1], ["edit", "Editar"], ["origin", "¿De dónde sale?"], ["probe", "Probar"]])}</div>`;
+    case "n-instr": {
+      const lines = S.scope === "policy" ? INSTR.filter((l) => l.layer !== "per") : INSTR;
+      const acts = S.scope === "policy" ? [["ask", "Pedir un cambio", 1], ["origin", "¿De dónde sale?"]] : [["instr-remove", "Quitar del perfil", 1], ["instr-rewrite", "Pedir al asistente que la reescriba"], ["instr-keep", "Mantener"], ["file", "Ver archivo"], ["origin", "¿De dónde sale?"]];
+      return head("Instrucciones", "CLAUDE.md · AGENTS.md") + `<div class="pb"><p class="lead">Lo que recibe el agente al empezar. Primero la política.</p><div style="margin-bottom:14px">${codeHTML(lines, { layers: S.capas, wrap: true, label: "Bloque de instrucciones combinado" })}</div>${actionsRow(id, acts)}${I.origin ? `<div class="origin">${originBlock(id)}</div>` : ""}</div>`;
+    }
+    case "n-skills": {
+      const kids = N[id].children.filter((c) => c !== "n-prsec" || S.proposal || S.applied);
+      const r = { "n-pytest": "Gana la versión de la política", "n-pdf": "Perfil", "n-prsec": isProp("n-prsec") ? "Propuesta" : "Perfil" };
+      return head(`Skills · ${skillCount()}`, "Grupo · Política y Perfil") + `<div class="pb"><p class="lead">Se cargan cuando encajan con su descripción.</p><ul class="list">${kids.map((c) => `<li><button data-act="inspect" data-id="${c}"><span>${N[c].name}</span><span class="r">${r[c]}</span></button></li>`).join("")}</ul>${actionsRow(id, [["ask", "Pedir un cambio", 1], ["group", S.expanded.has(id) ? "Plegar en el lienzo" : "Desplegar en el lienzo"], ["origin", "¿De dónde sale?"]])}${I.origin ? `<div class="origin">${originBlock(id)}</div>` : ""}</div>`;
+    }
+    case "n-hooks":
+      return head("Hooks · 2", "Grupo · Perfil y Ajeno") + `<div class="pb"><p class="lead">Se ejecutan tras Edit o Write.</p>${hooksConflict() ? `<div class="note warn">${ic("tri")}<div class="grow">${c2Text()}</div></div>` : ""}<ul class="list"><li><button data-act="inspect" data-id="n-fmt"><span>fmt-on-save</span><span class="r">${S.applied ? "Solo Codex" : "Perfil"}</span></button></li><li><button data-act="inspect" data-id="n-prettier"><span>prettier</span><span class="r">No gestionado</span></button></li></ul>${actionsRow(id, [["ask", "Pedir un cambio", 1], ["group", S.expanded.has(id) ? "Plegar en el lienzo" : "Desplegar en el lienzo"], ["file", "Ver archivo"], ["origin", "¿De dónde sale?"]])}${I.origin ? `<div class="origin">${originBlock(id)}</div>` : ""}</div>`;
+    case "n-plug":
+      return head("codex-plugin-cc", "Plugin · No gestionado") + `<div class="pb">${std("Lo instalaste fuera de Reins. Reins lo ve, no lo gestiona.", kv([["Cliente", "Claude Code"]]), [["probe", "Probar", 1]])}</div>`;
+    case "n-pytest":
+      return head("pytest-skill", "Skill · Política") + `<div class="pb">${std("Escribe y mantiene pruebas con pytest.", "", [["ask", "Pedir un cambio", 1], ["origin", "¿De dónde sale?"], ["probe", "Probar"]], `<div class="note plain">${ic("layers")}<div class="grow">Gana la versión de la política.</div></div>`)}</div>`;
+    case "n-pdf":
+      return head("pdf-tools", "Skill · Perfil") + `<div class="pb">${std("Lee y extrae contenido de archivos PDF.", "", [["ask", "Pedir un cambio", 1], ["origin", "¿De dónde sale?"], ["probe", "Probar"]])}</div>`;
+    case "n-prsec": {
+      if (S.applied) return head("pr-security-check", "Skill · Perfil") + `<div class="pb">${std(PRSEC_DESC, "", [["ask", "Pedir un cambio", 1], ["skillfiles", "Ver archivos"], ["origin", "¿De dónde sale?"], ["probe", "Probar"]])}</div>`;
+      const q = S.asst.decided === "allow" ? "Permitido api.osv.dev en tu perfil. Sale de cuarentena al aplicar." : "En cuarentena hasta que decidas.";
+      const pre = `<div class="note plain">${ic("lock")}<div class="grow">${q}</div></div>${c1Note()}${I.both ? bothDescs() : ""}`;
+      return head("pr-security-check", "Skill · Propuesta P1") + `<div class="pb">${std(PRSEC_DESC, "", [["ask", "Pedir un cambio", 1], ["skillfiles", "Ver archivos"], ["origin", "¿De dónde sale?"]], pre)}</div>`;
+    }
+    case "n-fmt": {
+      const where = S.applied ? "solo Codex" : "Claude Code y Codex";
+      const pre = !S.applied ? `<div class="note warn">${ic("tri")}<div class="grow">${c2Text()}</div></div>` + (isProp(id) ? `<div style="margin:-6px 0 14px">${linkBtn("diff", I.diff ? "Ocultar diferencia de P3" : "Ver diferencia de P3", `aria-expanded="${I.diff}"`)}${I.diff ? `<div style="margin-top:8px">${codeHTML(DIFF.P3, { wrap: true })}</div>` : ""}</div>` : "") : "";
+      return head("fmt-on-save", "Hook · Perfil") + `<div class="pb">${std(`Tras Edit o Write ejecuta <span class="mono">~/bin/fmt.sh</span> · ${where}.`, "", [["ask", "Pedir un cambio", 1], ["edit", "Editar"], ["script", "Ver script"], ["origin", "¿De dónde sale?"]], pre)}</div>`;
+    }
+    case "n-prettier":
+      return head("prettier", "Hook · No gestionado") + `<div class="pb">${!S.applied ? `<div class="note warn">${ic("tri")}<div class="grow">${c2Text()}</div></div>` : ""}<p class="lead">Tras Edit o Write ejecuta <span class="mono">prettier --write .</span> · Claude Code.</p><p class="lead muted">Lo instalaste fuera de Reins. Reins lo ve, no lo gestiona.</p>${actionsRow(id, [["file", "Ver archivo"]])}</div>`;
+    case "c:C1":
+      return head("Se solapan", "Conflicto C1 · pr-security-check y reviewer") + `<div class="pb"><p class="lead">pr-security-check y reviewer se solapan: los dos dicen «revisa diffs». El agente podría cargar las dos o elegir mal.</p>${bothDescs()}<div class="block"><h3>Cómo se resuelve</h3><p class="lead">P2 acota la descripción de reviewer.</p>${codeHTML(DIFF.P2, { wrap: true })}</div><div class="actions" style="margin-top:14px">${linkBtn("inspect", "Inspeccionar reviewer", 'data-id="n-rev"')}${linkBtn("inspect", "Inspeccionar pr-security-check", 'data-id="n-prsec"')}</div><p class="hint">Es una similitud entre descripciones: puede solaparse, no es una certeza.</p></div>`;
+    case "c:C2":
+      return head("Mismo evento", "Conflicto C2 · fmt-on-save y prettier") + `<div class="pb"><p class="lead">${c2Text()}</p><dl class="kv"><dt>Evento</dt><dd class="mono">PostToolUse</dd><dt>Matcher</dt><dd class="mono">Edit|Write</dd><dt>Cliente</dt><dd>Claude Code</dd></dl>${S.proposal ? `<div class="block"><h3>Cómo se resuelve</h3><p class="lead">P3 deja fmt-on-save solo en Codex. Reins no toca prettier.</p>${codeHTML(DIFF.P3, { wrap: true })}</div><div class="actions" style="margin-top:14px">${linkBtn("inspect", "Inspeccionar fmt-on-save", 'data-id="n-fmt"')}${linkBtn("inspect", "Inspeccionar prettier", 'data-id="n-prettier"')}</div>` : `<p class="lead muted">Reins no toca prettier. Puedes cambiar fmt-on-save o pedir una propuesta.</p><div class="actions"><button class="btn primary" data-act="ask" data-id="n-fmt">Pedir un cambio</button>${linkBtn("inspect", "Inspeccionar fmt-on-save", 'data-id="n-fmt"')}</div>`}</div>`;
+  }
+  return head(esc(N[id]?.name || id), "") + `<div class="pb"></div>`;
+}
+function renderInsp() { if (S.insp.id) $("#insp").innerHTML = inspBody(S.insp.id); }
+
+let probeTimer = null;
+function stopProbeTimers() { }
+function startProbe(id) {
+  const t0 = Date.now();
+  S.insp.probe = { state: "run", t0 }; renderInsp();
+  clearInterval(probeTimer);
+  probeTimer = setInterval(() => { $$("[data-elapsed]").forEach((e) => (e.textContent = Math.floor((Date.now() - +e.dataset.elapsed) / 1000))); }, 250);
+  setTimeout(() => { clearInterval(probeTimer); if (S.insp.id === id && S.insp.probe) { S.insp.probe = { state: "done" }; renderInsp(); } }, 1700);
+}
+
+/* ── Archivos (cajón inferior) ─────────────────────────────────────── */
+const pending = () => S.proposal && !S.applied;
+function drawerFiles() {
+  const base = ["settings", "rev-md", "rev-toml", "claude-md", "agents-md"];
+  return pending() || S.applied ? ["cl-skill", "ag-skill", ...base] : base;
+}
+function openDrawer(mode = "files", file = null, opts = {}) {
+  returnFocus = S.sel ? N[S.sel].el : document.activeElement;
+  S.drawer.mode = mode; S.drawer.compare = !!opts.compare;
+  if (file) S.drawer.file = file;
+  if (mode === "files" && !drawerFiles().includes(S.drawer.file)) S.drawer.file = "settings";
+  if (mode === "skill") S.drawer.file = "SKILL.md";
+  if (mode === "script") S.drawer.file = "fmt.sh";
+  openPanel("drawer"); renderDrawer(); renderAll();
+  if (S.sel) setTimeout(() => ensureVisible(S.sel), 0);
+  $("#drawer .d-list [aria-current='true']")?.focus({ preventScroll: true });
+}
+function fileView(id) {
+  const f = FILES[id], D = S.drawer;
+  if (f.link) return `<div class="d-cap"><span>${pending() ? `${f.op} · ${f.why}` : "Enlace simbólico"}</span></div><p class="linkrow">Enlace a la carpeta de la biblioteca de Reins:</p><p class="mono">~/.config/reins/library/skills/pr-security-check</p>`;
+  if (D.compare && f.disk) return `<div class="d-cap"><span>${ic("rhomb")} Cambió fuera de Reins</span><span>− se perdería al sobrescribir · + lo que escribe Reins</span></div>${codeHTML(f.disk, { layers: D.capas, label: "Comparación con el disco" })}`;
+  if (pending() && f.diff) return `<div class="d-cap"><span>Vista previa de la propuesta · ${f.why}</span></div>${codeHTML(f.diff, { layers: D.capas })}`;
+  return codeHTML(S.applied && f.after ? f.after : f.cur, { layers: D.capas });
+}
+function renderDrawer() {
+  const D = S.drawer;
+  let title = "", path = "", list = "", view = "";
+  if (D.mode === "files") {
+    const f = FILES[D.file]; title = f.name; path = f.path;
+    list = drawerFiles().map((id) => `<button data-act="dfile" data-f="${id}" aria-current="${id === D.file}"><span>${FILES[id].name}</span>${pending() && FILES[id].op ? `<span class="op">${FILES[id].op}</span>` : ""}</button>`).join("");
+    view = fileView(D.file);
+  } else if (D.mode === "skill") {
+    title = D.file; path = "Biblioteca · cuarentena · pr-security-check/" + D.file;
+    list = `<button data-act="dsk" data-f="SKILL.md" aria-current="${D.file === "SKILL.md"}"><span>SKILL.md</span></button><button class="ind" disabled style="cursor:default"><span>scripts/</span></button><button class="ind" data-act="dsk" data-f="osv-check.sh" aria-current="${D.file === "osv-check.sh"}"><span>osv-check.sh</span></button>`;
+    view = D.file === "SKILL.md"
+      ? `<div class="fm"><dl><dt>name</dt><dd class="mono">pr-security-check</dd><dt>description</dt><dd>${PRSEC_DESC}</dd></dl></div><div class="md"><h1>pr-security-check</h1><p>Úsala cuando haya un pull request listo para revisar.</p><ol><li>Lee el diff del pull request.</li><li>Ejecuta <span class="mono">scripts/osv-check.sh</span> con el lockfile para buscar vulnerabilidades conocidas.</li><li>Resume los riesgos por archivo y cómo corregirlos.</li></ol></div>`
+      : codeHTML(OSV.map((t, i) => L(t, null, " ", i === 11 ? { flag: "Usa la red con un dominio que no está en tus dominios permitidos" } : {})));
+  } else {
+    title = "fmt.sh"; path = "~/bin/fmt.sh";
+    list = `<button aria-current="true" data-act="noop"><span>fmt.sh</span></button>`;
+    view = codeHTML(FMTSH.map((t) => L(t)));
+  }
+  const tools = D.mode === "files"
+    ? `<button class="btn" data-act="dcapas" aria-pressed="${D.capas}">Capas</button>${FILES[D.file]?.disk && S.apply.phase === "error" ? `<button class="btn" data-act="dcompare" aria-pressed="${D.compare}">Comparar</button><button class="btn primary" data-act="open-apply">Volver a Aplicar</button>` : ""}`
+    : "";
+  $("#drawer").innerHTML = `<div class="d-head"><div class="t"><b>${esc(title)}</b><span class="mono" title="${esc(path)}">${esc(path)}</span></div>${tools}<button class="btn icon-btn" data-act="close-panel" aria-label="Cerrar archivos">${ic("x")}</button></div><div class="d-body"><nav class="d-list" aria-label="Archivos">${list}</nav><div class="d-view">${view}</div></div>`;
+}
+
+/* ── Aplicar ───────────────────────────────────────────────────────── */
+function openApply() { returnFocus = document.activeElement; if (S.apply.phase !== "run") S.apply = { phase: S.apply.phase === "error" ? "error" : "idle", st: S.apply.phase === "error" ? S.apply.st : {}, open: null }; openPanel("apply"); renderApply(); renderAll(); if (innerWidth >= 1100 && S.mode === "normal") { if (!S.preView) S.preView = { ...S.view }; fitTo(visibleIds(), { pad: 24, extra: c2Active() ? C2_LABEL_BOX() : null }); } $("#apply .ph h2").focus({ preventScroll: true }); }
+function renderApply() {
+  const A = S.apply;
+  const stHTML = (id) => {
+    const s = A.st[id];
+    if (!s) return "";
+    if (s === "ok") return `<span class="st ok">${ic("check")}Verificado</span>`;
+    if (s === "drift") return `<span class="st drift">${ic("rhomb")}Cambió fuera de Reins</span>`;
+    if (s === "skip") return `<span class="st">Sin escribir</span>`;
+    return `<span class="st now">${s}</span>`;
+  };
+  const rows = APPLY_ORDER.map((id) => {
+    const f = FILES[id], open = A.open === id;
+    const diff = f.link ? `<p class="mono" style="font-size:12px;color:var(--muted)">Enlace a ~/.config/reins/library/skills/pr-security-check</p>` : codeHTML(f.diff, { wrap: true });
+    return `<li><button class="rbtn" data-act="arow" data-f="${id}" aria-expanded="${open}"><span class="verb">${f.op}</span><span class="path">${f.path}</span>${stHTML(id)}</button>${open ? `<div class="diffwrap">${diff}</div>` : ""}</li>`;
+  }).join("");
+  let foot = "", top = "";
+  if (A.phase === "done") top = `<div class="note ok plain">${ic("check")}<div class="grow">Aplicado. Respaldo guardado; puedes revertirlo en Historial.</div></div>`;
+  if (A.phase === "error") top = `<div class="note err" role="alert">${ic("rhomb")}<div class="grow">No se aplicó: <span class="mono">~/.claude/settings.json</span> cambió fuera de Reins. Compara antes de sobrescribirlo.<div class="actions" style="margin-top:10px"><button class="btn primary" data-act="compare">Comparar</button><button class="btn line" data-act="overwrite">Sobrescribir de todos modos</button></div></div></div>`;
+  if (A.phase === "idle") foot = `<div class="pf" style="display:block"><p class="muted" style="font-size:13px;margin-bottom:10px">Se guarda un respaldo antes de escribir. Puedes revertirlo en Historial.</p><div class="actions"><button class="btn primary" data-act="do-apply">Aplicar con respaldo</button><button class="btn line" data-act="close-panel">Cancelar</button></div></div>`;
+  if (A.phase === "run") foot = `<div class="pf"><span class="muted" role="status" style="font-size:13px">Aplicando… no cierres Reins.</span></div>`;
+  if (A.phase === "done") foot = `<div class="pf"><button class="btn primary" data-act="close-panel">Cerrar</button></div>`;
+  const title = A.phase === "done" ? "Cambios aplicados" : "Aplicar 3 cambios";
+  $("#apply").innerHTML = `<div class="ph"><div class="t"><h2 tabindex="-1">${title}</h2><div class="meta">Perfil Personal · 5 archivos</div></div><button class="btn icon-btn" data-act="close-panel" aria-label="Cerrar">${ic("x")}</button></div><div class="pb">${top}<ul class="rows">${rows}</ul></div>${foot}`;
+}
+async function runApply(force = false) {
+  const A = S.apply; A.phase = "run"; A.open = null;
+  APPLY_ORDER.forEach((id) => (A.st[id] = "Comprobando"));
+  renderApply(); await wait(600);
+  if (S.errMode && !force) {
+    APPLY_ORDER.forEach((id) => (A.st[id] = id === "settings" ? "drift" : "skip"));
+    A.phase = "error"; renderApply(); $("#apply [data-act='compare']")?.focus(); return;
+  }
+  for (const id of APPLY_ORDER) {
+    for (const step of ["Respaldo", "Escritura", "Verificación"]) { A.st[id] = step; renderApply(); await wait(step === "Verificación" ? 300 : 220); }
+    A.st[id] = "ok"; renderApply();
+  }
+  A.phase = "done"; S.applied = true; S.saved = false; S.proposal = false;
+  S.asst.phase = "idle"; S.asst.note = "Aplicado. Respaldo guardado; puedes revertirlo en Historial.";
+  renderApply(); renderAll(); renderAsst();
+  confirmMoment(["n-prsec", "n-rev", "n-fmt"]);
+  $("#apply .pf .btn")?.focus();
+}
+</script>
+<script>
+"use strict";
+/* ── Asistente ─────────────────────────────────────────────────────── */
+const STEPS = [
+  { t: "Leyendo Instrucciones", n: "n-instr" },
+  { t: "Leyendo reviewer", n: "n-rev" },
+  { t: "Leyendo tus skills", n: "n-skills" },
+  { t: "Leyendo codex-plugin-cc", n: "n-plug" },
+  { t: "Leyendo tus hooks de PostToolUse", n: "n-hooks" },
+  { t: "Leyendo la política del equipo v1.2.0", n: "n-main" },
+  { t: "Importando pr-security-check a cuarentena" },
+  { t: "Comprobando seguridad de pr-security-check" },
+  { t: "Buscando conflictos con tus hooks" },
+];
+let runTimers = [], clockTimer = null;
+const A = () => S.asst;
+
+function openAsst(opts = {}) {
+  if (S.mode === "loading") return;
+  returnFocus = opts.returnTo || document.activeElement;
+  if (opts.attach) A().attach = [...new Set([...A().attach, ...opts.attach])];
+  if (opts.text != null) A().draft = opts.text;
+  openPanel("asst"); renderAsst(); renderAll();
+  if (S.mode === "normal" && !opts.noFit && !fitAvoid(visibleIds())) fitTo(visibleIds());
+  const ta = $("#asst textarea");
+  if (ta && (A().phase === "idle" || A().phase === "saved")) ta.focus({ preventScroll: true }); else $("#asst h2")?.focus({ preventScroll: true });
+}
+function elapsed() { return Math.max(0, Math.floor((performance.now() - A().t0) / 1000)); }
+function userMsg() { const c = A().phase === "proposal" || A().phase === "saved" ? "clamp" : ""; return A().text ? `<div class="umsg" title="${esc(A().text)}"><span class="${c}">${A().text === REQUEST ? REQUEST.replace("github.com/[org-de-ejemplo]/agent-skills/tree/main/pr-security-check", '<span class="mono">github.com/[org-de-ejemplo]/agent-skills/tree/main/pr-security-check</span>') : esc(A().text)}</span></div>` : ""; }
+function stepsList(upto, all = false) {
+  return `<ol class="steps">${STEPS.map((s, i) => `<li class="${i < upto || all ? "done" : i === upto ? "now" : ""}">${i < upto || all ? ic("check") : `<svg class="i" aria-hidden="true"></svg>`}${s.t}</li>`).join("")}</ol>`;
+}
+function securityRow() {
+  const d = A().decided;
+  if (d === "allow") return `<div class="srow ok">${ic("check")}<div class="grow">Seguridad: permitido api.osv.dev (ajuste personal).</div>${linkBtn("a-analysis", "Ver análisis")}</div>`;
+  if (d) return `<div class="srow ok">${ic("check")}<div class="grow">Seguridad: ${d === "remove" ? "se pedirá quitar el script" : "se deja en cuarentena"}.</div>${linkBtn("a-analysis", "Ver análisis")}</div>`;
+  // Sin decidir, la pregunta vive en el pie, junto a «Guardar»; aquí no se repite.
+  return "";
+}
+function proposalHTML() {
+  const o = A().open;
+  const ch = [
+    ["P1", "Añadir la skill pr-security-check", "n-prsec"],
+    ["P2", "Acotar la descripción de reviewer", "n-rev"],
+    ["P3", "Dejar fmt-on-save solo en Codex", "n-fmt"],
+  ].map(([p, t, n]) => `<li data-hot="${n}"><div class="row"><span class="pn">${p}</span><span class="grow">${t}</span>${linkBtn("a-diff", o[p] ? "Ocultar" : "Ver diferencia", `data-p="${p}" aria-expanded="${!!o[p]}"`)}</div>${o[p] ? codeHTML(DIFF[p], { wrap: true }) : ""}</li>`).join("");
+  const conf = `<div class="srow warn">${ic("tri")}<div class="grow">Conflictos: 2, resueltos por P2 y P3.</div>${linkBtn("a-conf", o.conf ? "Ocultar" : "Ver", `aria-expanded="${!!o.conf}"`)}</div>${o.conf ? `<ul class="cl"><li data-hotedge="c1">pr-security-check y reviewer se solapan: los dos dicen «revisa diffs». P2 lo resuelve. ${linkBtn("conflict", "Abrir", 'data-c="C1"')}</li><li data-hotedge="c2">fmt-on-save y prettier formatean lo mismo tras Edit o Write en Claude Code. P3 lo resuelve. ${linkBtn("conflict", "Abrir", 'data-c="C2"')}</li></ul>` : ""}`;
+  const intro = `${userMsg()}<p>Propongo añadir pr-security-check y ajustar dos piezas para que no se pisen.</p>`;
+  // Ventana estrecha: primero lo que bloquea (seguridad y conflictos); los cambios, plegados en una línea.
+  if (innerWidth < 1100) {
+    const fold = `<div class="fold1"><span class="grow"><b>3 cambios</b> · añadir pr-security-check, acotar reviewer, fmt-on-save solo en Codex</span>${linkBtn("a-changes", o.changes ? "Ocultar" : "Ver", `aria-expanded="${!!o.changes}"`)}</div>`;
+    return `${intro}<div style="margin-top:12px">${securityRow()}${conf}</div>${fold}${o.changes ? `<ul class="changes" style="margin-top:0">${ch}</ul>` : ""}`;
+  }
+  return `${intro}<ul class="changes">${ch}</ul>${securityRow()}${conf}`;
+}
+/** Acciones de la propuesta, fijas en el pie del panel para que se vean sin desplazarse. */
+function proposalActions() {
+  const saveable = !!A().decided;
+  // Una sola pregunta, pegada al botón que bloquea (idea tomada del paso «Revisar» de B).
+  const ask = saveable ? "" : `<div class="ask1" id="saveHint" role="group" aria-label="Decisión pendiente">${ic("tri")}<span class="q">Para guardar: pr-security-check consulta api.osv.dev. ¿Lo permites?</span><button class="btn line" data-act="a-decide" data-v="allow">Permitir api.osv.dev</button>${linkBtn("a-analysis", "Otras opciones")}</div>`;
+  return `${ask}<div class="a-actions"><button class="btn primary" data-act="a-save" ${saveable ? "" : 'disabled aria-describedby="saveHint"'}>Guardar en el perfil</button><button class="btn line" data-act="a-files">Ver en archivos</button><button class="btn" data-act="a-discard">Descartar</button></div>`;
+}
+function analysisHTML() {
+  const d = A().decided;
+  const opt = (v, t) => `<button class="btn" data-act="a-decide" data-v="${v}" aria-pressed="${d === v}">${t}</button>`;
+  return `<button class="link muted" data-act="a-back">Volver a la propuesta</button>
+  <h3 style="margin:12px 0 4px;font-size:14px">Seguridad de pr-security-check</h3><p class="muted" style="font-size:13px;margin-bottom:12px">Recomendación: revisar. Usa la red; no envía código.</p>
+  <details class="fold"><summary><span style="color:var(--ok)">${ic("check")}</span>Estructura correcta</summary><div class="in"><p><span class="mono">SKILL.md</span> con <span class="mono">name</span> y <span class="mono">description</span>.</p></div></details>
+  <details class="fold"><summary><span style="color:var(--warn)">${ic("tri")}</span>Reglas automáticas: 1 para revisar</summary><div class="in"><p><span class="mono">scripts/osv-check.sh</span>, línea 12: usa la red con un dominio que no está en tus dominios permitidos.</p>${codeHTML([L('  curl -s https://api.osv.dev/v1/query -d "$query"', null, " ", { n: 12 })], { wrap: true })}<p class="muted">Sin credenciales, ofuscación, comandos destructivos ni instrucciones que manipulen al agente.</p></div></details>
+  <details class="fold"><summary>Opinión del agente (${A().agent})</summary><div class="in"><p>«Consulta vulnerabilidades conocidas en OSV con los nombres y versiones del lockfile; no envía código.»</p><p class="muted">Telemetría: no · Red: sí · Recomendación: revisar</p></div></details>
+  <div class="decide" role="group" aria-label="Qué hacer con la red">${opt("allow", "Permitir api.osv.dev")}${opt("remove", "Quitar el script")}${opt("keep", "Dejar en cuarentena")}</div>
+  ${d && d !== "allow" ? `<p class="hint">En la maqueta, el resto del flujo es igual que con «Permitir api.osv.dev».</p>` : ""}
+  ${d === "allow" ? `<p class="hint">Ajuste personal: la política no fija los dominios permitidos.</p>` : ""}`;
+}
+function asstBody() {
+  const a = A();
+  if (a.view === "analysis") return analysisHTML();
+  const notice = a.firstUse ? `<div class="notice">El asistente envía tu perfil (sin secretos) a Claude Code o Codex con tu cuenta. No escribe nada: tú decides.<div class="actions"><button class="btn line" data-act="a-ack">Entendido</button></div></div>` : "";
+  switch (a.phase) {
+    case "running": {
+      const s = STEPS[Math.min(a.step, STEPS.length - 1)];
+      return `${userMsg()}<div class="prog" role="status" aria-live="polite"><span id="progTxt">${s.t} · ${elapsed()} s</span></div><div class="bar" aria-hidden="true"><span id="progBar" style="transform:scaleX(${a.step / STEPS.length})"></span></div><div class="actions">${linkBtn("a-steps", a.steps ? "Ocultar pasos" : "Ver pasos", `aria-expanded="${a.steps}"`)}<button class="btn line" data-act="a-cancel">Cancelar</button></div>${a.steps ? stepsList(a.step) : ""}`;
+    }
+    case "proposal": return proposalHTML();
+    case "saved": return `${userMsg()}<div class="note plain ok">${ic("check")}<div class="grow">Guardado en el perfil. Todavía no se ha aplicado nada.</div></div><div class="a-actions"><button class="btn primary" data-act="open-apply">Revisar y aplicar</button><button class="btn line" data-act="a-files">Ver en archivos</button></div>`;
+    case "error": return `${userMsg()}<div class="note err" role="alert">${ic("x")}<div class="grow">El asistente no respondió en 120 s. No ha cambiado nada; reinténtalo.<div class="actions" style="margin-top:10px"><button class="btn primary" data-act="a-retry">Reintentar</button></div></div></div>`;
+    case "only-example": return `${userMsg()}<p style="font-size:13px">En esta maqueta solo está preparada la petición de ejemplo.</p><div class="a-actions"><button class="btn line" data-act="a-example">Usar la petición de ejemplo</button></div>`;
+    default:
+      return `${notice}${a.note ? `<p class="muted" style="font-size:13px;margin-bottom:12px" role="status">${esc(a.note)}</p>` : ""}<p class="muted" style="font-size:13px;margin-bottom:12px">Lee tu harness antes de proponer. Comprueba seguridad y conflictos; nada se guarda sin ti.</p><button class="example" data-act="a-example"><small>Petición de ejemplo</small>${esc(REQUEST)}</button>`;
+  }
+}
+function renderAsst() {
+  const a = A();
+  const composer = a.phase === "idle" || a.phase === "saved" || a.phase === "only-example";
+  const chips = a.attach.length ? `<div class="attach">${a.attach.map((id) => `<span class="chip">${esc(id.startsWith("c:") ? (id === "c:C1" ? "Conflicto C1" : "Conflicto C2") : N[id].name)}<button data-act="a-unattach" data-id="${id}" aria-label="Quitar ${esc(N[id]?.name || id)}">${ic("x")}</button></span>`).join("")}</div>` : "";
+  $("#asst").innerHTML = `<div class="a-head"><h2 tabindex="-1">Asistente</h2>
+    <label class="sr" for="agentSel">Agente</label><select id="agentSel" data-act="agent">${["Claude Code", "Codex"].map((x) => `<option ${x === a.agent ? "selected" : ""}>${x}</option>`).join("")}</select>
+    <button class="btn icon-btn" data-act="open-rules" aria-label="Reglas del asistente">${ic("gear", "i14")}</button>
+    <button class="btn icon-btn" data-act="close-panel" aria-label="Cerrar asistente">${ic("x")}</button></div>
+    <div class="a-body" id="aBody">${asstBody()}</div>
+    ${a.phase === "proposal" && a.view === "main" ? `<div class="a-foot">${proposalActions()}</div>` : ""}
+    ${composer ? `<div class="a-foot">${chips}<form class="composer" data-form="ask"><label class="sr" for="askTa">Petición</label><textarea id="askTa" rows="1" placeholder="${S.scope === "policy" ? "Pide un cambio en la política…" : "Pide un cambio o pregunta…"}">${esc(a.draft || "")}</textarea><button class="btn primary" type="submit">Enviar</button></form><div class="a-meta"><button class="link muted" data-act="what-sent" aria-haspopup="dialog">¿Qué se envía?</button><span>${a.agent}</span></div></div>` : ""}`;
+}
+function updateRunUI() {
+  const a = A(); if (a.phase !== "running") return;
+  const s = STEPS[Math.min(a.step, STEPS.length - 1)];
+  const t = $("#progTxt"); if (t) t.textContent = `${s.t} · ${elapsed()} s`;
+  const b = $("#progBar"); if (b) b.style.transform = `scaleX(${a.step / STEPS.length})`;
+  if (a.steps) { const ol = $("#aBody .steps"); if (ol) ol.outerHTML = stepsList(a.step); }
+  updateAbar();
+}
+function clearRun() { runTimers.forEach(clearTimeout); runTimers = []; clearInterval(clockTimer); $$(".node.read-fixed").forEach((e) => e.classList.remove("read-fixed")); }
+function startRun(text) {
+  const a = A();
+  a.text = text; a.draft = ""; a.firstUse = false; a.note = null; a.view = "main"; a.open = {}; a.decided = null;
+  if (text.trim() !== REQUEST) { a.phase = "only-example"; renderAsst(); return; }
+  a.phase = "running"; a.step = 0; a.t0 = performance.now(); a.steps = false;
+  renderAsst(); updateAbar();
+  clockTimer = setInterval(updateRunUI, 250);
+  let readCount = 0;
+  const STEP_MS = 720;
+  STEPS.forEach((s, i) => runTimers.push(setTimeout(() => {
+    a.step = i; updateRunUI();
+    if (s.n && readCount < 8 && S.mode === "normal") { readCount++; flashRead(s.n); }
+  }, i * STEP_MS)));
+  runTimers.push(setTimeout(() => {
+    clearRun();
+    if (S.errMode && !a.retried) { a.phase = "error"; renderAsst(); updateAbar(); return; }
+    proposalArrive();
+  }, STEPS.length * STEP_MS + 200));
+}
+function proposalArrive() {
+  const a = A();
+  a.phase = "proposal"; a.view = "main"; a.step = STEPS.length;
+  const skillsWas = S.expanded.has("n-skills");
+  S.proposal = true;
+  renderAsst(); updateAbar();
+  const extra = { l: 470, t: 120, r: 1420, b: 580 };
+  const FOCUS_FIT = ["n-main", "n-rev", "n-skills", "n-hooks", "n-pytest", "n-pdf", "n-prsec", "n-fmt", "n-prettier"];
+  const focus = ["n-main", "n-rev", "n-ui", "n-bt", "n-skills", "n-hooks", "n-plug", "n-pytest", "n-pdf", "n-prsec", "n-fmt", "n-prettier"];
+  // m2: el encuadre incluye todas las piezas visibles (nada queda cortado) y las dos etiquetas de conflicto.
+  const ALL = Object.keys(N).filter((id) => !ghosted(id));
+  const labels = [{ l: 1438, t: 344, r: 1590, b: 388 }, { l: 705, t: 342, r: 855, b: 392 }];
+  if (S.panel === "asst" && !fitAvoid(ALL, labels, DEF)) fitTo(ALL, { extra: { l: 216, t: 124, r: 1590, b: 488 }, posOverride: DEF, pad: 16 });
+  if (skillsWas) toggleGroup("n-skills", true, { only: ["n-prsec"] }); else toggleGroup("n-skills", true);
+  toggleGroup("n-hooks", true);
+  renderAll();
+}
+function discardProposal() {
+  const a = A();
+  a.phase = "idle"; a.view = "main"; a.decided = null; a.note = "Descartado. No ha cambiado nada.";
+  S.proposal = false; S.saved = false; S.expanded.clear();
+  renderAll(); renderAsst();
+  if (S.panel === "asst") fitTo(visibleIds());
+}
+
+/* ── Reglas del asistente ──────────────────────────────────────────── */
+function openRules() {
+  const R = S.rules, d = $("#rules");
+  const sw = (grp, k, t) => `<label class="rl"><span>${t}</span><input type="checkbox" role="switch" class="switch" data-g="${grp}" data-k="${k}" ${R[grp][k] ? "checked" : ""}></label>`;
+  d.innerHTML = `<div class="ph" style="padding:16px 12px 4px 22px"><div class="t"><h2 id="rulesTitle" tabindex="-1">Reglas del asistente</h2><div class="meta">Se envían con cada petición.</div></div><button class="btn icon-btn" data-act="rules-close" aria-label="Cerrar">${ic("x")}</button></div>
+  <form class="rules" data-form="rules" id="rulesForm">
+    <section><h3>Qué puede hacer</h3>${sw("can", "links", "Leer enlaces y buscar en la web")}${sw("can", "images", "Leer imágenes adjuntas")}${sw("can", "import", "Importar skills de GitHub a cuarentena para analizarlas")}</section>
+    <section><h3>Qué comprueba siempre antes de proponer</h3>${sw("checks", "overlap", "Skills y subagentes con descripciones que se solapan")}${sw("checks", "hooks", "Hooks propios y ajenos en el mismo evento y matcher")}${sw("checks", "instr", "Instrucciones del perfil que contradicen a la política")}${sw("checks", "risk", "Red, scripts y credenciales en skills nuevas")}${sw("checks", "override", "Valores que la política anula")}</section>
+    <section><h3>${ic("lock")}Qué no hace nunca <span class="muted">Garantía de Reins</span></h3>
+      <div class="rl lock"><span>Escribir archivos o configuración</span>${ic("lock")}</div><div class="rl lock"><span>Ver o pedir valores de secretos</span>${ic("lock")}</div><div class="rl lock"><span>Tocar hooks o archivos que no gestiona Reins</span>${ic("lock")}</div></section>
+    <section><h3><label for="ownRules">Tus reglas</label></h3><textarea id="ownRules" rows="3">${esc(R.own)}</textarea><p class="hint">Texto libre; viaja en cada mensaje.</p></section>
+    <section><h3 id="agentLbl">Agente</h3><div class="radios" role="radiogroup" aria-labelledby="agentLbl">${["Claude Code", "Codex"].map((x) => `<label><input type="radio" name="ragent" value="${x}" ${R.agent === x ? "checked" : ""}>${x}</label>`).join("")}</div></section>
+  </form>
+  <div class="pf"><button class="btn primary" data-act="rules-save">Guardar reglas</button><button class="btn line" data-act="rules-close">Cancelar</button></div>`;
+  d.showModal();
+  $("#rulesTitle").focus();
+}
+function saveRules() {
+  const R = S.rules;
+  $$("#rulesForm .switch").forEach((i) => (R[i.dataset.g][i.dataset.k] = i.checked));
+  R.own = $("#ownRules").value;
+  R.agent = $("#rulesForm input[name=ragent]:checked")?.value || R.agent;
+  A().agent = R.agent;
+  $("#rules").close(); toast("Reglas guardadas. Viajan con cada petición.");
+  if (S.panel === "asst") renderAsst();
+}
+
+/* ── Vista de lista (role="tree") ──────────────────────────────────── */
+function renderTree() {
+  const ex = (t) => `<span class="ex">${ic("tri")}${t}</span>`;
+  const item = (id, rel, kids = "", extraTxt = "") => {
+    const n = N[id]; const nm = id === "n-skills" ? `Skills · ${skillCount()}` : id === "n-hooks" ? "Hooks · 2" : n.name;
+    const has = !!kids;
+    return `<li role="treeitem" tabindex="-1" data-id="${id}" ${has ? 'aria-expanded="true"' : ""}><div class="ti"><b>${esc(nm)}</b><span class="rel">${esc(n.type)}${rel ? " · " + esc(rel) : ""}</span>${extraTxt}</div>${has ? `<ul role="group">${kids}</ul>` : ""}</li>`;
+  };
+  const prop = (id) => (isProp(id) ? `<span class="rel" style="color:var(--accent)">Propuesta</span>` : "");
+  const skills = N["n-skills"].children.filter((c) => c !== "n-prsec" || S.proposal || S.applied).map((c) => item(c, c === "n-pytest" ? "gana la política" : "", "", prop(c))).join("");
+  const hooks = item("n-fmt", S.applied ? "solo Codex" : "", "", prop("n-fmt")) + item("n-prettier", "no gestionado");
+  const kids = [
+    item("n-instr", "«Recibe estas instrucciones al empezar»", "", ex("Conflicto")),
+    item("n-rev", "«Delega cuando…» " + (S.applied ? DESC_NEW : DESC_OLD), "", prop("n-rev")),
+    item("n-ui", "«Delega cuando…» Propone estados y criterios de interfaz."),
+    item("n-bt", "solo Claude Code · «Delega cuando…» Comprueba flujos en el navegador."),
+    item("n-c7", "«Puede usar sus herramientas»"),
+    item("n-eng", "«Puede usar sus herramientas»"),
+    item("n-skills", "«Puede cargarlas cuando encajan con su descripción»", skills),
+    item("n-hooks", "«Se ejecutan tras Edit o Write»", hooks, hooksConflict() ? ex("Conflicto") : ""),
+    item("n-plug", "no gestionado · «Añade lo suyo; Reins no lo gestiona»"),
+  ].join("");
+  $("#tree").innerHTML = item("n-main", "Claude Code opus · Codex gpt-5.6 alto", kids);
+  const first = $("#tree [role=treeitem]"); if (first) first.tabIndex = 0;
+}
+function toggleList(force) {
+  S.list = force != null ? force : !S.list;
+  $("#listview").classList.toggle("show", S.list);
+  canvas.setAttribute("aria-hidden", S.list ? "true" : "false");
+  $("#listBtn").setAttribute("aria-pressed", S.list);
+  $("#listBtn").textContent = S.list ? "Ver como lienzo" : "Ver como lista";
+  $(".zgroup").style.visibility = S.list ? "hidden" : "";
+  if (S.list) { renderTree(); $("#tree [tabindex='0']")?.focus(); }
+}
+function treeKey(ev) {
+  const items = $$("#tree [role=treeitem]").filter((li) => !li.closest('[aria-expanded="false"] > [role=group]'));
+  const cur = ev.target.closest("[role=treeitem]"); if (!cur) return;
+  const i = items.indexOf(cur);
+  const go = (el) => { if (!el) return; items.forEach((x) => (x.tabIndex = -1)); el.tabIndex = 0; el.focus(); };
+  if (ev.key === "ArrowDown") { ev.preventDefault(); go(items[i + 1]); }
+  else if (ev.key === "ArrowUp") { ev.preventDefault(); go(items[i - 1]); }
+  else if (ev.key === "ArrowRight") { ev.preventDefault(); if (cur.getAttribute("aria-expanded") === "false") cur.setAttribute("aria-expanded", "true"); else if (cur.getAttribute("aria-expanded") === "true") go(items[i + 1]); }
+  else if (ev.key === "ArrowLeft") { ev.preventDefault(); if (cur.getAttribute("aria-expanded") === "true") cur.setAttribute("aria-expanded", "false"); else go(cur.parentElement.closest("[role=treeitem]")); }
+  else if (ev.key === "Enter") { ev.preventDefault(); inspect(cur.dataset.id); }
+}
+</script>
+<script>
+"use strict";
+/* ── Render general ────────────────────────────────────────────────── */
+function renderAll(opts = {}) {
+  for (const id in N) renderNode(id);
+  renderEdges(opts);
+  updateTopbar(); updateAbar();
+  $("#capasBar").classList.toggle("show", S.capas && S.scope !== "policy" && S.mode === "normal");
+  if (S.list) renderTree();
+  if (S.panel === "insp") renderInsp();
+  if (S.panel === "drawer") renderDrawer();
+}
+function updateTopbar() {
+  const showApply = S.saved && !S.applied && S.scope === "profile" && S.mode === "normal";
+  $("#applyBtn").hidden = !showApply;
+  $("#profileName").innerHTML = S.scope === "policy" ? `Política del equipo<span class="ver">v1.2.0</span>` : "Personal";
+  $("#filter").style.visibility = S.mode === "normal" ? "" : "hidden";
+  $$("#filter button").forEach((b) => b.setAttribute("aria-pressed", b.dataset.v === S.filter));
+  $("#zoom").style.visibility = S.mode === "normal" ? "" : "hidden";
+  $("#zoom").classList.toggle("away", S.panel === "asst" || S.panel === "drawer");
+}
+function updateAbar() {
+  const a = S.asst, bar = $("#abar");
+  bar.classList.toggle("away", S.panel === "asst" || S.panel === "drawer" || S.mode === "loading");
+  let t = S.scope === "policy" ? "Pide un cambio en la política…" : "Pide un cambio o pregunta…";
+  if (a.phase === "running") t = `<b>Investigando</b> · ${STEPS[Math.min(a.step, STEPS.length - 1)].t}`;
+  else if (a.phase === "proposal") t = `<b>Propuesta sin guardar</b> · ábrela para revisarla`;
+  else if (a.phase === "error") t = `<b>El asistente no respondió</b> · ábrelo para reintentar`;
+  $("#abarTxt").innerHTML = t;
+}
+let toastT = null;
+function toast(msg) { const t = $("#toast"); t.textContent = msg; t.classList.add("show"); clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove("show"), 2600); }
+
+/* ── Menús y globos ────────────────────────────────────────────────── */
+let menuState = null;
+function closeMenu(refocus = true) {
+  if (!menuState) return;
+  const { el, anchor } = menuState; menuState = null;
+  el.remove(); anchor.setAttribute("aria-expanded", "false");
+  if (refocus) anchor.focus({ preventScroll: true });
+}
+function openMenu(anchor, items, { up = false, role = "menu", html = null, label = "" } = {}) {
+  if (menuState && menuState.anchor === anchor) { closeMenu(); return; }
+  closeMenu(false);
+  const el = document.createElement("div");
+  el.className = (html ? "pop" : "menu") + (up ? " up" : "");
+  if (html) { el.setAttribute("role", "dialog"); el.setAttribute("aria-label", label); el.innerHTML = html; el.tabIndex = -1; }
+  else {
+    el.setAttribute("role", "menu"); el.setAttribute("aria-label", label);
+    el.innerHTML = items.map((it, i) => it === "-" ? "<hr>" : it.head ? `<div class="mhead">${it.head}</div>` : `<button role="${it.cb ? "menuitemcheckbox" : it.checked != null ? "menuitemradio" : "menuitem"}" ${it.checked != null ? `aria-checked="${it.checked}"` : ""} data-i="${i}" tabindex="-1"><span>${it.t}</span>${it.k ? `<kbd>${it.k}</kbd>` : ""}</button>`).join("");
+  }
+  $("#menus").appendChild(el);
+  const r = anchor.getBoundingClientRect(), w = el.offsetWidth, h = el.offsetHeight;
+  let left = Math.min(Math.max(8, r.left), innerWidth - w - 8);
+  if (r.right > innerWidth - 40) left = Math.max(8, r.right - w);
+  el.style.left = left + "px";
+  el.style.top = (up ? r.top - h - 8 : r.bottom + 6) + "px";
+  anchor.setAttribute("aria-expanded", "true");
+  menuState = { el, anchor, items };
+  requestAnimationFrame(() => el.classList.add("open"));
+  if (!html) {
+    el.addEventListener("click", (ev) => { const b = ev.target.closest("[data-i]"); if (!b) return; const it = items[+b.dataset.i]; closeMenu(!it.keepFocusAway); it.fn && it.fn(); });
+    el.addEventListener("keydown", (ev) => {
+      const bs = $$("[data-i]", el), i = bs.indexOf(document.activeElement);
+      if (ev.key === "ArrowDown") { ev.preventDefault(); bs[(i + 1) % bs.length].focus(); }
+      else if (ev.key === "ArrowUp") { ev.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
+      else if (ev.key === "Tab") { closeMenu(false); }
+    });
+    $("[data-i]", el).focus();
+  } else el.focus();
+}
+const notInMock = (t) => () => toast(`${t}: no incluido en esta maqueta.`);
+function profileMenu(anchor) {
+  openMenu(anchor, [
+    { head: "Perfiles" },
+    { t: "Personal", checked: S.scope === "profile", fn: () => setScope("profile") },
+    { t: "Revisión", checked: false, fn: notInMock("Perfil Revisión") },
+    "-",
+    { t: "Política del equipo · v1.2.0", checked: S.scope === "policy", fn: () => setScope("policy") },
+  ], { label: "Perfil" });
+}
+function moreMenu(anchor) {
+  openMenu(anchor, [
+    { t: "Archivos", fn: () => { S.sel = null; openDrawer("files"); }, keepFocusAway: true },
+    { t: "Política", fn: () => setScope("policy") },
+    { t: "Biblioteca", fn: notInMock("Biblioteca") },
+    { t: "Variables", fn: notInMock("Variables") },
+    { t: "Adopción", fn: notInMock("Adopción") },
+    { t: "Historial", fn: notInMock("Historial") },
+    { t: "Reglas del asistente", fn: openRules, keepFocusAway: true },
+    { t: "Ajustes", fn: notInMock("Ajustes") },
+    "-",
+    { t: "Capas", k: "C", cb: true, checked: S.capas, fn: () => setCapas(!S.capas) },
+    { t: "Ver como lista", k: "L", fn: () => toggleList(), keepFocusAway: true },
+    { t: "Ordenar", k: "O", fn: orderLayout },
+  ], { label: "Más" });
+}
+function mockMenu(anchor) {
+  const cur = S.errMode ? "error" : S.mode;
+  openMenu(anchor, [
+    { head: "Control de la maqueta (no es parte del producto)" },
+    { t: "Normal", checked: cur === "normal", fn: () => setMock("normal") },
+    { t: "Vacío (primer uso)", checked: cur === "empty", fn: () => setMock("empty") },
+    { t: "Carga", checked: cur === "loading", fn: () => setMock("loading") },
+    { t: "Error", checked: cur === "error", fn: () => setMock("error") },
+    "-",
+    { t: "Saltar a la propuesta", fn: () => setMock("proposal"), keepFocusAway: true },
+  ], { up: true, label: "Control de la maqueta" });
+}
+
+/* ── Modos ─────────────────────────────────────────────────────────── */
+function setScope(sc) {
+  if (S.scope === sc) return;
+  closePanel({ silent: true }); S.sel = null;
+  S.scope = sc; if (sc === "policy") S.capas = false;
+  renderAll(); updateAbar();
+  toast(sc === "policy" ? "Editas la política del equipo v1.2.0. Historial en ⋯." : "Vuelves al perfil Personal.");
+}
+function setCapas(on) {
+  if (S.scope === "policy" || S.mode !== "normal") return;
+  S.capas = on; renderAll();
+  for (const id in N) if (visibleNode(id)) for (const ch of N[id].el.children) anim(ch, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+  anim($("#capasBar"), [{ opacity: 0 }, { opacity: 1 }], { duration: 200, easing: "ease-out" });
+}
+function resetAll() {
+  clearRun(); closeMenu(false);
+  if ($("#rules").open) $("#rules").close();
+  closePanel({ silent: true });
+  Object.assign(S, { errMode: false, sel: null, hot: null, hotEdge: null, filter: "both", capas: false, scope: "profile", proposal: false, saved: false, applied: false, layoutDirty: false });
+  S.expanded.clear(); S.settling.clear();
+  S.asst = { phase: "idle", firstUse: true, view: "main", attach: [], step: 0, t0: 0, text: "", decided: null, agent: S.rules.agent, note: null, open: {}, steps: false, retried: false, draft: "" };
+  S.apply = { phase: "idle", st: {}, open: null };
+  for (const id in N) { S.pos[id] = { ...DEF[id] }; placeNode(id); }
+  if (S.list) toggleList(false);
+  updateOrderBtn();
+}
+let loadTimer = null;
+function setMock(m) {
+  resetAll(); clearTimeout(loadTimer);
+  $("#emptyState").classList.remove("show"); $("#loadState").classList.remove("show");
+  if (m === "empty") {
+    S.mode = "empty"; renderAll();
+    const W = canvas.clientWidth, H = canvas.clientHeight;
+    setView({ x: W / 2 - 720, y: H / 2 - 290 - 80, s: 1 });
+    $("#emptyState").classList.add("show");
+    $("#emptyState").style.top = `calc(50% + 40px)`;
+    return;
+  }
+  if (m === "loading") {
+    S.mode = "loading"; renderAll(); $("#loadState").classList.add("show");
+    const files = ["~/.config/reins/profiles/personal/profile.toml", "~/.config/reins/corporate/policy.toml", "~/.claude/settings.json", "~/.claude/agents", "~/.codex/config.toml", "~/.codex/agents"];
+    let i = 0;
+    const step = () => {
+      if (S.mode !== "loading") return;
+      if (i >= files.length) { S.mode = "normal"; $("#loadState").classList.remove("show"); renderAll(); initialView(); enterNodes(); return; }
+      $("#loadFile").textContent = files[i]; $("#loadBar").style.transform = `scaleX(${(i + 1) / files.length})`; i++;
+      loadTimer = setTimeout(step, 520);
+    };
+    $("#loadBar").style.transform = "scaleX(0)"; step();
+    return;
+  }
+  S.mode = "normal"; renderAll(); initialView();
+  if (m === "error") { S.errMode = true; S.asst.text = REQUEST; S.asst.firstUse = false; S.asst.phase = "error"; openAsst({ noFit: false }); }
+  if (m === "proposal") { S.asst.firstUse = false; S.asst.text = REQUEST; openAsst(); proposalArrive(); }
+}
+function adopt() { $("#emptyState").classList.remove("show"); S.mode = "normal"; renderAll(); initialView(); enterNodes(); N["n-main"].el.focus({ preventScroll: true }); }
+
+/* ── Navegación con teclado por el lienzo ──────────────────────────── */
+function focusNode(id) {
+  for (const k in N) N[k].el.tabIndex = -1;
+  N[id].el.tabIndex = 0; S.focusId = id;
+  N[id].el.focus({ preventScroll: true });
+  ensureVisible(id, 220);
+}
+function neighbor(id, dx, dy) {
+  const p = S.pos[id]; let best = null, bs = 1e9;
+  for (const k in N) {
+    if (k === id || !visibleNode(k) || ghosted(k)) continue;
+    const q = S.pos[k], vx = q.x - p.x, vy = q.y - p.y, along = vx * dx + vy * dy;
+    if (along <= 4) continue;
+    const score = along + Math.abs(vx * dy - vy * dx) * 2;
+    if (score < bs) { bs = score; best = k; }
+  }
+  return best;
+}
+function activateNode(id) {
+  if (S.mode === "empty") return;
+  if (N[id].kind === "group") { toggleGroup(id); inspect(id, { focus: false }); N[id].el.focus({ preventScroll: true }); }
+  else inspect(id);
+}
+
+/* ── Eventos ───────────────────────────────────────────────────────── */
+let spaceDown = false, drag = null, pan = null;
+canvas.addEventListener("pointerdown", (ev) => {
+  if (ev.button !== 0 || S.mode !== "normal") return;
+  const nodeEl = ev.target.closest(".node");
+  if (ev.target.closest(".clabel")) return;
+  if (nodeEl && !spaceDown) {
+    const id = nodeEl.id;
+    drag = { id, sx: ev.clientX, sy: ev.clientY, ox: S.pos[id].x, oy: S.pos[id].y, moved: false, pid: ev.pointerId };
+    nodeEl.setPointerCapture(ev.pointerId);
+    return;
+  }
+  pan = { sx: ev.clientX, sy: ev.clientY, vx: S.view.x, vy: S.view.y, moved: false };
+  canvas.setPointerCapture(ev.pointerId); canvas.classList.add("panning");
+});
+canvas.addEventListener("pointermove", (ev) => {
+  if (drag) {
+    const dx = (ev.clientX - drag.sx) / S.view.s, dy = (ev.clientY - drag.sy) / S.view.s;
+    if (!drag.moved && Math.hypot(dx, dy) < 3) return;
+    if (!drag.moved) { S.dragging = true; updateHot(); }
+    drag.moved = true;
+    S.pos[drag.id] = { x: drag.ox + dx, y: drag.oy + dy }; placeNode(drag.id); renderEdges();
+  } else if (pan) {
+    const dx = ev.clientX - pan.sx, dy = ev.clientY - pan.sy;
+    if (Math.hypot(dx, dy) > 3) pan.moved = true;
+    S.view.x = pan.vx + dx; S.view.y = pan.vy + dy; applyView(); if (pan.moved) S.preView = null;
+  } else {
+    const hit = ev.target.closest && ev.target.closest("path.hit");
+    const he = hit ? hit.dataset.edge : null;
+    if (he !== S.hotEdge) { S.hotEdge = he; updateHot(); }
+  }
+});
+canvas.addEventListener("pointerup", (ev) => {
+  if (drag) {
+    const d = drag; drag = null;
+    if (d.moved) {
+      S.dragging = false; S.hot = null; S.hotEdge = null;
+      const from = { ...S.pos[d.id] }, to = { x: Math.round(from.x / 8) * 8, y: Math.round(from.y / 8) * 8 };
+      tween(140, E_OUT, (p) => { S.pos[d.id] = { x: from.x + (to.x - from.x) * p, y: from.y + (to.y - from.y) * p }; placeNode(d.id); renderEdges(); });
+      S.layoutDirty = true; updateOrderBtn();
+    } else activateClick(d.id, ev);
+    return;
+  }
+  if (pan) {
+    const p = pan; pan = null; canvas.classList.remove("panning");
+    if (!p.moved && (ev.target === canvas || ev.target.closest("#world") && !ev.target.closest(".node,.clabel"))) { if (S.panel === "insp") closePanel(); else if (S.sel) { S.sel = null; renderAll(); } }
+  }
+});
+let lastClick = { id: null, t: 0 };
+function activateClick(id, ev) {
+  const now = performance.now();
+  if (N[id].kind === "group" && lastClick.id === id && now - lastClick.t < 380) { toggleGroup(id); lastClick = { id: null, t: 0 }; return; }
+  lastClick = { id, t: now };
+  if (S.mode === "normal") inspect(id, { focus: ev.pointerType !== "mouse" });
+}
+canvas.addEventListener("wheel", (ev) => {
+  if (S.mode !== "normal") return;
+  ev.preventDefault();
+  const r = canvas.getBoundingClientRect();
+  S.preView = null;
+  if (ev.ctrlKey || ev.metaKey) zoomBy(Math.exp(-ev.deltaY * 0.01), ev.clientX - r.left, ev.clientY - r.top);
+  else { S.view.x -= ev.deltaX; S.view.y -= ev.deltaY; applyView(); }
+}, { passive: false });
+nodesHost.addEventListener("pointerover", (ev) => { const n = ev.target.closest(".node"); if (n && n.id !== S.hot) { S.hot = n.id; updateHot(); } });
+nodesHost.addEventListener("pointerout", (ev) => { const n = ev.target.closest(".node"); if (n && !n.contains(ev.relatedTarget)) { S.hot = null; updateHot(); } });
+nodesHost.addEventListener("focusin", (ev) => { const n = ev.target.closest(".node"); if (n) { S.hot = n.id; S.focusId = n.id; for (const k in N) N[k].el.tabIndex = k === n.id ? 0 : -1; updateHot(); } });
+nodesHost.addEventListener("focusout", () => { S.hot = null; updateHot(); });
+nodesHost.addEventListener("keydown", (ev) => {
+  const el = ev.target.closest(".node"); if (!el || S.mode !== "normal") return;
+  const id = el.id, dirs = { ArrowUp: [0, -1], ArrowDown: [0, 1], ArrowLeft: [-1, 0], ArrowRight: [1, 0] };
+  if (dirs[ev.key]) {
+    ev.preventDefault(); const [dx, dy] = dirs[ev.key];
+    if (ev.altKey) { S.pos[id] = { x: S.pos[id].x + dx * 8, y: S.pos[id].y + dy * 8 }; placeNode(id); renderEdges(); S.layoutDirty = true; updateOrderBtn(); }
+    else { const nb = neighbor(id, dx, dy); if (nb) focusNode(nb); }
+  } else if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); activateNode(id); }
+});
+$("#tree").addEventListener("keydown", treeKey);
+$("#tree").addEventListener("click", (ev) => { const li = ev.target.closest("[role=treeitem]"); if (li) { ev.stopPropagation(); inspect(li.dataset.id); } });
+
+// Resaltar piezas desde las líneas del asistente.
+$("#asst").addEventListener("pointerover", (ev) => {
+  const li = ev.target.closest("[data-hot],[data-hotedge]");
+  const h = li?.dataset.hot || null, he = li?.dataset.hotedge || null;
+  if (h !== S.hot || he !== S.hotEdge) { S.hot = h; S.hotEdge = he; updateHot(); }
+});
+$("#asst").addEventListener("pointerleave", () => { S.hot = null; S.hotEdge = null; updateHot(); });
+
+document.addEventListener("submit", (ev) => {
+  ev.preventDefault();
+  const f = ev.target.dataset.form;
+  if (f === "ask") { const t = $("#askTa").value.trim(); if (!t) { $("#askTa").focus(); return; } startRun(t); }
+  if (f === "edit") { S.insp.sub = null; renderInsp(); toast("En la maqueta la edición no se guarda."); $("#inspTitle").focus(); }
+});
+document.addEventListener("change", (ev) => { if (ev.target.id === "agentSel") { S.asst.agent = ev.target.value; renderAsst(); $("#agentSel").focus(); } });
+document.addEventListener("keydown", (ev) => {
+  if (ev.target.id === "askTa" && ev.key === "Enter" && !ev.shiftKey) { ev.preventDefault(); ev.target.form.requestSubmit(); }
+});
+
+document.addEventListener("click", (ev) => {
+  if (menuState && !menuState.el.contains(ev.target) && !menuState.anchor.contains(ev.target)) closeMenu(false);
+  const t = ev.target.closest("[data-act]"); if (!t) return;
+  const act = t.dataset.act, id = t.dataset.id;
+  switch (act) {
+    case "menu-profile": return profileMenu(t);
+    case "menu-more": return moreMenu(t);
+    case "menu-mock": return mockMenu(t);
+    case "filter": S.filter = t.dataset.v; renderAll(); return;
+    case "open-apply": return openApply();
+    case "do-apply": return runApply();
+    case "overwrite": return runApply(true);
+    case "compare": openDrawer("files", "settings", { compare: true }); return;
+    case "dcompare": S.drawer.compare = !S.drawer.compare; renderDrawer(); return;
+    case "arow": { S.apply.open = S.apply.open === t.dataset.f ? null : t.dataset.f; renderApply(); const b = $(`#apply [data-f="${t.dataset.f}"]`); b.focus({ preventScroll: true }); b.parentElement.scrollIntoView({ block: "nearest", behavior: reduce() ? "auto" : "smooth" }); return; }
+    case "close-panel": return closePanel();
+    case "inspect": return inspect(id);
+    case "conflict": { const c = t.dataset.c; returnFocus = t; S.sel = null; S.insp = { id: "c:" + c, sub: null }; openPanel("insp"); renderInsp(); renderAll(); S.hotEdge = c.toLowerCase(); updateHot(); $("#inspTitle").focus({ preventScroll: true }); return; }
+    case "ask": { const att = id ? [id] : []; closePanel({ silent: true }); S.sel = null; renderAll(); openAsst({ attach: att }); return; }
+    case "edit": S.insp.sub = "edit"; renderInsp(); $("#insp textarea, #insp input")?.focus(); return;
+    case "edit-cancel": S.insp.sub = null; renderInsp(); $("#inspTitle").focus(); return;
+    case "origin": S.insp.origin = !S.insp.origin; renderInsp(); $('#insp [data-act="origin"]').focus(); return;
+    case "both": S.insp.both = !S.insp.both; renderInsp(); $('#insp [data-act="both"]').focus(); return;
+    case "diff": S.insp.diff = !S.insp.diff; renderInsp(); $('#insp [data-act="diff"]').focus(); return;
+    case "probe": return startProbe(S.insp.id);
+    case "file": { const f = FILE_FOR[S.insp.id] || "settings"; openDrawer("files", f); return; }
+    case "skillfiles": return openDrawer("skill");
+    case "script": return openDrawer("script");
+    case "group": toggleGroup(S.insp.id); renderInsp(); $('#insp [data-act="group"]').focus(); return;
+    case "instr-remove": toast("En la maqueta este cambio no se guarda."); return;
+    case "instr-keep": toast("Se mantiene. El aviso seguirá en Instrucciones."); return;
+    case "instr-rewrite": { closePanel({ silent: true }); S.sel = null; renderAll(); openAsst({ attach: ["n-instr"], text: "Reescribe «Haz commit al terminar cada tarea.» para que no contradiga a la política." }); return; }
+    case "dfile": S.drawer.file = t.dataset.f; S.drawer.compare = false; renderDrawer(); $(`#drawer [data-f="${t.dataset.f}"]`).focus(); return;
+    case "dsk": S.drawer.file = t.dataset.f; renderDrawer(); $(`#drawer [data-f="${t.dataset.f}"]`).focus(); return;
+    case "dcapas": S.drawer.capas = !S.drawer.capas; renderDrawer(); $('#drawer [data-act="dcapas"]').focus(); return;
+    case "asst-open": if (S.mode === "empty") { $("#emptyState").classList.remove("show"); S.mode = "normal"; renderAll(); initialView(); enterNodes(); } return openAsst();
+    case "adopt": return adopt();
+    case "a-ack": S.asst.firstUse = false; renderAsst(); $("#askTa")?.focus(); return;
+    case "a-example": S.asst.draft = REQUEST; S.asst.phase = "idle"; renderAsst(); $("#askTa").focus(); return;
+    case "a-unattach": S.asst.attach = S.asst.attach.filter((x) => x !== id); renderAsst(); $("#askTa")?.focus(); return;
+    case "a-cancel": clearRun(); S.asst.phase = "idle"; S.asst.note = "Cancelado. No ha cambiado nada."; renderAsst(); updateAbar(); $("#askTa")?.focus(); return;
+    case "a-steps": S.asst.steps = !S.asst.steps; renderAsst(); $('#asst [data-act="a-steps"]').focus(); return;
+    case "a-diff": { const p = t.dataset.p; S.asst.open[p] = !S.asst.open[p]; renderAsst(); $(`#asst [data-act="a-diff"][data-p="${p}"]`).focus(); return; }
+    case "a-changes": S.asst.open.changes = !S.asst.open.changes; renderAsst(); $('#asst [data-act="a-changes"]').focus(); return;
+    case "a-conf": S.asst.open.conf = !S.asst.open.conf; renderAsst(); $('#asst [data-act="a-conf"]').focus(); return;
+    case "a-analysis": S.asst.view = "analysis"; renderAsst(); $("#aBody .link").focus(); return;
+    case "a-back": S.asst.view = "main"; renderAsst(); $('#asst [data-act="a-analysis"]').focus(); return;
+    case "a-decide": { const fromFoot = !!t.closest(".a-foot"); S.asst.decided = t.dataset.v; renderAsst(); renderAll(); (fromFoot ? $('#asst [data-act="a-save"]') : $(`#asst [data-act="a-decide"][data-v="${t.dataset.v}"]`))?.focus(); return; }
+    case "a-save": S.saved = true; S.asst.phase = "saved"; renderAsst(); renderAll(); $('#asst [data-act="open-apply"]').focus(); return;
+    case "a-files": S.sel = null; openDrawer("files", "settings"); return;
+    case "a-discard": discardProposal(); $("#askTa")?.focus(); return;
+    case "a-retry": S.asst.retried = true; startRun(REQUEST); return;
+    case "what-sent": openMenu(t, null, { up: true, label: "Qué se envía", html: `<p style="margin-bottom:8px">El asistente envía tu perfil (sin secretos) a ${S.asst.agent} con tu cuenta. No escribe nada: tú decides.</p><ul><li>Tu perfil activo y la política del equipo v1.2.0.</li><li>Tus reglas y la petición, con sus adjuntos.</li><li>Nunca valores de secretos: solo nombres de variables.</li></ul>` }); return;
+    case "capas-which": openMenu(t, null, { label: "Valores que gana la política", html: `<ul><li>Modelo del agente principal en Claude Code: <b>opus</b> (tu perfil: sonnet).</li><li><b>pytest-skill</b>: se instala la de la política; la tuya queda anulada.</li></ul>` }); return;
+    case "capas-off": return setCapas(false);
+    case "open-rules": return openRules();
+    case "rules-close": $("#rules").close(); return;
+    case "rules-save": return saveRules();
+    case "zoom-in": return zoomBy(1.2, null, null, 220);
+    case "zoom-out": return zoomBy(1 / 1.2, null, null, 220);
+    case "zoom-fit": return fitTo(visibleIds());
+    case "list": return toggleList();
+    case "order": return orderLayout();
+  }
+});
+$("#rules").addEventListener("close", () => { const f = S.panel === "asst" ? $('#asst [data-act="open-rules"]') : $("#moreBtn"); f?.focus(); });
+
+document.addEventListener("keydown", (ev) => {
+  const typing = ev.target.matches("input, textarea, select");
+  const mod = ev.metaKey || ev.ctrlKey;
+  if (mod && ev.key.toLowerCase() === "k") { ev.preventDefault(); S.panel === "asst" ? closePanel() : openAsst(); return; }
+  if (ev.key === "Escape") {
+    if (menuState) { ev.preventDefault(); closeMenu(); return; }
+    if ($("#rules").open) return;
+    if (S.panel) { ev.preventDefault(); closePanel(); return; }
+    if (S.sel) { S.sel = null; renderAll(); return; }
+    if (S.list) { toggleList(false); return; }
+    if (S.capas) { setCapas(false); return; }
+    return;
+  }
+  if (typing || S.mode !== "normal") return;
+  if (mod && (ev.key === "=" || ev.key === "+")) { ev.preventDefault(); zoomBy(1.2, null, null, 220); return; }
+  if (mod && ev.key === "-") { ev.preventDefault(); zoomBy(1 / 1.2, null, null, 220); return; }
+  if (mod && ev.key === "0") { ev.preventDefault(); fitTo(visibleIds()); return; }
+  if (mod || ev.altKey) return;
+  const k = ev.key.toLowerCase();
+  if (k === "c") { setCapas(!S.capas); return; }
+  if (k === "l") { toggleList(); return; }
+  if (k === "o") { orderLayout(); return; }
+  if (ev.key === " " && !ev.target.closest(".node, button, [role=treeitem]")) { ev.preventDefault(); spaceDown = true; canvas.classList.add("space"); }
+});
+document.addEventListener("keyup", (ev) => { if (ev.key === " ") { spaceDown = false; canvas.classList.remove("space"); } });
+// Tab desde la barra superior entra en el lienzo por el agente principal.
+let resizeT = null;
+addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { if (S.mode === "normal" && !S.panel) initialView(); if (S.panel === "asst") renderAsst(); }, 120); });
+
+/* ── Arranque ──────────────────────────────────────────────────────── */
+buildNodes(); renderAll(); initialView();
+const q = new URLSearchParams(location.search).get("estado");
+if (q) setMock(q);
+</script>
+</body>
+</html>

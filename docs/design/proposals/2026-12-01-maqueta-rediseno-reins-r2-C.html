@@ -1,0 +1,1968 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reins · Maqueta ronda 2 · Camino C «Capas»</title>
+<!--
+  Maqueta navegable del camino C (ronda 2). Autocontenida: sin red, sin fuentes externas,
+  sin imágenes. Especificación: 2026-12-01-explorar-rediseno-reins-r2-caminos.md (§1 y C).
+  Todo el contenido es de ejemplo; no es código de producción.
+-->
+<style>
+:root{
+  --sky:#c3d7e5; --surface:#d0e0eb; --sage:#cfd3cb; --sand:#e6dccd; --paper:#f6f9fb;
+  --ink:#141414; --muted:#4a5068; --accent:#0f5257; --accent-ink:#ffffff;
+  --err:#a12626; --ok:#1c6138; --warn:#754b0d; --info:#265499;
+  --line:rgb(20 20 20 / .16); --line-2:rgb(20 20 20 / .28);
+  --r-card:20px; --r-node:12px; --r-ctl:8px; --r-paper:6px;
+  --fast:120ms; --base:220ms; --slow:360ms; --zoom:420ms;
+  --e-out:cubic-bezier(.2,.8,.2,1); --e-io:cubic-bezier(.4,0,.2,1); --e-zoom:cubic-bezier(.3,.7,.1,1);
+  --font:"Instrument Sans","Helvetica Neue",Helvetica,Arial,system-ui,sans-serif;
+  --mono:"DM Mono",ui-monospace,"SF Mono",Menlo,monospace;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{font:400 14px/1.45 var(--font);color:var(--ink);background:var(--sky);overflow:hidden;
+  -webkit-font-smoothing:antialiased}
+button,input,select,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none !important}
+:focus{outline:none}
+:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.mono{font-family:var(--mono);font-size:13px}
+.muted{color:var(--muted)}
+svg.i{width:14px;height:14px;flex:none;vertical-align:-2px}
+
+/* ---------- Marco ---------- */
+.app{display:grid;grid-template-columns:200px minmax(0,1fr) auto;height:100vh}
+.rail{background:var(--surface);display:flex;flex-direction:column;padding:16px 12px 12px;gap:4px;min-height:0}
+.brand{font-weight:600;font-size:16px;padding:4px 8px 12px}
+.btn{display:inline-flex;align-items:center;gap:6px;border:1px solid transparent;border-radius:var(--r-ctl);
+  padding:0 12px;height:32px;background:none;white-space:nowrap;
+  transition:background-color var(--fast) var(--e-out),border-color var(--fast) var(--e-out),color var(--fast) var(--e-out)}
+.btn:hover{background:rgb(20 20 20 / .06)}
+.btn.primary{background:var(--accent);color:var(--accent-ink);font-weight:600}
+.btn.primary:hover{background:#0b4347}
+.btn.primary:disabled{background:rgb(15 82 87 / .35);color:#fff;cursor:not-allowed}
+.btn.outline{border-color:var(--muted)}
+.btn.small{height:28px;padding:0 10px;font-size:13px}
+.btn.link{padding:0 4px;height:auto;min-height:24px;color:var(--accent);font-weight:600;text-decoration:underline;text-underline-offset:3px}
+.btn.link:hover{background:none;color:#0b4347}
+.btn.danger{border-color:var(--err);color:var(--err)}
+.profile-btn{justify-content:space-between;width:100%;margin-bottom:12px;background:rgb(246 249 251 / .55);border-color:var(--line)}
+.nav{display:flex;flex-direction:column;gap:2px}
+.nav .btn{justify-content:flex-start;width:100%}
+.nav .btn[aria-current="page"]{background:rgb(246 249 251 / .7);font-weight:600}
+.rail-foot{margin-top:auto;display:flex;flex-direction:column;gap:6px}
+.rail-foot .btn{width:100%;justify-content:space-between}
+.kbd{font-family:var(--mono);font-size:12px;opacity:.85}
+
+.menu{position:absolute;z-index:40;background:var(--paper);border:1px solid var(--line-2);border-radius:var(--r-ctl);
+  padding:6px;min-width:200px;box-shadow:0 8px 24px rgb(20 20 20 / .14)}
+.menu button{display:flex;width:100%;align-items:center;gap:8px;border:0;background:none;text-align:left;
+  padding:7px 10px;border-radius:6px}
+.menu button:hover,.menu button:focus-visible{background:rgb(20 20 20 / .06)}
+.menu hr{border:0;border-top:1px solid var(--line);margin:6px 4px}
+.menu .note{font-size:12px;color:var(--muted);padding:4px 10px 6px}
+
+.main{display:flex;flex-direction:column;min-width:0;min-height:0}
+.crumbbar{height:56px;flex:none;display:flex;align-items:center;gap:12px;padding:0 24px 0 28px}
+.crumbs{display:flex;align-items:center;gap:4px;min-width:0;flex:1;font-size:16px}
+.crumbs button{border:0;background:none;padding:4px 6px;border-radius:6px;color:var(--muted);white-space:nowrap}
+.crumbs button:hover{background:rgb(20 20 20 / .06);color:var(--ink)}
+.crumbs [aria-current]{color:var(--ink);font-weight:600;padding:4px 6px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.crumbs .sep{color:var(--muted)}
+.bar-actions{display:flex;align-items:center;gap:8px}
+.stage{position:relative;flex:1;min-height:0}
+.view{position:absolute;inset:0}
+.foot{height:30px;flex:none;display:flex;align-items:center;justify-content:space-between;padding:0 24px 0 28px;
+  font-size:12px;color:var(--muted)}
+.mockctl{display:flex;align-items:center;gap:6px;border:1px dashed var(--muted);border-radius:6px;padding:1px 4px 1px 8px}
+.mockctl select{border:0;background:none;font-size:12px;height:24px;color:var(--ink)}
+
+/* ---------- Altura 1 · Capas ---------- */
+#v-layers{container-type:inline-size;display:flex;flex-direction:column;align-items:center;justify-content:center;padding:0 32px 24px;overflow:auto}
+.lrow{position:relative;display:flex;align-items:center;gap:var(--gx)}
+.lrow{--gx:clamp(32px,5cqw,72px);--cw:clamp(200px,22cqw,280px)}
+.lcol{display:flex;flex-direction:column;gap:24px;position:relative;z-index:1}
+.lrow>.lcard{z-index:1}
+.lcard{position:relative;width:var(--cw);height:160px;border-radius:var(--r-card);padding:20px clamp(18px,2cqw,24px);
+  display:flex;flex-direction:column;gap:4px}
+.lcard.policy{background:var(--sage)}
+.lcard.profile{background:var(--sand)}
+.lcard.eff{background:var(--sky);border:1px solid var(--muted);height:224px}
+.lcard .go{margin-top:auto;align-self:flex-start;color:var(--accent);font-weight:600;font-size:13px;position:relative;z-index:0;pointer-events:none}
+.lcard .go-btn{margin-top:auto;align-self:flex-start;pointer-events:none;position:relative;z-index:0}
+.lcard .exc+.go-btn{margin-top:10px}
+.lcard:has(.lcard-hit:hover){box-shadow:inset 0 0 0 1.5px var(--accent)}
+.lcard:has(.lcard-hit:hover) .go{text-decoration:underline;text-underline-offset:3px}
+.lcard:has(.lcard-hit:hover) .go-btn.primary{background:#0b4347}
+.lcard.client{width:clamp(140px,15cqw,190px);height:76px;padding:14px 18px;border:1px solid var(--line-2);border-radius:14px}
+.lcard h2{margin:0;font-size:clamp(19px,1.8cqw,22px);line-height:1.2;font-weight:600}
+.lcard.client h2{font-size:16px}
+.lcard p{margin:0;color:var(--muted)}
+.lcard-hit{position:absolute;inset:0;border:0;background:none;border-radius:inherit;z-index:1}
+.lcard-hit:hover{background:rgb(20 20 20 / .035)}
+.lcard .exc{margin-top:auto;display:flex;align-items:center;gap:6px;font-size:13px;position:relative;z-index:2}
+.lcard .exc.warn{color:var(--warn)}
+.mark{white-space:nowrap;border:1.5px dashed var(--accent);background:rgb(246 249 251 / .6);color:var(--accent);font-weight:600;
+  border-radius:999px;padding:3px 10px;font-size:13px}
+.mark:hover{background:var(--paper)}
+.lcard.hole{background:none;border:1.5px dashed var(--muted)}
+.lcard.hole p{color:var(--ink)}
+.lcard .fill{position:absolute;inset:0;border-radius:inherit;background:var(--sage);z-index:0}
+.lcard>*:not(.fill){position:relative}
+.lcard>.lcard-hit{position:absolute}
+.lcard.loading p{color:var(--muted)}
+.unions{position:absolute;inset:0;overflow:visible;pointer-events:none;z-index:0}
+.unions .u{fill:none;stroke:var(--muted);stroke-width:1.25}
+.unions .u.prop{stroke:var(--accent);stroke-dasharray:6 5;stroke-width:1.5}
+.unions .hit{fill:none;stroke:transparent;stroke-width:18;pointer-events:stroke;cursor:help}
+.unions .hit:focus-visible{stroke:rgb(15 82 87 / .22);outline:none}
+.unions .trace{fill:none;stroke:var(--accent);stroke-width:2;stroke-linecap:round;opacity:0}
+.ulabel{position:absolute;z-index:3;transform:translate(-50%,-50%);background:var(--paper);border:1px solid var(--line-2);
+  border-radius:10px;padding:3px 10px;font-size:12px;width:max-content;pointer-events:none;opacity:0;
+  transition:opacity var(--fast) var(--e-out)}
+.ulabel.on{opacity:1}
+.diffline{margin-top:28px;display:flex;align-items:center;gap:8px}
+.cmp{margin-top:16px;display:grid;grid-template-columns:auto 1fr 1fr;gap:0;border-radius:14px;overflow:hidden;
+  min-width:min(620px,100%);font-size:14px}
+.cmp>div{padding:10px 16px}
+.cmp .h{font-weight:600}
+.cmp .pol{background:var(--sage)} .cmp .pro{background:var(--sand)}
+.cmp .k{color:var(--muted);background:rgb(246 249 251 / .5)}
+.cmp s{color:var(--muted)}
+.loadline{margin-top:28px;color:var(--muted);min-height:20px}
+
+/* ---------- Altura 2 · Campo con el grafo ---------- */
+.field{position:absolute;inset:4px 24px 12px 24px;border-radius:var(--r-card);overflow:hidden}
+.field.f-eff{background:var(--sky);border:1px solid var(--muted)}
+.field.f-profile{background:var(--sand)}
+.field.f-policy{background:var(--sage)}
+.zshell{position:absolute;inset:0;pointer-events:none}
+.zshell.zooming{filter:drop-shadow(0 16px 48px rgb(20 20 20 / .12))}
+.zshell>*{pointer-events:auto}
+.fhead{position:absolute;top:0;left:0;right:0;height:60px;display:flex;align-items:center;gap:12px;padding:0 20px;z-index:5}
+.fname{font-weight:600;font-size:16px}
+.fhead .spacer{flex:1}
+.seg{display:inline-flex;border:1px solid var(--muted);border-radius:var(--r-ctl);overflow:hidden;background:rgb(246 249 251 / .5)}
+.seg button{border:0;background:none;height:28px;padding:0 10px;font-size:13px}
+.seg button+button{border-left:1px solid var(--line-2)}
+.seg button[aria-pressed="true"]{background:var(--accent);color:#fff;font-weight:600}
+.ftools{position:absolute;right:14px;bottom:12px;display:flex;gap:6px;z-index:5;align-items:center}
+.ftools .btn{background:rgb(246 249 251 / .65);border-color:var(--line-2)}
+.ftools .pct{min-width:52px;justify-content:center}
+.canvas{position:absolute;inset:0;overflow:hidden;cursor:default;touch-action:none}
+.canvas.panning{cursor:grabbing}
+.world{position:absolute;left:0;top:0;transform-origin:0 0}
+.edges{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.edge{fill:none;stroke:var(--muted);stroke-width:1;opacity:.6;transition:opacity var(--fast) var(--e-out)}
+.edge.grp{stroke-dasharray:2 3}
+.edge.conf{stroke:var(--warn);stroke-width:1.5;stroke-dasharray:5 4;opacity:1}
+.edge.out,.elabel.out{opacity:.25 !important}
+.edges.focusing .edge{opacity:.18}
+.edges.focusing .edge.on{opacity:1}
+.edge-hit{fill:none;stroke:transparent;stroke-width:12;pointer-events:stroke;cursor:help}
+.edge.hover{opacity:1 !important;stroke-width:1.5}
+.elabel{position:absolute;transform:translate(-50%,-50%);background:var(--paper);border:1px solid var(--line-2);border-radius:999px;
+  padding:2px 10px;font-size:12px;max-width:230px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  pointer-events:none;opacity:0;transition:opacity var(--fast) var(--e-out);z-index:4}
+.elabel.on{opacity:1}
+.elabel.conf{opacity:1;border-color:var(--warn);color:var(--warn);display:flex;align-items:center;gap:5px;font-weight:600}
+.dim-other .elabel.conf{opacity:.35}
+.dim-other .elabel.conf.on{opacity:1}
+.node{position:absolute;display:flex;flex-direction:column;justify-content:center;text-align:left;background:var(--paper);
+  border:1px solid var(--line-2);border-radius:var(--r-node);padding:0;overflow:hidden;z-index:2;
+  transition:opacity var(--fast) var(--e-out),border-color var(--fast) var(--e-out)}
+.node .body{display:flex;flex-direction:column;justify-content:center;padding:6px 12px;flex:1;min-height:0}
+.node .nm{font-size:14px;font-weight:600;line-height:1.25;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.node .sub{font-size:12px;color:var(--muted);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;
+  display:flex;align-items:center;gap:4px}
+.node .sub.warn{color:var(--warn)}
+.node .sub.prop{color:var(--accent);font-weight:600}
+.node:hover{border-color:var(--muted)}
+.node.dragging{z-index:6;cursor:grabbing;box-shadow:0 8px 20px rgb(20 20 20 / .12)}
+.node.proposal{border:1.5px dashed var(--accent)}
+.node.ghost{background:rgb(246 249 251 / .4);border-color:var(--line)}
+.node.ghost .nm{color:var(--muted)}
+.node.foreign{background:rgb(246 249 251 / .45);border:1px dotted var(--muted)}
+.node.main .nm{font-size:15px}
+.node.out{opacity:.3}
+.strip{height:18px;flex:none;display:flex;align-items:center;padding:0 12px;font-size:11px;line-height:1;color:var(--ink);
+  border-bottom:1px solid var(--line)}
+.strip.policy{background:var(--sage)} .strip.profile{background:var(--sand)}
+.strip.pp{background:linear-gradient(90deg,var(--sage) 50%,var(--sand) 50%)}
+.strip.pf{background:linear-gradient(90deg,var(--sand) 50%,transparent 50%)}
+.strip.foreign{background:transparent;border-bottom:1px dotted var(--muted)}
+.tip{position:absolute;z-index:30;max-width:280px;background:var(--ink);color:#fff;font-size:13px;border-radius:8px;
+  padding:6px 10px;pointer-events:none;opacity:0;transform:translateY(2px);
+  transition:opacity var(--fast) var(--e-out),transform var(--fast) var(--e-out)}
+.tip.on{opacity:1;transform:none}
+.listview{position:absolute;inset:60px 20px 56px;overflow:auto;background:var(--paper);border-radius:var(--r-paper);padding:12px 8px;z-index:4}
+.listview ul{list-style:none;margin:0;padding:0 0 0 18px}
+.listview>ul{padding-left:0}
+.listview li>div{padding:6px 10px;border-radius:6px}
+.listview li>div:focus-visible{outline-offset:-2px}
+.listview li>div.cur{background:rgb(20 20 20 / .06)}
+.listview .rel{color:var(--muted);font-size:13px}
+
+/* ---------- Altura 3 · Pieza ---------- */
+.pview{position:absolute;inset:4px 24px 12px 24px;border-radius:var(--r-card);overflow:hidden;display:grid;
+  grid-template-columns:minmax(320px,1fr) minmax(0,1.1fr)}
+.pview.f-eff{background:var(--sky);border:1px solid var(--muted)}
+.pview.f-profile{background:var(--sand)}
+.pview.f-policy{background:var(--sage)}
+.pleft{padding:24px 28px;overflow:auto;display:flex;flex-direction:column;gap:16px;min-width:0}
+.pleft .fieldname{font-size:12px;color:var(--muted)}
+.pleft h2{margin:0;font-size:22px;font-weight:600;line-height:1.2}
+.ondemand{display:flex;gap:4px;flex-wrap:wrap;margin-left:-4px}
+.band{display:flex;align-items:center;gap:8px;flex-wrap:wrap;border:1px solid var(--warn);color:var(--warn);background:rgb(246 249 251 / .55);
+  border-radius:var(--r-ctl);padding:8px 12px;font-weight:600}
+.band.info{border-color:var(--accent);color:var(--accent)}
+.band .btn{margin-left:auto}
+.band .grow{flex:1;min-width:160px}
+.reveal{background:rgb(246 249 251 / .6);border-radius:var(--r-ctl);padding:10px 12px;font-size:13px}
+.two{display:grid;gap:8px}
+.two .who{font-size:12px;color:var(--muted)}
+.two u{text-decoration-color:var(--warn);text-decoration-thickness:2px;text-underline-offset:3px}
+.form{display:grid;gap:12px}
+.fl{display:grid;gap:4px}
+.fl>span{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px}
+.inp{width:100%;border:1px solid var(--muted);border-radius:var(--r-ctl);background:var(--paper);padding:7px 10px;min-height:34px}
+textarea.inp{resize:vertical;line-height:1.45}
+.inp[readonly],.inp:disabled{background:rgb(246 249 251 / .5);color:var(--muted)}
+.pair{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.locked{display:flex;align-items:center;gap:6px;min-height:34px;padding:0 10px;border:1px dashed var(--line-2);border-radius:var(--r-ctl)}
+.locked s{color:var(--muted)}
+.pactions{display:flex;gap:8px;flex-wrap:wrap;margin-top:auto;padding-top:8px}
+.pright{margin:12px 12px 12px 0;background:var(--paper);border-radius:var(--r-paper);display:flex;flex-direction:column;min-width:0;min-height:0}
+.tabs{display:flex;align-items:center;gap:2px;padding:8px 10px 0;border-bottom:1px solid var(--line);flex-wrap:wrap}
+.tabs button[role="tab"]{border:0;background:none;padding:6px 10px 8px;font-family:var(--mono);font-size:13px;color:var(--muted);
+  border-bottom:2px solid transparent;margin-bottom:-1px}
+.tabs button[aria-selected="true"]{color:var(--ink);border-bottom-color:var(--accent)}
+.tabs .spacer{flex:1}
+.switch{display:inline-flex;align-items:center;gap:8px;font-size:13px;padding:4px 0 8px}
+.switch input{width:30px;height:18px;appearance:none;border-radius:999px;background:var(--line-2);position:relative;margin:0;cursor:pointer;
+  transition:background-color var(--fast) var(--e-out)}
+.switch input::after{content:"";position:absolute;top:2px;left:2px;width:14px;height:14px;border-radius:50%;background:#fff;
+  transition:transform var(--fast) var(--e-out)}
+.switch input:checked{background:var(--accent)}
+.switch input:checked::after{transform:translateX(12px)}
+.switch input:disabled{opacity:.5;cursor:not-allowed}
+.code{flex:1;overflow:auto;padding:10px 0 16px;font-family:var(--mono);font-size:13px;line-height:1.6}
+.ln{display:grid;grid-template-columns:42px 18px minmax(0,1fr) auto;align-items:start;padding-right:12px;position:relative}
+.ln .n{color:var(--muted);text-align:right;padding-right:10px;user-select:none;font-size:12px;line-height:20.8px}
+.ln .sg{color:var(--muted);user-select:none}
+.ln .t{white-space:pre-wrap;word-break:break-word}
+.ln.add{background:rgb(15 82 87 / .1)} .ln.add .sg{color:var(--accent);font-weight:600}
+.ln.del{background:rgb(161 38 38 / .08)} .ln.del .t{text-decoration:line-through;text-decoration-color:rgb(161 38 38 / .6)} .ln.del .sg{color:var(--err)}
+.ln.hl{background:rgb(117 75 13 / .1)}
+.ln .lay{font-family:var(--font);font-size:11px;border-radius:999px;padding:1px 8px;margin-left:8px;align-self:center}
+.ln .lay.policy{background:var(--sage)} .ln .lay.profile{background:var(--sand)}
+.ln .from{opacity:0;font-family:var(--font);font-size:12px;border:1px solid var(--line-2);background:var(--paper);border-radius:6px;
+  padding:0 8px;height:22px;margin-left:8px;transition:opacity var(--fast) var(--e-out)}
+.ln:hover .from,.ln .from:focus-visible{opacity:1}
+.ln-note{display:flex;align-items:center;gap:6px;color:var(--warn);font-family:var(--font);font-size:12px;font-weight:600;padding:2px 0 6px 60px}
+.mdcard{margin:12px 16px;border:1px solid var(--line);border-radius:var(--r-paper);padding:10px 12px;font-family:var(--font);font-size:13px;display:grid;gap:4px}
+.mdcard b{font-weight:600}
+.mdbody{padding:0 16px;font-family:var(--font);font-size:14px}
+.mdbody h3{font-size:16px;margin:8px 0}
+.mdbody ol{margin:0;padding-left:20px}
+.empty-paper{padding:24px;color:var(--muted);font-family:var(--font)}
+
+/* ---------- Destinos ---------- */
+.dest{overflow:auto;padding:4px 24px 24px}
+.files-cols{display:grid;grid-template-columns:1fr 1fr;gap:16px;max-width:1040px;margin:0 auto}
+.paper{background:var(--paper);border-radius:var(--r-paper);padding:16px}
+.paper h2{margin:0;font-size:16px;font-weight:600}
+.paper .root{font-family:var(--mono);font-size:12px;color:var(--muted);margin:2px 0 10px}
+.flist{list-style:none;margin:0;padding:0}
+.flist button{display:flex;align-items:center;gap:8px;width:100%;border:0;background:none;text-align:left;padding:7px 8px;border-radius:6px;
+  font-family:var(--mono);font-size:13px}
+.flist button:hover{background:rgb(20 20 20 / .05)}
+.flist .tag{margin-left:auto;font-family:var(--font);font-size:12px}
+.tag.prop{color:var(--accent);font-weight:600;border:1px dashed var(--accent);border-radius:999px;padding:0 8px}
+.dest-top{display:flex;align-items:center;justify-content:flex-end;max-width:1040px;margin:0 auto 12px;gap:12px;min-height:28px}
+.fileview{max-width:1040px;margin:0 auto;display:flex;flex-direction:column;min-height:calc(100% - 8px)}
+.fileview .paper{padding:0;display:flex;flex-direction:column;flex:1;min-height:420px}
+.fileview .fhd{display:flex;align-items:center;gap:12px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.fileview .fhd .p{font-family:var(--mono);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+
+.changes{max-width:760px;margin:0 auto}
+.cgroup{margin-bottom:16px}
+.cgroup h2{font-size:14px;font-weight:600;margin:0 0 6px;color:var(--muted)}
+.crow{border-top:1px solid var(--line)}
+.crow:first-of-type{border-top:0}
+.crow>button{display:grid;grid-template-columns:96px minmax(0,1fr) auto;align-items:center;gap:12px;width:100%;border:0;background:none;
+  padding:10px 4px;text-align:left}
+.crow>button:hover{background:rgb(20 20 20 / .03)}
+.crow .verb{font-size:13px;font-weight:600}
+.crow .f{font-family:var(--mono);font-size:13px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.crow .st{font-size:12px;color:var(--muted);display:flex;align-items:center;gap:6px;white-space:nowrap}
+.crow .st.ok{color:var(--ok)} .crow .st.err{color:var(--err)}
+.crow .diff{padding:0 0 10px}
+.crow .diff .code{padding:6px 0;background:rgb(20 20 20 / .025);border-radius:6px;max-height:280px}
+.cfoot{display:flex;align-items:center;gap:12px;margin-top:16px;flex-wrap:wrap}
+.cfoot .note{color:var(--muted);flex:1;min-width:240px}
+.alert{display:flex;gap:10px;align-items:flex-start;border:1px solid var(--err);color:var(--err);background:var(--paper);border-radius:var(--r-ctl);
+  padding:10px 12px;margin-bottom:14px}
+.alert .acts{display:flex;gap:8px;margin-top:8px;flex-wrap:wrap}
+.alert p{margin:0;color:var(--ink)}
+.alert b{color:var(--err)}
+
+.rules{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:20px;max-width:1040px;margin:0 auto}
+.rcol{display:flex;flex-direction:column;gap:14px}
+.rcol>h2{margin:0 0 -4px;font-size:16px;font-weight:600}
+.rcard{border-radius:14px;padding:14px 16px}
+.rcard.sand{background:var(--sand)} .rcard.sage{background:var(--sage)}
+.rcard h3{margin:0 0 6px;font-size:14px;font-weight:600;display:flex;align-items:center;gap:6px}
+.rline{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
+.rline:first-of-type{border-top:0}
+.rline.lock{color:var(--ink)}
+.rline .lk{display:flex;align-items:center;gap:6px;color:var(--muted);font-size:12px;white-space:nowrap}
+.radio{display:flex;gap:16px;padding-top:4px}
+.radio label{display:flex;align-items:center;gap:6px}
+.radio input{accent-color:var(--accent)}
+
+.lib{max-width:760px;margin:0 auto}
+.lib .row{display:grid;grid-template-columns:180px minmax(0,1fr) auto;gap:12px;align-items:center;padding:10px 4px;border-top:1px solid var(--line);
+  width:100%;border-left:0;border-right:0;border-bottom:0;background:none;text-align:left}
+.lib .row:first-child{border-top:0}
+.lib .row:hover{background:rgb(20 20 20 / .03)}
+.lib .row b{font-weight:600}
+.qtag{display:inline-flex;align-items:center;gap:4px;font-size:12px;color:var(--ink)}
+
+/* ---------- Asistente ---------- */
+.assist{width:380px;background:var(--surface);border-left:1px solid var(--line);display:flex;flex-direction:column;min-height:0}
+.ahead{display:flex;align-items:center;gap:4px;padding:12px 10px 4px 16px}
+.ahead h2{margin:0;font-size:16px;font-weight:600;flex:1}
+.iconbtn{width:32px;height:32px;display:inline-grid;place-items:center;border:0;background:none;border-radius:8px}
+.iconbtn:hover{background:rgb(20 20 20 / .06)}
+.where{padding:0 16px 10px;font-size:13px;color:var(--muted);border-bottom:1px solid var(--line)}
+.abody{flex:1;overflow:auto;padding:14px 16px;display:flex;flex-direction:column;gap:14px}
+.notice{font-size:13px;background:rgb(246 249 251 / .6);border-radius:10px;padding:10px 12px}
+.notice .btn{margin-top:6px}
+.sugg{border:1px solid var(--line-2);background:rgb(246 249 251 / .5);border-radius:10px;padding:10px 12px;text-align:left;font-size:13px}
+.sugg:hover{background:var(--paper)}
+.sugg .h{font-size:12px;color:var(--muted);display:block;margin-bottom:2px}
+.umsg{align-self:flex-end;max-width:92%;background:var(--paper);border:0;text-align:left;border-radius:12px;padding:8px 12px;font-size:13px;flex:none}
+.umsg>span{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.umsg.open>span{-webkit-line-clamp:unset}
+.abar{padding:10px 16px;border-top:1px solid var(--line);display:grid;gap:4px}
+.prog{display:flex;align-items:center;gap:8px;font-size:14px}
+.prog .t{flex:1}
+.prog .s{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.steps{list-style:none;margin:0;padding:0;font-size:13px;display:grid;gap:4px}
+.steps li{display:flex;gap:6px;align-items:center;color:var(--muted)}
+.steps li.done{color:var(--ink)}
+.steps li.done svg{color:var(--ok)}
+.resp h3{margin:0 0 4px;font-size:15px;font-weight:600}
+.resp p{margin:0}
+.plist{list-style:none;margin:10px 0 0;padding:0;display:grid;gap:2px}
+.plist>li>button{display:flex;gap:10px;align-items:baseline;width:100%;border:0;background:none;text-align:left;padding:5px 4px;border-radius:6px}
+.plist>li>button:hover{background:rgb(20 20 20 / .05)}
+.plist .pid{font-family:var(--mono);font-size:12px;color:var(--accent);font-weight:600;min-width:20px}
+.plist .chev{margin-left:auto;color:var(--muted)}
+.plist .code{font-size:12px;background:var(--paper);border-radius:6px;margin:2px 0 6px;padding:6px 0}
+.plist .ln{grid-template-columns:8px 16px minmax(0,1fr) auto}
+.sect{border-top:1px solid var(--line);padding-top:12px;display:grid;gap:8px}
+.sect .row{display:flex;align-items:flex-start;gap:8px}
+.sect .row .grow{flex:1}
+.warnc{color:var(--warn)}
+.choice{display:flex;flex-wrap:wrap;gap:6px}
+.choice button{border:1px solid var(--muted);background:rgb(246 249 251 / .5);border-radius:999px;padding:4px 10px;font-size:13px}
+.choice button[aria-pressed="true"]{background:var(--accent);color:#fff;border-color:var(--accent);font-weight:600}
+details.blk{background:var(--paper);border-radius:8px;padding:8px 10px;font-size:13px}
+details.blk+details.blk{margin-top:6px}
+details.blk summary{cursor:pointer;font-weight:600;display:flex;align-items:center;gap:6px}
+details.blk summary::-webkit-details-marker{display:none}
+details.blk p{margin:6px 0 0}
+.conf{display:flex;gap:8px;align-items:flex-start;font-size:13px}
+.conf .grow{flex:1}
+.aacts{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.hint{font-size:12px;color:var(--muted)}
+.compose{padding:12px 16px 14px;border-top:1px solid var(--line);display:grid;gap:8px}
+.compose textarea{width:100%;min-height:64px;max-height:160px;resize:none;border:1px solid var(--muted);border-radius:12px;background:var(--paper);padding:10px 12px;line-height:1.4}
+.crow2{display:flex;align-items:center;gap:6px}
+.crow2 select{border:1px solid var(--line-2);background:rgb(246 249 251 / .6);border-radius:8px;height:28px;font-size:13px;padding:0 6px}
+.chip{display:inline-flex;align-items:center;gap:4px;background:var(--paper);border:1px solid var(--line-2);border-radius:999px;padding:1px 4px 1px 10px;font-size:12px;justify-self:start}
+.chip button{border:0;background:none;width:20px;height:20px;border-radius:50%;display:grid;place-items:center}
+.errbox{border:1px solid var(--err);border-radius:10px;padding:10px 12px;background:var(--paper);font-size:13px}
+.errbox b{color:var(--err)}
+
+.toast{position:fixed;left:50%;bottom:44px;transform:translateX(-50%);background:var(--ink);color:#fff;border-radius:10px;padding:10px 14px;
+  font-size:13px;z-index:60;display:flex;gap:8px;align-items:center;opacity:0;pointer-events:none;transition:opacity var(--base) var(--e-out)}
+.toast.on{opacity:1}
+
+/* ---------- Ventanas más estrechas ---------- */
+@media (max-width:1099px){
+  .app{grid-template-columns:200px minmax(0,1fr)}
+  .assist{position:fixed;top:0;right:0;bottom:0;z-index:50;box-shadow:-12px 0 40px rgb(20 20 20 / .12)}
+}
+@container (max-width:600px){
+  .lrow{flex-direction:column;align-items:stretch}
+  .unions{display:none}
+}
+@media (max-width:959px){
+  .pview{grid-template-columns:1fr;overflow:auto}
+  .pright{margin:0 12px 12px;min-height:360px}
+  .rules,.files-cols{grid-template-columns:1fr}
+}
+@media (prefers-reduced-motion:reduce){
+  *,*::before,*::after{transition:none !important;animation:none !important}
+}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <symbol id="i-chev" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-tri" viewBox="0 0 16 16"><path d="M8 2.2L14.6 13.6H1.4z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8 6.5v3.2M8 11.4v.1" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="1.5" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.5 7V5a2.5 2.5 0 015 0v2" fill="none" stroke="currentColor" stroke-width="1.5"/></symbol>
+  <symbol id="i-check" viewBox="0 0 16 16"><path d="M3 8.5l3.2 3L13 4.5" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+  <symbol id="i-x" viewBox="0 0 16 16"><path d="M4 4l8 8M12 4l-8 8" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></symbol>
+  <symbol id="i-diamond" viewBox="0 0 16 16"><path d="M8 2l6 6-6 6-6-6z" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></symbol>
+  <symbol id="i-gear" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2.3" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M8 1.5v2M8 12.5v2M1.5 8h2M12.5 8h2M3.4 3.4l1.4 1.4M11.2 11.2l1.4 1.4M3.4 12.6l1.4-1.4M11.2 4.8l1.4-1.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+  <symbol id="i-dot" viewBox="0 0 16 16"><circle cx="8" cy="8" r="2" fill="currentColor"/></symbol>
+  <symbol id="i-errc" viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.2" fill="none" stroke="currentColor" stroke-width="1.5"/><path d="M5.8 5.8l4.4 4.4M10.2 5.8l-4.4 4.4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></symbol>
+</svg>
+
+<div class="app" id="app">
+  <nav class="rail" aria-label="Navegación principal">
+    <div class="brand">Reins</div>
+    <button class="btn profile-btn" id="profileBtn" aria-haspopup="menu" aria-expanded="false">Personal <svg class="i"><use href="#i-chev"/></svg></button>
+    <div class="nav" id="nav">
+      <button class="btn" data-dest="capas">Capas</button>
+      <button class="btn" data-dest="archivos">Archivos</button>
+      <button class="btn" data-dest="biblioteca">Biblioteca</button>
+      <button class="btn" data-dest="cambios">Cambios</button>
+    </div>
+    <div class="rail-foot">
+      <button class="btn" id="assistBtn" aria-controls="assist" aria-expanded="false">Asistente <span class="kbd">⌘J</span></button>
+      <button class="btn" data-dest="reglas" id="rulesBtn">Reglas</button>
+      <button class="btn" id="moreBtn" aria-haspopup="menu" aria-expanded="false" aria-label="Más opciones">⋯</button>
+    </div>
+  </nav>
+
+  <main class="main">
+    <div class="crumbbar">
+      <nav class="crumbs" id="crumbs" aria-label="Altura"></nav>
+      <div class="bar-actions" id="barActions"></div>
+    </div>
+    <div class="stage" id="stage">
+      <section class="view" id="v-layers" aria-label="Capas"></section>
+      <section class="view" id="v-field" hidden></section>
+      <section class="view" id="v-piece" hidden></section>
+      <section class="view dest" id="v-files" hidden></section>
+      <section class="view dest" id="v-changes" hidden></section>
+      <section class="view dest" id="v-rules" hidden></section>
+      <section class="view dest" id="v-library" hidden></section>
+      <div class="tip" id="tip" role="tooltip"></div>
+    </div>
+    <div class="foot">
+      <span>Datos de ejemplo</span>
+      <label class="mockctl" title="Control de la maqueta, fuera del producto">Maqueta
+        <select id="mock" aria-label="Estado de la maqueta">
+          <option value="normal">Normal</option>
+          <option value="empty">Vacío: sin política</option>
+          <option value="loading">Carga</option>
+          <option value="err-assist">Error del asistente</option>
+          <option value="err-apply">Error al aplicar (deriva)</option>
+          <option value="err-version">Error de versión</option>
+        </select>
+      </label>
+    </div>
+  </main>
+
+  <aside class="assist" id="assist" hidden aria-label="Asistente"></aside>
+</div>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+<div id="live" class="sr" aria-live="polite"></div>
+
+<script>
+'use strict';
+/* =====================================================================
+   Utilidades y movimiento
+   ===================================================================== */
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const icon = (id, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${id}"/></svg>`;
+const mq = matchMedia('(prefers-reduced-motion: reduce)');
+const reduced = () => mq.matches;
+// Si la preferencia cambia durante una animación, se termina al instante (estado final completo).
+mq.addEventListener('change', () => { if (reduced()) document.getAnimations().forEach(a => { try { a.finish(); } catch (e) {} }); });
+const EASE = { out: 'cubic-bezier(.2,.8,.2,1)', io: 'cubic-bezier(.4,0,.2,1)', zoom: 'cubic-bezier(.3,.7,.1,1)' };
+function play(el, frames, opts) {
+  if (!el || reduced()) return null;
+  return el.animate(frames, Object.assign({ easing: EASE.out }, opts));
+}
+const settle = a => a ? a.finished.catch(() => {}) : Promise.resolve();
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+function say(msg) { const l = $('#live'); l.textContent = ''; setTimeout(() => { l.textContent = msg; }, 30); }
+let toastT;
+function toast(msg) {
+  const t = $('#toast'); t.innerHTML = icon('check') + esc(msg); t.classList.add('on');
+  clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('on'), 3200);
+}
+
+/* =====================================================================
+   Datos de ejemplo (§1.2)
+   ===================================================================== */
+const LAYER = {
+  eff: { name: 'Configuración efectiva', cls: 'f-eff' },
+  profile: { name: 'Perfil Personal', cls: 'f-profile' },
+  policy: { name: 'Política del equipo', cls: 'f-policy' },
+};
+const REV_DESC = 'Revisa diffs antes de un commit. Úsalo cuando haya cambios listos.';
+const REV_DESC_NEW = 'Revisa diffs buscando errores de lógica antes de un commit. No cubre seguridad: para eso está pr-security-check.';
+const PRSEC_DESC = 'Revisa diffs de pull requests buscando riesgos de seguridad y dependencias con vulnerabilidades conocidas.';
+const N = {
+  instr: { name: 'Instrucciones', tip: 'Lo primero que lee el agente: la política y después tu perfil.' },
+  main: { name: 'Agente principal', tip: 'El orquestador de Claude Code y de Codex.' },
+  rev: { name: 'reviewer', sub: 'subagente', tip: 'Revisa diffs antes de un commit.' },
+  ui: { name: 'ui-designer', sub: 'subagente', tip: 'Propone estados y criterios de interfaz.' },
+  bt: { name: 'browser-tester', sub: 'subagente · Claude Code', tip: 'Comprueba flujos en el navegador.', clients: ['claude'] },
+  c7: { name: 'context7', sub: 'MCP http', tip: 'Servidor MCP por HTTP con la variable CONTEXT7_API_KEY.' },
+  eng: { name: 'engram', sub: 'MCP stdio', tip: 'Servidor MCP local: /opt/homebrew/bin/engram.' },
+  skills: { name: 'Skills', group: true, tip: 'Skills que el agente carga cuando encajan con su descripción.' },
+  hooks: { name: 'Hooks', group: true, tip: 'Órdenes que se ejecutan tras Edit o Write.' },
+  plug: { name: 'codex-plugin-cc', sub: 'plugin · solo lectura', foreign: true, clients: ['claude'], tip: 'Lo instalaste fuera de Reins. Reins lo ve, no lo gestiona.' },
+  's-pytest': { name: 'pytest-skill', sub: 'skill', tip: 'Skill de pruebas con pytest.' },
+  's-pdf': { name: 'pdf-tools', sub: 'skill', tip: 'Skill para trabajar con PDF.' },
+  's-prsec': { name: 'pr-security-check', sub: 'skill', tip: 'Revisa la seguridad de los PR. En cuarentena hasta que decidas.' },
+  'h-fmt': { name: 'fmt-on-save', sub: 'tras Edit o Write', tip: 'Tras Edit o Write ejecuta ~/bin/fmt.sh.' },
+  'h-prettier': { name: 'prettier', sub: 'No gestionado', foreign: true, clients: ['claude'], tip: 'Hook de ~/.claude/settings.json que no gestiona Reins.' },
+  sec: { name: 'Seguridad', sub: 'nivel standard', tip: 'Nivel standard; la política no fija dominios permitidos.' },
+};
+const ELABEL = {
+  'instr>main': 'Recibe estas instrucciones al empezar',
+  'main>rev': 'Delega cuando… revisa diffs antes de un commit',
+  'main>ui': 'Delega cuando… propone estados y criterios de interfaz',
+  'main>bt': 'Delega cuando… comprueba flujos en el navegador',
+  'main>c7': 'Puede usar sus herramientas', 'main>eng': 'Puede usar sus herramientas',
+  'main>skills': 'Puede cargarlas cuando encajan con su descripción',
+  'main>s-pytest': 'Puede cargarla cuando encaja con su descripción',
+  'hooks>main': 'Se ejecutan tras Edit o Write',
+  'plug>main': 'Añade lo suyo; Reins no lo gestiona',
+  'main>sec': 'Se aplica a todo lo que se instala',
+};
+
+/* =====================================================================
+   Estado
+   ===================================================================== */
+const S = {
+  dest: 'capas', h: 1, layer: null, piece: null, file: null,
+  mock: 'normal', policy: true, loadingStep: -1,
+  proposal: 'none',             // none | pending | saved | applied
+  decision: null,               // allow | strip | quarantine
+  as: { open: false, phase: 'idle', notice: true, input: '', attached: null, step: 0, secs: 0, showSteps: false, report: false, openP: null },
+  client: 'both', expanded: {}, pos: { eff: {}, profile: {}, policy: {} }, moved: false,
+  zoom: 1, pan: { x: 0, y: 0 }, list: false, compare: false, preview: true,
+  piecePane: { tab: 0, where: false, disk: false, two: false, instrKeep: false },
+  apply: { running: false, rows: {}, error: false, compare: false, done: false },
+  openRow: null, versionErr: false, showOrigin: false,
+};
+const conflictActive = () => S.proposal !== 'applied';
+const hasProposal = () => S.proposal === 'pending' || S.proposal === 'saved';
+const savedChanges = () => S.proposal === 'saved';
+
+/* =====================================================================
+   Grafo: modelo por capa
+   ===================================================================== */
+function graphFor(layer) {
+  const nodes = {}, edges = [], slots = { center: [], left: [], right: [], bottom: [] };
+  const add = (id, slot, extra = {}) => { nodes[id] = Object.assign({ id }, N[id], extra); if (slot) slots[slot].push(id); };
+  const prop = hasProposal(), applied = S.proposal === 'applied';
+  if (layer === 'policy') {
+    add('instr', 'center', { sub: '2 instrucciones' });
+    add('main', 'center', { sub: 'Claude Code · opus', clients: ['claude'] });
+    add('c7', 'left');
+    add('s-pytest', 'right');
+    add('sec', 'right');
+    edges.push(['instr', 'main'], ['main', 'c7'], ['main', 's-pytest'], ['main', 'sec']);
+  } else {
+    const eff = layer === 'eff';
+    add('instr', 'center', { sub: eff ? 'CLAUDE.md · AGENTS.md' : '2 instrucciones', origin: eff ? 'pp' : null });
+    add('main', 'center', { sub: eff ? 'opus · gpt-5.6' : 'gpt-5.6 · sonnet anulado', origin: eff ? 'pp' : null });
+    if (eff) add('c7', 'left', { origin: 'policy' });
+    add('eng', 'left', { origin: eff ? 'profile' : null });
+    const skillKids = [eff ? 's-pytest' : 's-pytest', 's-pdf'];
+    if (prop || applied) skillKids.push('s-prsec');
+    const hookKids = ['h-fmt'];
+    if (eff || conflictActive()) hookKids.push('h-prettier');
+    const baseSkills = applied ? 3 : 2;
+    add('hooks', 'right', { name: eff ? 'Hooks · 2' : 'Hooks · 1', kids: hookKids, origin: eff ? 'pf' : null,
+      sub: conflictActive() ? 'Conflicto' : (applied ? 'fmt-on-save solo en Codex' : 'tras Edit o Write'), warn: conflictActive() });
+    add('skills', 'right', { name: `Skills · ${baseSkills}`, kids: skillKids, origin: eff ? 'pp' : null,
+      sub: prop ? '+ 1 propuesta' : (eff ? null : 'pytest-skill anulada'), subProp: prop });
+    if (eff) add('plug', 'right', { origin: 'foreign' });
+    add('ui', 'bottom', { origin: eff ? 'profile' : null });
+    add('bt', 'bottom', { origin: eff ? 'profile' : null });
+    add('rev', 'bottom', { origin: eff ? 'profile' : null });
+    edges.push(['instr', 'main'], ['main', 'ui'], ['main', 'bt'], ['main', 'rev'], ['main', 'eng'], ['main', 'skills'], ['hooks', 'main']);
+    if (eff) edges.push(['main', 'c7'], ['plug', 'main']);
+    // Hijos de los grupos desplegados
+    const ex = S.expanded[layer] || {};
+    const auto = prop; // con una propuesta, los grupos implicados se despliegan solos
+    if (ex.skills ?? auto) skillKids.forEach(k => {
+      const o = { parent: 'skills', child: true };
+      if (k === 's-pytest') { if (eff) o.origin = 'policy'; else { o.ghost = true; o.sub = 'Gana la política'; } }
+      if (k === 's-pdf' && eff) o.origin = 'profile';
+      if (k === 's-prsec') { if (prop) { o.proposal = true; o.sub = 'Propuesta'; } if (eff) o.origin = 'profile'; }
+      add(k, null, o); edges.push(['skills', k, 'grp']);
+    });
+    if (ex.hooks ?? auto) hookKids.forEach(k => {
+      const o = { parent: 'hooks', child: true };
+      if (k === 'h-fmt') { if (eff) o.origin = 'profile'; if (applied) { o.clients = ['codex']; o.sub = 'solo Codex'; } }
+      if (k === 'h-prettier' && eff) o.origin = 'foreign';
+      add(k, null, o); edges.push(['hooks', k, 'grp']);
+    });
+    if (prop && nodes['s-prsec']) edges.push(['s-prsec', 'rev', 'conf', 'Se solapan · P2 lo resuelve']);
+    if (conflictActive() && nodes['h-fmt'] && nodes['h-prettier'])
+      edges.push(['h-fmt', 'h-prettier', 'conf', prop ? 'Mismo evento · P3 lo resuelve' : 'Mismo evento y matcher']);
+  }
+  // Tamaños
+  const strip = layer === 'eff' && S.showOrigin; // procedencia solo a demanda (botón «Procedencia» o tecla P)
+  Object.values(nodes).forEach(n => {
+    n.w = n.id === 'main' ? 216 : n.id === 'instr' ? 188 : n.child ? 164 : (slots.bottom.includes(n.id) ? 176 : 156);
+    n.h = (n.id === 'main' ? 56 : n.child ? 44 : 48) + (strip && n.origin ? 18 : 0);
+  });
+  return { nodes, edges, slots };
+}
+
+function autoLayout(g, W, H) {
+  const Lw = Math.min(W - 48, 1000), ox = (W - Lw) / 2;
+  const childX = ox + Lw - 82, groupX = childX - 176, leftX = ox + 78;
+  const mainX = Math.round(((leftX + 78) + (groupX - 78)) / 2);
+  const top = 70, hh = H - top - 64;
+  const y = f => Math.round(top + f * hh);
+  const P = {};
+  const k = g.slots.bottom.length ? 0 : .12;  // sin subagentes, el grafo baja para quedar centrado
+  P.instr = [mainX, y(.07 + k)];
+  P.main = [mainX, y(.36 + k)];
+  g.slots.left.forEach((id, i) => P[id] = [leftX, y(.30 + k + i * .2)]);
+  g.slots.right.forEach((id, i) => P[id] = [groupX, y(k + [.16, .40, .58][i])]);
+  const b = g.slots.bottom; b.forEach((id, i) => P[id] = [mainX + (i - (b.length - 1) / 2) * 200, y(.9)]);
+  // Hijos: columna a la derecha de su grupo; los hooks se separan para que quepa la etiqueta del conflicto.
+  const kids = [];
+  ['hooks', 'skills'].forEach(gid => {
+    const grp = g.nodes[gid]; if (!grp || !P[gid]) return;
+    const list = (grp.kids || []).filter(k => g.nodes[k]);
+    const ch = list.length ? g.nodes[list[0]].h : 44;
+    const step = gid === 'hooks' ? ch + 34 : ch + 6;
+    const start = gid === 'hooks' ? P[gid][1] : P[gid][1] - (list.length - 1) / 2 * step;
+    list.forEach((k, i) => kids.push([k, start + i * step]));
+  });
+  let prevBottom = -Infinity;
+  kids.forEach(([k, yy]) => {
+    const h = g.nodes[k].h; let cy = Math.max(yy, prevBottom + 8 + h / 2);
+    P[k] = [childX, Math.round(cy)]; prevBottom = cy + h / 2;
+  });
+  return P;
+}
+
+/* =====================================================================
+   Navegación entre alturas y destinos
+   ===================================================================== */
+const stage = $('#stage');
+function stageRect() { return stage.getBoundingClientRect(); }
+function relRect(el) {
+  const s = stageRect(), r = el.getBoundingClientRect();
+  return { top: r.top - s.top, left: r.left - s.left, width: r.width, height: r.height, right: r.right - s.left, bottom: r.bottom - s.top };
+}
+const VIEWS = ['v-layers', 'v-field', 'v-piece', 'v-files', 'v-changes', 'v-rules', 'v-library'];
+function showOnly(id) { VIEWS.forEach(v => { $('#' + v).hidden = v !== id; }); }
+function currentViewId() {
+  if (S.dest === 'capas') return S.h === 1 ? 'v-layers' : S.h === 2 ? 'v-field' : 'v-piece';
+  return { archivos: 'v-files', cambios: 'v-changes', reglas: 'v-rules', biblioteca: 'v-library' }[S.dest];
+}
+function whereText() {
+  if (S.dest === 'capas') {
+    if (S.h === 1) return 'Capas';
+    if (S.h === 2) return LAYER[S.layer].name;
+    return PIECES[S.piece] ? PIECES[S.piece].name : '';
+  }
+  return { archivos: S.file ? FILES[S.file].name : 'Archivos', cambios: 'Cambios', reglas: 'Reglas del asistente', biblioteca: 'Biblioteca' }[S.dest];
+}
+let busy = false;
+
+// Animación de «zoom»: la vista destino crece desde el rectángulo de origen (clip-path).
+function clipFrom(el, r, radius, dur, ease) {
+  const t = relRect(el);
+  const ins = `inset(${Math.max(0, r.top - t.top)}px ${Math.max(0, t.right - r.right)}px ${Math.max(0, t.bottom - r.bottom)}px ${Math.max(0, r.left - t.left)}px round ${radius}px)`;
+  return play(el, [{ clipPath: ins }, { clipPath: `inset(0px 0px 0px 0px round 20px)` }], { duration: dur, easing: ease, fill: 'backwards' });
+}
+function clipTo(el, r, radius, dur, ease) {
+  const t = relRect(el);
+  const ins = `inset(${Math.max(0, r.top - t.top)}px ${Math.max(0, t.right - r.right)}px ${Math.max(0, t.bottom - r.bottom)}px ${Math.max(0, r.left - t.left)}px round ${radius}px)`;
+  return play(el, [{ clipPath: `inset(0px 0px 0px 0px round 20px)` }, { clipPath: ins }], { duration: dur, easing: ease, fill: 'forwards' });
+}
+
+async function zoomToLayer(layer, fromEl, opts = {}) {
+  if (busy) return; busy = true;
+  const r = fromEl ? relRect(fromEl) : null;
+  S.h = 2; S.layer = layer; S.list = false;
+  if (opts.client) S.client = opts.client;
+  if (opts.expand) { S.expanded[layer] = Object.assign({}, S.expanded[layer], opts.expand); }
+  const fv = $('#v-field'); fv.hidden = false;
+  renderField(); renderChrome();
+  const field = $('.field', fv), shell = $('.zshell', fv), inner = $$('.fhead,.canvas,.ftools,.listview', fv);
+  if (r && !reduced()) {
+    shell.classList.add('zooming');
+    // Las otras tarjetas se desvanecen (160 ms); la elegida se convierte en el campo.
+    $$('.lcard, .unions, .diffline, .cmp', $('#v-layers')).forEach(el => play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' }));
+    inner.forEach(el => play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 200, fill: 'backwards' }));
+    const a = clipFrom(field, r, 20, 420, EASE.zoom);
+    drawEdgesIn(fv, 360);
+    await settle(a);
+    shell.classList.remove('zooming');
+  }
+  $('#v-layers').hidden = true;
+  $$('.lcard, .unions, .diffline, .cmp', $('#v-layers')).forEach(el => el.getAnimations().forEach(x => x.cancel()));
+  busy = false;
+  focusCanvasEntry();
+}
+
+async function zoomOutToLayers() {
+  if (busy) return; busy = true;
+  const from = S.layer;
+  S.h = 1; S.piece = null;
+  renderLayers(); renderChrome();
+  const lv = $('#v-layers'); lv.hidden = false;
+  const fv = $('#v-field');
+  const target = $(`.lcard[data-layer="${from}"]`, lv);
+  if (!reduced() && target && !fv.hidden) {
+    const field = $('.field', fv);
+    $$('.fhead,.canvas,.ftools,.listview', fv).forEach(el => play(el, [{ opacity: 1 }, { opacity: 0 }], { duration: 120, fill: 'forwards' }));
+    $$('.lcard, .unions, .diffline', lv).forEach(el => { if (el !== target) play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 160, fill: 'backwards' }); });
+    play(target, [{ opacity: 0 }, { opacity: 1 }], { duration: 1, delay: 359, fill: 'backwards' });
+    const a = clipTo(field, relRect(target), 20, 360, EASE.zoom);
+    await settle(a);
+  }
+  fv.hidden = true; $('#v-piece').hidden = true;
+  busy = false;
+  const t = $(`.lcard[data-layer="${from}"] .lcard-hit`); if (t) t.focus();
+}
+
+async function zoomToPiece(id, fromEl, opts = {}) {
+  if (busy || !PIECES[id]) return; busy = true;
+  const r = fromEl ? relRect(fromEl) : null;
+  const prevView = currentViewId();
+  if (opts.dest) { S.dest = 'capas'; }
+  if (!S.layer) S.layer = PIECES[id].field === 'policy' ? 'policy' : PIECES[id].field === 'eff' ? 'eff' : 'profile';
+  S.h = 3; S.piece = id;
+  S.piecePane = { tab: opts.tab || 0, where: false, disk: false, two: !!opts.two, instrKeep: false };
+  renderPiece(); renderChrome();
+  const pv = $('#v-piece'); pv.hidden = false;
+  const box = $('.pview', pv);
+  if (r && !reduced()) {
+    const prev = $('#' + prevView);
+    if (prevView === 'v-field') {
+      const world = $('.world', prev);
+      play(world, [{ transform: world.style.transform, opacity: 1 }, { transform: world.style.transform + ' scale(.96)', opacity: .4 }], { duration: 160, fill: 'forwards' });
+    } else if (prev && prev !== pv) {
+      play(prev, [{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+    }
+    const a = clipFrom(box, r, 12, 360, EASE.zoom);
+    await settle(a);
+    if (prev) prev.getAnimations({ subtree: true }).forEach(x => x.cancel());
+  }
+  VIEWS.forEach(v => { if (v !== 'v-piece') $('#' + v).hidden = true; });
+  busy = false;
+  const h = $('#v-piece h2'); if (h) { h.setAttribute('tabindex', '-1'); h.focus(); }
+}
+
+async function zoomOutToField() {
+  if (busy) return; busy = true;
+  const from = S.piece;
+  S.h = 2; S.piece = null;
+  const fv = $('#v-field'); fv.hidden = false;
+  renderField(); renderChrome();
+  const pv = $('#v-piece');
+  const node = $(`.node[data-id="${from}"]`, fv);
+  if (!reduced() && node) {
+    const a = clipTo($('.pview', pv), relRect(node), 12, 360, EASE.zoom);
+    const world = $('.world', fv);
+    play(world, [{ opacity: .4 }, { opacity: 1 }], { duration: 240, delay: 120, fill: 'backwards' });
+    await settle(a);
+  }
+  pv.hidden = true; busy = false;
+  if (node) { setRoving(from); node.focus(); }
+}
+
+function goUp() {
+  if (S.dest === 'capas') {
+    if (S.h === 3) { if (S.layer) zoomOutToField(); else { S.h = 1; renderAll(); } }
+    else if (S.h === 2) zoomOutToLayers();
+  } else if (S.dest === 'archivos' && S.file) { S.file = null; renderFiles(); renderChrome(); }
+}
+
+const narrow = () => matchMedia('(max-width: 1099px)').matches;
+async function goDest(dest, opts = {}) {
+  if (busy) return;
+  if (narrow()) S.as.open = false; // por debajo de 1100 px el carril es una hoja: se cierra al ir a otra vista
+  const prev = $('#' + currentViewId());
+  S.dest = dest;
+  if (dest === 'capas') { S.h = 1; S.layer = null; S.piece = null; }
+  if (dest === 'archivos') S.file = opts.file || null;
+  renderAll();
+  const next = $('#' + currentViewId());
+  if (prev && prev !== next) play(next, [{ opacity: 0 }, { opacity: 1 }], { duration: 150 });
+}
+
+/* =====================================================================
+   Marco: miga, acciones, carril, asistente
+   ===================================================================== */
+function renderChrome() {
+  // Miga de altura: también sirve para alejarse.
+  const c = $('#crumbs'); const parts = [];
+  if (S.dest === 'capas') {
+    parts.push(['Capas', S.h > 1 ? () => { if (S.h === 3) { S.h = 2; zoomOutToField().then(() => zoomOutToLayers()); } else zoomOutToLayers(); } : null]);
+    if (S.h >= 2 && S.layer) parts.push([LAYER[S.layer].name, S.h > 2 ? () => zoomOutToField() : null]);
+    if (S.h === 3) parts.push([PIECES[S.piece].name, null]);
+  } else if (S.dest === 'archivos') {
+    parts.push(['Archivos', S.file ? () => { S.file = null; renderFiles(); renderChrome(); } : null]);
+    if (S.file) parts.push([FILES[S.file].name, null]);
+  } else parts.push([{ cambios: 'Cambios', reglas: 'Reglas del asistente', biblioteca: 'Biblioteca' }[S.dest], null]);
+  c.innerHTML = '';
+  parts.forEach(([label, fn], i) => {
+    if (i) c.insertAdjacentHTML('beforeend', '<span class="sep" aria-hidden="true">/</span>');
+    if (fn) { const b = document.createElement('button'); b.textContent = label; b.onclick = fn; c.appendChild(b); }
+    else c.insertAdjacentHTML('beforeend', `<span aria-current="location">${esc(label)}</span>`);
+  });
+  // Acciones contextuales: una sola primaria.
+  const a = $('#barActions'); a.innerHTML = '';
+  if (S.dest === 'capas' && savedChanges()) {
+    a.innerHTML = `<button class="btn primary" id="reviewApply">Revisar y aplicar</button>`;
+    $('#reviewApply').onclick = () => goDest('cambios');
+  } else if (S.dest === 'reglas') {
+    a.innerHTML = `<button class="btn primary" id="saveRules">Guardar reglas</button>`;
+    $('#saveRules').onclick = () => toast('Reglas guardadas. Se envían con cada petición.');
+  }
+  // Carril
+  $$('#nav .btn, #rulesBtn').forEach(b => b.toggleAttribute('aria-current', false));
+  const cur = $(`.rail [data-dest="${S.dest}"]`); if (cur) cur.setAttribute('aria-current', 'page');
+  const ab = $('#assistBtn');
+  ab.className = 'btn outline';
+  ab.setAttribute('aria-expanded', String(S.as.open));
+  // Contexto del asistente: fundido cruzado al cambiar de altura.
+  const w = $('#assist .where');
+  if (w) {
+    const txt = 'Estás en: ' + whereText();
+    if (w.textContent !== txt) { w.textContent = txt; play(w, [{ opacity: 0 }, { opacity: 1 }], { duration: 150 }); }
+  }
+}
+
+function renderAll() {
+  renderChrome();
+  const id = currentViewId();
+  showOnly(id);
+  if (id === 'v-layers') renderLayers();
+  if (id === 'v-field') { renderField(); }
+  if (id === 'v-piece') renderPiece();
+  if (id === 'v-files') renderFiles();
+  if (id === 'v-changes') renderChanges();
+  if (id === 'v-rules') renderRules();
+  if (id === 'v-library') renderLibrary();
+  renderAssist();
+}
+
+/* =====================================================================
+   Altura 1 · Capas
+   ===================================================================== */
+const UNION_LABEL = {
+  'policy>eff': 'Aporta opus, context7, pytest-skill y 2 instrucciones',
+  'profile>eff': 'Aporta Codex, subagentes, engram, pdf-tools, fmt-on-save y 2 instrucciones',
+  'eff>claude': 'Recibe CLAUDE.md, settings.json, agentes y skills',
+  'eff>codex': 'Recibe AGENTS.md, config.toml, agentes y skills',
+};
+function renderLayers() {
+  const v = $('#v-layers');
+  const loading = S.mock === 'loading' && S.loadingStep < 4;
+  const L = i => loading && S.loadingStep < i;
+  const prop = hasProposal() || savedChanges();
+  const policyCard = !S.policy
+    ? `<div class="lcard hole" data-layer="policy" id="policyCard">
+         <h2>Política del equipo</h2>
+         <p>Sin política del equipo: todo sale de tu perfil.</p>
+         <div class="exc"><button class="btn small outline" id="importPol">Importar .reins</button></div>
+       </div>`
+    : `<div class="lcard policy" data-layer="policy" id="policyCard">
+         <button class="lcard-hit" aria-label="Ver piezas de Política del equipo"></button>
+         <h2>Política del equipo</h2>
+         <p>${L(1) ? 'Leyendo…' : 'v1.2.0 · Fija opus y context7'}</p>
+         ${loading ? '' : `<span class="go" aria-hidden="true">Ver piezas</span>`}
+       </div>`;
+  const markTxt = S.proposal === 'saved' ? '3 cambios sin aplicar' : '3 cambios propuestos';
+  v.innerHTML = `
+    <div class="lrow" id="lrow">
+      <div class="lcol">
+        ${policyCard}
+        <div class="lcard profile" data-layer="profile">
+          <button class="lcard-hit" aria-label="Ver piezas de Perfil Personal"></button>
+          <h2>Perfil Personal</h2>
+          <p>${L(2) ? 'Leyendo…' : 'Tus preferencias'}</p>
+          ${prop ? `<div class="exc"><button class="mark" id="propMark">${markTxt}</button></div>` : loading ? '' : `<span class="go" aria-hidden="true">Ver piezas</span>`}
+        </div>
+      </div>
+      <div class="lcard eff" data-layer="eff">
+        <button class="lcard-hit" aria-label="Ver piezas de Configuración efectiva"></button>
+        <h2>Configuración efectiva</h2>
+        <p>${L(3) ? 'Calculando…' : 'Lo que recibe cada cliente'}</p>
+        ${!loading && conflictActive() ? `<div class="exc warn">${icon('tri')}Conflicto en hooks</div>` : ''}
+        ${loading ? '' : `<span class="btn ${savedChanges() ? 'outline' : 'primary'} go-btn" aria-hidden="true">Ver piezas</span>`}
+      </div>
+      <div class="lcol">
+        <div class="lcard client" data-client="claude"><button class="lcard-hit" aria-label="Ver lo que recibe Claude Code"></button><h2>Claude Code</h2><p>${L(4) ? 'Detectando…' : '2.1.332'}</p></div>
+        <div class="lcard client" data-client="codex"><button class="lcard-hit" aria-label="Ver lo que recibe Codex"></button><h2>Codex</h2><p>${L(4) ? 'Detectando…' : '0.172.0'}</p></div>
+      </div>
+      <svg class="unions" id="unions" aria-label="Uniones entre capas"></svg>
+    </div>
+    ${loading ? `<p class="loadline" aria-live="polite">${['Leyendo la política v1.2.0', 'Leyendo el perfil Personal', 'Calculando la configuración efectiva', 'Detectando Claude Code y Codex'][Math.max(0, S.loadingStep)]} · ${Math.max(1, S.loadingStep + 1)} de 4</p>`
+      : S.policy ? `<div class="diffline"><span>La política gana en 2 valores.</span><button class="btn link" id="cmpBtn" aria-expanded="${S.compare}">${S.compare ? 'Ocultar' : 'Ver cuáles'}</button></div>
+      ${S.compare ? `<div class="cmp" id="cmp" role="table" aria-label="Valores en choque">
+          <div class="k" role="columnheader"></div><div class="h pol" role="columnheader">Política</div><div class="h pro" role="columnheader">Perfil</div>
+          <div class="k">Modelo de Claude Code</div><div class="pol">opus · gana</div><div class="pro"><s>sonnet</s> anulado</div>
+          <div class="k">pytest-skill</div><div class="pol">la de la política · gana</div><div class="pro"><s>la del perfil</s> anulada</div>
+        </div>` : ''}`
+      : `<div class="diffline muted">Importa un .reins si tu organización tiene una.</div>`}
+  `;
+  // Eventos
+  $$('.lcard[data-layer] .lcard-hit', v).forEach(b => b.onclick = () => zoomToLayer(b.parentElement.dataset.layer, b.parentElement));
+  $$('.lcard[data-client] .lcard-hit', v).forEach(b => b.onclick = () => zoomToLayer('eff', $('.lcard.eff', v), { client: b.parentElement.dataset.client }));
+  const m = $('#propMark', v); if (m) m.onclick = e => { e.stopPropagation(); zoomToLayer('profile', m.closest('.lcard')); };
+  const cb = $('#cmpBtn', v); if (cb) cb.onclick = () => {
+    S.compare = !S.compare; renderLayers();
+    const t = $('#cmp'); if (t) play(t, [{ opacity: 0, transform: 'translateY(-6px)' }, { opacity: 1, transform: 'none' }], { duration: 220 });
+    $('#cmpBtn').focus();
+  };
+  const ib = $('#importPol', v); if (ib) ib.onclick = importPolicy;
+  requestAnimationFrame(drawUnions);
+}
+function cardAnchor(el, side, dy = 0) {
+  const lr = $('#lrow').getBoundingClientRect(), r = el.getBoundingClientRect();
+  return [side === 'r' ? r.right - lr.left : r.left - lr.left, r.top - lr.top + r.height / 2 + dy];
+}
+function drawUnions() {
+  const svg = $('#unions'); if (!svg) return;
+  const row = $('#lrow');
+  if (getComputedStyle(svg).display === 'none') return;
+  const pol = $('.lcard[data-layer="policy"]', row), pro = $('.lcard[data-layer="profile"]', row), eff = $('.lcard.eff', row);
+  const cc = $('.lcard[data-client="claude"]', row), cx = $('.lcard[data-client="codex"]', row);
+  const curve = (a, b) => { const mx = (a[0] + b[0]) / 2; return `M${a[0]},${a[1]} C${mx},${a[1]} ${mx},${b[1]} ${b[0]},${b[1]}`; };
+  const U = [];
+  if (S.policy) U.push(['policy>eff', curve(cardAnchor(pol, 'r'), cardAnchor(eff, 'l', -18)), false]);
+  U.push(['profile>eff', curve(cardAnchor(pro, 'r'), cardAnchor(eff, 'l', 18)), hasProposal() || savedChanges()]);
+  U.push(['eff>claude', curve(cardAnchor(eff, 'r', -14), cardAnchor(cc, 'l')), false]);
+  U.push(['eff>codex', curve(cardAnchor(eff, 'r', 14), cardAnchor(cx, 'l')), false]);
+  svg.setAttribute('width', row.offsetWidth); svg.setAttribute('height', row.offsetHeight);
+  svg.innerHTML = `<defs><marker id="ah" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0.5 L7,4 L0,7.5" fill="none" stroke="#4a5068" stroke-width="1.2"/></marker></defs>` +
+    U.map(([k, d, p]) => `<path class="u ${p ? 'prop' : ''}" data-u="${k}" d="${d}" marker-end="url(#ah)"/>
+      <path class="trace" data-t="${k}" d="${d}"/>
+      <path class="hit" data-h="${k}" d="${d}" tabindex="0" role="button" aria-label="Qué fluye: ${esc(UNION_LABEL[k])}"/>`).join('');
+  $$('.ulabel', row).forEach(x => x.remove());
+  U.forEach(([k]) => {
+    const lab = document.createElement('div'); lab.className = 'ulabel'; lab.dataset.l = k; lab.textContent = UNION_LABEL[k];
+    row.appendChild(lab);
+    // La etiqueta vive en el hueco entre las dos tarjetas apiladas del lado de la unión, sin tapar texto.
+    const lr = row.getBoundingClientRect(), vr = $('#v-layers').getBoundingClientRect();
+    const left = k.endsWith('>eff');
+    const a = (left ? (S.policy ? pol : pro) : cc).getBoundingClientRect(), bb = (left ? pro : cx).getBoundingClientRect();
+    const gapY = left && !S.policy ? a.top - 14 : (a.bottom + bb.top) / 2;
+    if (left) { const avail = a.right - vr.left - 12; lab.style.maxWidth = avail + 'px'; lab.style.left = (a.right - lr.left - 12) + 'px'; lab.style.transform = 'translate(-100%,-50%)'; }
+    else { const avail = vr.right - a.left - 12; lab.style.maxWidth = avail + 'px'; lab.style.left = (a.left - lr.left + 12) + 'px'; lab.style.transform = 'translate(0,-50%)'; }
+    lab.style.top = (gapY - lr.top) + 'px';
+    const hit = $(`[data-h="${k}"]`, svg);
+    const on = () => { lab.classList.add('on'); traceUnion(k); };
+    const off = () => lab.classList.remove('on');
+    hit.addEventListener('pointerenter', on); hit.addEventListener('pointerleave', off);
+    hit.addEventListener('focus', on); hit.addEventListener('blur', off);
+  });
+}
+// Un trazo recorre la unión una vez, en el sentido Política/Perfil → Efectiva.
+function traceUnion(k) {
+  const t = $(`[data-t="${k}"]`); if (!t || reduced()) return;
+  const len = t.getTotalLength();
+  t.style.strokeDasharray = `28 ${len + 28}`;
+  play(t, [{ strokeDashoffset: 28, opacity: 1 }, { strokeDashoffset: -len, opacity: 1 }], { duration: 600, easing: EASE.io });
+}
+function drawUnionIn(k, dur = 400) {
+  const p = $(`[data-u="${k}"]`); if (!p || reduced()) return null;
+  const len = p.getTotalLength();
+  const a = play(p, [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: len }, { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }], { duration: dur, easing: EASE.io });
+  return a;
+}
+async function importPolicy() {
+  S.policy = true; S.mock = 'normal'; $('#mock').value = 'normal';
+  renderLayers();
+  // Momento «vacío que enseña»: el campo salvia se rellena desde el centro.
+  const card = $('#policyCard');
+  if (card && !reduced()) {
+    const f = document.createElement('div'); f.className = 'fill'; card.prepend(f);
+    $$(':scope > :not(.fill)', card).forEach(el => play(el, [{ opacity: 0 }, { opacity: 1 }], { duration: 200, delay: 200, fill: 'backwards' }));
+    await settle(play(f, [{ clipPath: 'circle(0% at 50% 50%)' }, { clipPath: 'circle(75% at 50% 50%)' }], { duration: 360 }));
+    f.remove();
+  }
+  say('Política del equipo v1.2.0 importada.');
+  const h = $('#policyCard .lcard-hit'); if (h) h.focus();
+}
+
+/* =====================================================================
+   Altura 2 · Campo con el grafo
+   ===================================================================== */
+let G = null, P = null, roving = 'main';
+function renderField() {
+  const fv = $('#v-field'); const layer = S.layer;
+  const L = LAYER[layer];
+  G = graphFor(layer);
+  const head = layer === 'eff'
+    ? `<span class="fname">Configuración efectiva</span><span class="spacer"></span>
+       <div class="seg" role="group" aria-label="Cliente">${[['both', 'Ambos'], ['claude', 'Claude Code'], ['codex', 'Codex']].map(([k, t]) => `<button data-client="${k}" aria-pressed="${S.client === k}">${t}</button>`).join('')}</div>`
+    : layer === 'policy'
+      ? `<span class="fname">Política del equipo</span><span class="muted">v1.2.0</span><button class="btn link" id="histBtn">Historial</button><span class="spacer"></span>`
+      : `<span class="fname">Perfil Personal</span>${hasProposal() ? `<span class="muted">· 3 cambios propuestos</span>` : ''}`;
+  fv.innerHTML = `<div class="zshell"><div class="field ${L.cls}">
+      <div class="fhead">${head}</div>
+      ${layer === 'policy' && S.versionErr ? `<div class="band" role="alert" style="position:absolute;top:60px;left:20px;right:20px;z-index:6">${icon('tri')}<span class="grow">La versión 1.1.0 es anterior a la activa (1.2.0). Impórtala solo si quieres volver atrás.</span>
+        <button class="btn small outline" id="verCancel">Cancelar</button><button class="btn small danger" id="verForce" style="margin-left:0">Importar 1.1.0</button></div>` : ''}
+      <div class="canvas" id="canvas" ${S.list ? 'hidden' : ''} role="group" aria-label="Piezas de ${esc(L.name)}. Flechas para moverte, Intro para entrar, Alt y flechas para mover la pieza.">
+        <div class="world" id="world"><svg class="edges" id="edges"></svg></div>
+      </div>
+      ${S.list ? `<div class="listview" id="listview"></div>` : ''}
+      <div class="ftools">
+        ${S.moved ? `<button class="btn small" id="orderBtn" title="Vuelve a la disposición automática (O)">Ordenar</button>` : ''}
+        ${layer === 'eff' ? `<button class="btn small" id="originBtn" aria-pressed="${S.showOrigin}" title="Mostrar de qué capa sale cada pieza (P)">${S.showOrigin ? 'Ocultar procedencia' : 'Procedencia'}</button>` : ''}
+        <button class="btn small" id="listBtn" aria-pressed="${S.list}" title="Ver como lista (L)">${S.list ? 'Ver grafo' : 'Ver como lista'}</button>
+        <button class="btn small" id="zOut" aria-label="Alejar">−</button>
+        <button class="btn small pct" id="zFit" title="Encajar todo (⌘0)">${Math.round(S.zoom * 100)} %</button>
+        <button class="btn small" id="zIn" aria-label="Acercar">+</button>
+      </div>
+    </div></div>`;
+  $$('.seg button', fv).forEach(b => b.onclick = () => { S.client = b.dataset.client; renderField(); });
+  const hb = $('#histBtn', fv); if (hb) hb.onclick = () => toast('El historial de versiones no se simula en esta maqueta.');
+  const vc = $('#verCancel', fv); if (vc) vc.onclick = () => { S.versionErr = false; renderField(); };
+  const vf = $('#verForce', fv); if (vf) vf.onclick = () => { S.versionErr = false; renderField(); toast('Maqueta: la vuelta a 1.1.0 no se simula.'); };
+  $('#listBtn', fv).onclick = () => { S.list = !S.list; renderField(); if (S.list) focusList(); };
+  const orb = $('#originBtn', fv); if (orb) orb.onclick = toggleOrigin;
+  $('#zIn', fv).onclick = () => setZoom(S.zoom + .1);
+  $('#zOut', fv).onclick = () => setZoom(S.zoom - .1);
+  $('#zFit', fv).onclick = fitView;
+  const ob = $('#orderBtn', fv); if (ob) ob.onclick = reorder;
+  layoutAndDraw();
+  if (S.list) renderList();
+  bindCanvas();
+}
+// Procedencia a demanda: franja con la capa de origen de cada pieza, con fundido de entrada.
+function toggleOrigin() {
+  S.showOrigin = !S.showOrigin; renderField();
+  if (S.showOrigin) $$('#world .strip').forEach(st => play(st, [{ opacity: 0 }, { opacity: 1 }], { duration: 200 }));
+  const b = $('#originBtn'); if (b) b.focus();
+  say(S.showOrigin ? 'Procedencia visible.' : 'Procedencia oculta.');
+}
+function canvasSize() { const c = $('#canvas'); return [c.clientWidth, c.clientHeight]; }
+function layoutAndDraw() {
+  const [W, H] = canvasSize();
+  const auto = autoLayout(G, W, H);
+  P = {};
+  Object.keys(G.nodes).forEach(id => { P[id] = (S.pos[S.layer][id] || auto[id] || [W / 2, H / 2]).slice(); });
+  const world = $('#world');
+  world.querySelectorAll('.node,.elabel').forEach(n => n.remove());
+  Object.values(G.nodes).forEach(n => world.appendChild(nodeEl(n)));
+  applyTransform();
+  drawEdges();
+  if (!G.nodes[roving]) roving = 'main';
+  setRoving(roving);
+}
+function nodeEl(n) {
+  const b = document.createElement('button');
+  b.className = 'node' + (n.id === 'main' ? ' main' : '') + (n.proposal ? ' proposal' : '') + (n.ghost ? ' ghost' : '') + (n.foreign ? ' foreign' : '') + (n.group ? ' group' : '');
+  b.dataset.id = n.id; b.tabIndex = -1;
+  const out = S.layer === 'eff' && S.client !== 'both' && n.clients && !n.clients.includes(S.client);
+  if (out) b.classList.add('out');
+  const stripTxt = { policy: 'Política', profile: 'Perfil', pp: 'Política · Perfil', pf: 'Perfil · Ajeno', foreign: 'Ajeno' }[n.origin];
+  const sub = n.proposal ? `<span class="sub prop">Propuesta</span>`
+    : n.subProp ? `<span class="sub prop">${esc(n.sub)}</span>`
+    : n.warn ? `<span class="sub warn">${icon('tri')}${esc(n.sub)}</span>`
+      : n.sub ? `<span class="sub">${esc(n.sub)}</span>` : '';
+  b.innerHTML = (S.layer === 'eff' && S.showOrigin && n.origin ? `<span class="strip ${n.origin}">${stripTxt}</span>` : '') + `<span class="body"><span class="nm">${esc(n.name)}</span>${sub}</span>`;
+  const kind = n.group ? 'grupo' : n.id.startsWith('s-') ? 'skill' : n.id.startsWith('h-') ? 'hook' : ['c7', 'eng'].includes(n.id) ? 'servidor MCP' : ['rev', 'ui', 'bt'].includes(n.id) ? 'subagente' : '';
+  const states = [n.proposal && 'propuesta', n.warn && 'conflicto', n.ghost && 'gana la política', n.foreign && 'no gestionado', out && 'no se instala en este cliente'].filter(Boolean).join(', ');
+  b.setAttribute('aria-label', [n.name, kind, states, n.group ? ((S.expanded[S.layer] || {})[n.id] ?? hasProposal() ? 'desplegado' : 'plegado') : ''].filter(Boolean).join(', '));
+  b.style.width = n.w + 'px'; b.style.height = n.h + 'px';
+  placeNode(b, n.id);
+  return b;
+}
+function placeNode(el, id) { const [x, y] = P[id], n = G.nodes[id]; el.style.left = (x - n.w / 2) + 'px'; el.style.top = (y - n.h / 2) + 'px'; }
+function anchors(a, b, kind) {
+  const A = G.nodes[a], B = G.nodes[b], pa = P[a], pb = P[b];
+  const dx = pb[0] - pa[0], dy = pb[1] - pa[1];
+  if (kind !== "grp" && Math.abs(dy) > Math.abs(dx) * .55 && Math.abs(dy) > (A.h + B.h) / 2) {
+    const s = Math.sign(dy);
+    const p1 = [pa[0], pa[1] + s * A.h / 2], p2 = [pb[0], pb[1] - s * B.h / 2];
+    const k = (p2[1] - p1[1]) / 2;
+    return [p1, [p1[0], p1[1] + k], [p2[0], p2[1] - k], p2];
+  }
+  if (Math.abs(dx) < (A.w + B.w) / 2) { // en la misma columna: arco lateral izquierdo
+    const p1 = [pa[0] - A.w / 2, pa[1]], p2 = [pb[0] - B.w / 2, pb[1]];
+    return [p1, [p1[0] - 36, p1[1]], [p2[0] - 36, p2[1]], p2];
+  }
+  const s = Math.sign(dx);
+  const p1 = [pa[0] + s * A.w / 2, pa[1]], p2 = [pb[0] - s * B.w / 2, pb[1]];
+  const k = (p2[0] - p1[0]) / 2;
+  return [p1, [p1[0] + k, p1[1]], [p2[0] - k, p2[1]], p2];
+}
+const bez = (c, t) => { const u = 1 - t; return [0, 1].map(i => u * u * u * c[0][i] + 3 * u * u * t * c[1][i] + 3 * u * t * t * c[2][i] + t * t * t * c[3][i]); };
+function drawEdges() {
+  const svg = $('#edges'), world = $('#world');
+  const [W, H] = canvasSize();
+  svg.setAttribute('width', W); svg.setAttribute('height', H);
+  world.querySelectorAll('.elabel').forEach(n => n.remove());
+  const boxes = Object.values(G.nodes).map(n => [P[n.id][0] - n.w / 2 - 2, P[n.id][1] - n.h / 2 - 2, P[n.id][0] + n.w / 2 + 2, P[n.id][1] + n.h / 2 + 2]);
+  let html = '', hits = '';
+  G.edges.forEach(([a, b, kind, lab], i) => {
+    if (!G.nodes[a] || !G.nodes[b]) return;
+    const c = anchors(a, b, kind);
+    const d = `M${c[0][0]},${c[0][1]} C${c[1][0]},${c[1][1]} ${c[2][0]},${c[2][1]} ${c[3][0]},${c[3][1]}`;
+    const isOut = id => S.layer === 'eff' && S.client !== 'both' && G.nodes[id].clients && !G.nodes[id].clients.includes(S.client);
+    const outE = isOut(a) || isOut(b);
+    html += `<path class="edge ${kind || ''} ${outE ? 'out' : ''}" data-e="${i}" data-a="${a}" data-b="${b}" d="${d}"/>`;
+    const text = lab || ELABEL[`${a}>${b}`];
+    if (!text) return;
+    hits += `<path class="edge-hit" data-e="${i}" d="${d}"/>`;
+    const el = document.createElement('div');
+    el.className = 'elabel' + (kind === 'conf' ? ' conf' : '') + (outE ? ' out' : ''); el.dataset.e = i; el.dataset.a = a; el.dataset.b = b;
+    el.innerHTML = (kind === 'conf' ? icon('tri') + '<span class="sr">Conflicto: </span>' : '') + esc(text);
+    world.appendChild(el);
+    // Coloca la etiqueta en el primer punto de la curva (o junto a él) que no tape una pieza ni otra etiqueta.
+    // Si no hay sitio, la etiqueta no se muestra: nunca tapa un nodo.
+    const w = el.offsetWidth, h = el.offsetHeight;
+    const free = (x, y) => !boxes.some(bx => x + w / 2 > bx[0] && x - w / 2 < bx[2] && y + h / 2 > bx[1] && y - h / 2 < bx[3]);
+    let best = null;
+    outer: for (const t of [.5, .42, .58, .34, .66, .26, .74, .18, .82]) {
+      const [bx0, by0] = bez(c, t);
+      for (const [dx, dy] of [[0, 0], [0, -h], [0, h], [w / 2 + 6, 0], [-w / 2 - 6, 0]]) {
+        const x = Math.min(Math.max(bx0 + dx, w / 2 + 16), W / S.zoom - w / 2 - 16), y = by0 + dy;
+        if (free(x, y)) { best = [x, y]; break outer; }
+      }
+    }
+    if (!best) { el.dataset.nofit = '1'; best = bez(c, .5); best[0] = Math.min(Math.max(best[0], w / 2 + 16), W / S.zoom - w / 2 - 16); }
+    else boxes.push([best[0] - w / 2 - 2, best[1] - h / 2 - 2, best[0] + w / 2 + 2, best[1] + h / 2 + 2]);
+    el.style.left = best[0] + 'px'; el.style.top = best[1] + 'px';
+  });
+  svg.innerHTML = html + hits;
+  // La etiqueta de una arista solo aparece con el puntero sobre esa arista (regla 1.4).
+  $$('.edge-hit', svg).forEach(hp => {
+    const lab = $(`.elabel[data-e="${hp.dataset.e}"]`, world), edge = $(`.edge[data-e="${hp.dataset.e}"]`, svg);
+    hp.addEventListener('pointerenter', () => { edge.classList.add('hover'); if (lab && !lab.dataset.nofit) lab.classList.add('on'); });
+    hp.addEventListener('pointerleave', () => { edge.classList.remove('hover'); if (lab && !lab.classList.contains('conf')) lab.classList.remove('on'); });
+  });
+}
+function drawEdgesIn(scope, delay = 0) {
+  if (reduced()) return;
+  $$('.edge', scope).forEach(p => {
+    const len = p.getTotalLength();
+    play(p, [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: len }, { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }], { duration: 400, delay, easing: EASE.io, fill: 'backwards' });
+  });
+}
+function applyTransform() { const w = $('#world'); if (w) w.style.transform = `translate(${S.pan.x}px,${S.pan.y}px) scale(${S.zoom})`; const p = $('#zFit'); if (p) p.textContent = Math.round(S.zoom * 100) + ' %'; }
+function setZoom(z) { const [W, H] = canvasSize(); const nz = Math.min(2, Math.max(.5, Math.round(z * 10) / 10)); S.pan.x = W / 2 - (W / 2 - S.pan.x) * nz / S.zoom; S.pan.y = H / 2 - (H / 2 - S.pan.y) * nz / S.zoom; S.zoom = nz; applyTransform(); }
+function fitView() { S.zoom = 1; S.pan = { x: 0, y: 0 }; applyTransform(); }
+function reorder() {
+  const from = Object.fromEntries(Object.keys(P).map(k => [k, P[k].slice()]));
+  S.pos[S.layer] = {}; S.moved = false;
+  renderField();
+  if (!reduced()) $$('#world .node').forEach(n => {
+    const f = from[n.dataset.id]; if (!f) return;
+    const dx = f[0] - P[n.dataset.id][0], dy = f[1] - P[n.dataset.id][1];
+    play(n, [{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 260 });
+  });
+  say('Piezas en su disposición automática.');
+}
+function focusEdges(id) {
+  const svg = $('#edges'); if (!svg) return;
+  const world = $('#world');
+  svg.classList.toggle('focusing', !!id); world.classList.toggle('dim-other', !!id);
+  $$('.edge', svg).forEach(e => e.classList.toggle('on', !!id && (e.dataset.a === id || e.dataset.b === id)));
+  // Al enfocar una pieza se iluminan sus aristas, sin etiquetas; solo las de conflicto (siempre visibles) recuperan la opacidad.
+  $$('.elabel.conf', world).forEach(e => e.classList.toggle('on', !!id && (e.dataset.a === id || e.dataset.b === id)));
+  $$('.elabel:not(.conf)', world).forEach(e => e.classList.toggle('on', false));
+}
+// El globo dice qué hace la pieza; en la configuración efectiva añade su capa (procedencia a demanda).
+function tipFor(id) {
+  const n = G.nodes[id]; const o = { policy: 'Política', profile: 'Perfil', pp: 'Política y Perfil', pf: 'Perfil y Ajeno', foreign: 'Ajeno' }[n.origin];
+  return S.layer === 'eff' && o ? `${n.tip} · De: ${o}` : n.tip;
+}
+function showTip(el, text) {
+  const t = $('#tip'); if (!el || !text) { t.classList.remove('on'); return; }
+  t.textContent = text;
+  const r = relRect(el);
+  t.style.left = Math.max(8, r.left) + 'px'; t.style.top = Math.max(8, r.top - 38) + 'px';
+  t.classList.add('on');
+}
+function setRoving(id) {
+  roving = id;
+  $$('#world .node').forEach(n => n.tabIndex = n.dataset.id === id ? 0 : -1);
+}
+// Tras el zoom, el foco va a la pieza propuesta si la hay; si no, al agente principal. Sin globo ni etiquetas.
+let quietFocus = false;
+function focusCanvasEntry() {
+  if (S.h !== 2 || S.list) return;
+  setRoving(G && G.nodes['s-prsec'] && G.nodes['s-prsec'].proposal ? 's-prsec' : G && G.nodes.main ? 'main' : roving);
+  const n = document.querySelector('#world .node[tabindex="0"]');
+  if (n) { quietFocus = true; n.focus({ preventScroll: true }); quietFocus = false; }
+}
+function neighbor(id, dir) {
+  const [x, y] = P[id]; let best = null, bs = Infinity;
+  Object.keys(G.nodes).forEach(k => {
+    if (k === id) return;
+    const dx = P[k][0] - x, dy = P[k][1] - y;
+    const main = dir === 'ArrowRight' ? dx : dir === 'ArrowLeft' ? -dx : dir === 'ArrowDown' ? dy : -dy;
+    const side = dir === 'ArrowRight' || dir === 'ArrowLeft' ? Math.abs(dy) : Math.abs(dx);
+    if (main <= 4) return;
+    const score = main + side * 2;
+    if (score < bs) { bs = score; best = k; }
+  });
+  return best;
+}
+function toggleGroup(id) {
+  const ex = S.expanded[S.layer] = S.expanded[S.layer] || {};
+  const was = ex[id] ?? hasProposal();
+  ex[id] = !was;
+  const center = P[id].slice();
+  renderField();
+  setRoving(id); $(`.node[data-id="${id}"]`).focus();
+  if (!was && !reduced()) {
+    // Los hijos salen del centro del grupo hacia su sitio, escalonados 40 ms.
+    $$('#world .node').filter(n => G.nodes[n.dataset.id].parent === id).forEach((n, i) => {
+      const p = P[n.dataset.id];
+      play(n, [{ transform: `translate(${center[0] - p[0]}px,${center[1] - p[1]}px) scale(.9)`, opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 260, delay: i * 40, fill: 'backwards' });
+    });
+    $$('#edges .edge.grp, #edges .edge.conf').forEach(p => { play(p, [{ opacity: 0 }, { opacity: getComputedStyle(p).opacity }], { duration: 200, delay: 200, fill: 'backwards' }); });
+  }
+  say(`${G.nodes[id].name} ${!was ? 'desplegado' : 'plegado'}`);
+}
+function bindCanvas() {
+  const canvas = $('#canvas'); if (!canvas) return;
+  let drag = null, pan = null, spaceDown = false;
+  canvas.onpointerdown = e => {
+    const n = e.target.closest('.node');
+    if (n && !spaceDown) {
+      const id = n.dataset.id;
+      drag = { id, el: n, sx: e.clientX, sy: e.clientY, ox: P[id][0], oy: P[id][1], moved: false };
+      n.setPointerCapture(e.pointerId);
+    } else {
+      pan = { sx: e.clientX, sy: e.clientY, px: S.pan.x, py: S.pan.y }; canvas.classList.add('panning');
+      canvas.setPointerCapture(e.pointerId);
+    }
+  };
+  canvas.onpointermove = e => {
+    if (drag) {
+      const dx = (e.clientX - drag.sx) / S.zoom, dy = (e.clientY - drag.sy) / S.zoom;
+      if (!drag.moved && Math.hypot(dx, dy) < 4) return;
+      drag.moved = true; drag.el.classList.add('dragging'); showTip(null);
+      P[drag.id] = [drag.ox + dx, drag.oy + dy]; placeNode(drag.el, drag.id); drawEdges(); focusEdges(drag.id);
+    } else if (pan) {
+      S.pan.x = pan.px + e.clientX - pan.sx; S.pan.y = pan.py + e.clientY - pan.sy; applyTransform();
+    }
+  };
+  canvas.onpointerup = e => {
+    if (drag) {
+      const { id, el, moved } = drag; drag = null; el.classList.remove('dragging');
+      if (moved) {
+        const from = P[id].slice();
+        P[id] = [Math.round(P[id][0] / 8) * 8, Math.round(P[id][1] / 8) * 8];
+        S.pos[S.layer][id] = P[id].slice();
+        placeNode(el, id); drawEdges();
+        play(el, [{ transform: `translate(${from[0] - P[id][0]}px,${from[1] - P[id][1]}px)` }, { transform: 'none' }], { duration: 140 });
+        if (!S.moved) { S.moved = true; const t = $('.ftools'); t.insertAdjacentHTML('afterbegin', `<button class="btn small" id="orderBtn" title="Vuelve a la disposición automática (O)">Ordenar</button>`); $('#orderBtn').onclick = reorder; }
+      } else {
+        activateNode(id, el);
+      }
+    }
+    if (pan) { pan = null; canvas.classList.remove('panning'); }
+  };
+  canvas.onwheel = e => {
+    e.preventDefault();
+    if (e.ctrlKey || e.metaKey) setZoom(S.zoom * (e.deltaY < 0 ? 1.1 : .9));
+    else { S.pan.x -= e.deltaX; S.pan.y -= e.deltaY; applyTransform(); }
+  };
+  canvas.addEventListener('pointerover', e => { const n = e.target.closest('.node'); if (n && !drag) { focusEdges(n.dataset.id); showTip(n, tipFor(n.dataset.id)); } });
+  canvas.addEventListener('pointerout', e => { const n = e.target.closest('.node'); if (n && !n.contains(e.relatedTarget)) { focusEdges(document.activeElement && document.activeElement.closest && document.activeElement.closest('.node') ? document.activeElement.dataset.id : null); showTip(null); } });
+  canvas.addEventListener('focusin', e => { const n = e.target.closest('.node'); if (n) { setRoving(n.dataset.id); if (!quietFocus && n.matches(':focus-visible')) { focusEdges(n.dataset.id); showTip(n, tipFor(n.dataset.id)); } } });
+  canvas.addEventListener('focusout', () => { focusEdges(null); showTip(null); });
+  canvas.onkeydown = e => {
+    const n = e.target.closest('.node'); if (!n) return;
+    const id = n.dataset.id;
+    if (e.key.startsWith('Arrow')) {
+      e.preventDefault();
+      if (e.altKey) {
+        const d = { ArrowLeft: [-8, 0], ArrowRight: [8, 0], ArrowUp: [0, -8], ArrowDown: [0, 8] }[e.key];
+        P[id] = [P[id][0] + d[0], P[id][1] + d[1]]; S.pos[S.layer][id] = P[id].slice(); placeNode(n, id); drawEdges(); focusEdges(id); showTip(n, G.nodes[id].tip);
+        if (!S.moved) { S.moved = true; const t = $('.ftools'); t.insertAdjacentHTML('afterbegin', `<button class="btn small" id="orderBtn">Ordenar</button>`); $('#orderBtn').onclick = reorder; }
+        return;
+      }
+      const nb = neighbor(id, e.key); if (nb) { setRoving(nb); $(`.node[data-id="${nb}"]`).focus(); }
+    } else if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault(); activateNode(id, n);
+    }
+  };
+  canvas.ondblclick = e => { const n = e.target.closest('.node'); if (n && G.nodes[n.dataset.id].group) e.preventDefault(); };
+}
+function activateNode(id, el) {
+  showTip(null);
+  if (G.nodes[id].group) return toggleGroup(id);
+  if (id === 'sec') return toast('Seguridad de la política: nivel standard. No se edita desde el perfil.');
+  zoomToPiece(id, el);
+}
+function renderList() {
+  const lv = $('#listview'); if (!lv) return;
+  const rel = id => {
+    const e = G.edges.filter(x => x[0] === id || x[1] === id).map(([a, b, k, l]) => l || ELABEL[`${a}>${b}`]).filter(Boolean);
+    return e.length ? e.join(' · ') : '';
+  };
+  const top = Object.values(G.nodes).filter(n => !n.parent);
+  const item = n => {
+    const kids = Object.values(G.nodes).filter(k => k.parent === n.id);
+    return `<li role="none"><div role="treeitem" tabindex="-1" data-id="${n.id}" ${kids.length ? 'aria-expanded="true"' : ''}><b>${esc(n.name)}</b>${n.sub ? ` · ${esc(n.sub)}` : ''}${rel(n.id) ? `<div class="rel">${esc(rel(n.id))}</div>` : ''}</div>
+      ${kids.length ? `<ul role="group">${kids.map(item).join('')}</ul>` : ''}</li>`;
+  };
+  lv.innerHTML = `<ul role="tree" aria-label="Piezas como lista">${top.map(item).join('')}</ul>`;
+  const items = $$('[role="treeitem"]', lv); if (items[0]) items[0].tabIndex = 0;
+  lv.onkeydown = e => {
+    const i = items.indexOf(document.activeElement); if (i < 0) return;
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const j = Math.max(0, Math.min(items.length - 1, i + (e.key === 'ArrowDown' ? 1 : -1))); items.forEach(x => x.tabIndex = -1); items[j].tabIndex = 0; items[j].focus(); }
+    if (e.key === 'Enter') { const id = items[i].dataset.id; if (PIECES[id]) zoomToPiece(id, items[i]); }
+  };
+  lv.onclick = e => { const it = e.target.closest('[role="treeitem"]'); if (it && PIECES[it.dataset.id]) zoomToPiece(it.dataset.id, it); };
+}
+function focusList() { const f = $('#listview [role="treeitem"]'); if (f) f.focus(); }
+
+/* =====================================================================
+   Archivos (contenido de ejemplo)
+   ===================================================================== */
+const L_ = (t, src, extra = {}) => Object.assign({ t, src }, extra);
+const BLOCK = [
+  L_('<!-- reins:begin (gestionado por Reins; no editar a mano) -->', 'instr'),
+  L_('Valida antes de declarar algo terminado.', 'instr', { layer: 'policy' }),
+  L_('No hagas commit sin revisión humana.', 'instr', { layer: 'policy' }),
+  L_('Responde en español.', 'instr', { layer: 'profile' }),
+  L_('Haz commit al terminar cada tarea.', 'instr', { layer: 'profile', note: 'Contradice a la política (línea 3)' }),
+  L_('<!-- reins:end -->', 'instr'),
+];
+const SETTINGS_BEFORE = [
+  ['{', 'main'], ['  "model": "opus",', 'main'], ['  "hooks": {', 'h-fmt'], ['    "PostToolUse": [', 'h-fmt'],
+  ['      {', 'h-prettier'], ['        "matcher": "Edit|Write",', 'h-prettier'], ['        "hooks": [', 'h-prettier'],
+  ['          { "type": "command", "command": "prettier --write ." }', 'h-prettier'], ['        ]', 'h-prettier'], ['      },', 'h-prettier', 'mod'],
+  ['      {', 'h-fmt', 'del'], ['        "matcher": "Edit|Write",', 'h-fmt', 'del'], ['        "hooks": [', 'h-fmt', 'del'],
+  ['          { "type": "command", "command": "~/bin/fmt.sh" }', 'h-fmt', 'del'], ['        ]', 'h-fmt', 'del'], ['      }', 'h-fmt', 'del'],
+  ['    ]', 'h-fmt'], ['  }', 'h-fmt'], ['}', 'main'],
+];
+const FILES = {
+  'c-claude': { name: 'CLAUDE.md', path: '~/.claude/CLAUDE.md', client: 'claude', src: 'instr', lines: () => BLOCK },
+  'c-settings': { name: 'settings.json', path: '~/.claude/settings.json', client: 'claude', src: 'main', p: 'P3', owner: 'h-fmt',
+    lines: () => SETTINGS_BEFORE.filter(l => S.proposal !== 'applied' || l[2] !== 'del').map(([t, src]) => L_(S.proposal === 'applied' && t === '      },' ? '      }' : t, src)),
+    diff: () => SETTINGS_BEFORE.flatMap(([t, src, k]) => k === 'del' ? [L_(t, src, { k: 'del' })] : k === 'mod' ? [L_(t, src, { k: 'del' }), L_('      }', src, { k: 'add' })] : [L_(t, src)]) },
+  'c-mcp': { name: '.claude.json', path: '~/.claude.json', client: 'claude', src: 'c7', lines: () => [
+    ['{', 'c7'], ['  "mcpServers": {', 'c7'], ['    "context7": {', 'c7'], ['      "type": "http",', 'c7'], ['      "url": "https://mcp.context7.com/mcp",', 'c7'],
+    ['      "headers": { "Authorization": "Bearer ${CONTEXT7_API_KEY}" }', 'c7'], ['    },', 'c7'], ['    "engram": {', 'eng'], ['      "type": "stdio",', 'eng'],
+    ['      "command": "/opt/homebrew/bin/engram",', 'eng'], ['      "args": ["mcp", "--tools=agent"]', 'eng'], ['    }', 'eng'], ['  }', 'c7'], ['}', 'c7']].map(([t, s]) => L_(t, s)) },
+  'c-rev': { name: 'reviewer.md', path: '~/.claude/agents/reviewer.md', client: 'claude', src: 'rev', p: 'P2', owner: 'rev',
+    lines: () => revMd(S.proposal === 'applied' ? REV_DESC_NEW : REV_DESC),
+    diff: () => revMd(REV_DESC, true) },
+  'c-ui': { name: 'ui-designer.md', path: '~/.claude/agents/ui-designer.md', client: 'claude', src: 'ui', lines: () => ['---', 'name: ui-designer', 'description: Propone estados y criterios de interfaz.', '---'].map(t => L_(t, 'ui')) },
+  'c-bt': { name: 'browser-tester.md', path: '~/.claude/agents/browser-tester.md', client: 'claude', src: 'bt', lines: () => ['---', 'name: browser-tester', 'description: Comprueba flujos en el navegador.', '---'].map(t => L_(t, 'bt')) },
+  'c-sk-pytest': { name: 'skills/pytest-skill', path: '~/.claude/skills/pytest-skill', client: 'claude', src: 's-pytest', link: 'pytest-skill (la de la política)' },
+  'c-sk-pdf': { name: 'skills/pdf-tools', path: '~/.claude/skills/pdf-tools', client: 'claude', src: 's-pdf', link: 'pdf-tools' },
+  'c-sk-prsec': { name: 'skills/pr-security-check', path: '~/.claude/skills/pr-security-check', client: 'claude', src: 's-prsec', link: 'pr-security-check', p: 'P1', isNew: true },
+  'x-agents': { name: 'AGENTS.md', path: '~/.codex/AGENTS.md', client: 'codex', src: 'instr', lines: () => BLOCK },
+  'x-config': { name: 'config.toml', path: '~/.codex/config.toml', client: 'codex', src: 'main', lines: () => [
+    ['model = "gpt-5.6"', 'main'], ['model_reasoning_effort = "high"', 'main'], ['', 'main'], ['[mcp_servers.context7]', 'c7'], ['url = "https://mcp.context7.com/mcp"', 'c7'],
+    ['bearer_token_env_var = "CONTEXT7_API_KEY"', 'c7'], ['', 'c7'], ['[mcp_servers.engram]', 'eng'], ['command = "/opt/homebrew/bin/engram"', 'eng'], ['args = ["mcp", "--tools=agent"]', 'eng']].map(([t, s]) => L_(t, s)) },
+  'x-rev': { name: 'reviewer.toml', path: '~/.codex/agents/reviewer.toml', client: 'codex', src: 'rev', p: 'P2', owner: 'rev',
+    lines: () => revToml(S.proposal === 'applied' ? REV_DESC_NEW : REV_DESC), diff: () => revToml(REV_DESC, true) },
+  'x-ui': { name: 'ui-designer.toml', path: '~/.codex/agents/ui-designer.toml', client: 'codex', src: 'ui', lines: () => ['name = "ui-designer"', 'description = "Propone estados y criterios de interfaz."'].map(t => L_(t, 'ui')) },
+  'x-sk-pytest': { name: 'skills/pytest-skill', path: '~/.agents/skills/pytest-skill', client: 'codex', src: 's-pytest', link: 'pytest-skill (la de la política)' },
+  'x-sk-pdf': { name: 'skills/pdf-tools', path: '~/.agents/skills/pdf-tools', client: 'codex', src: 's-pdf', link: 'pdf-tools' },
+  'x-sk-prsec': { name: 'skills/pr-security-check', path: '~/.agents/skills/pr-security-check', client: 'codex', src: 's-prsec', link: 'pr-security-check', p: 'P1', isNew: true },
+  'q-skill': { name: 'SKILL.md', path: 'pr-security-check/SKILL.md', src: 's-prsec', md: true },
+  'q-osv': { name: 'scripts/osv-check.sh', path: 'pr-security-check/scripts/osv-check.sh', src: 's-prsec', lines: () => [
+    '#!/usr/bin/env bash', '# Consulta OSV con los paquetes del lockfile. No envía código.', 'set -euo pipefail', '',
+    'lockfile="${1:-package-lock.json}"', 'if [ ! -f "$lockfile" ]; then', '  echo "No encuentro $lockfile" >&2', '  exit 1', 'fi', '',
+    "jq -c '.packages | to_entries[] | {package: {name: .key}, version: .value.version}' \"$lockfile\" |",
+    'while read -r query; do curl -s https://api.osv.dev/v1/query -d "$query"; done'].map((t, i) => L_(t, 's-prsec', i === 11 ? { hl: true, note: 'Usa la red con un dominio que no está en tus dominios permitidos' } : {})) },
+};
+function revMd(desc, diff) {
+  const d = diff ? [L_('description: ' + REV_DESC, 'rev', { k: 'del' }), L_('description: ' + REV_DESC_NEW, 'rev', { k: 'add' })] : [L_('description: ' + desc, 'rev')];
+  return [L_('---', 'rev'), L_('name: reviewer', 'rev'), ...d, L_('model: sonnet', 'rev'), L_('---', 'rev'),
+    L_('Lee el diff completo antes de opinar.', 'rev'), L_('Señala errores de lógica, casos sin cubrir y pruebas que falten.', 'rev')];
+}
+function revToml(desc, diff) {
+  const d = diff ? [L_(`description = "${REV_DESC}"`, 'rev', { k: 'del' }), L_(`description = "${REV_DESC_NEW}"`, 'rev', { k: 'add' })] : [L_(`description = "${desc}"`, 'rev')];
+  return [L_('name = "reviewer"', 'rev'), ...d, L_('model = "gpt-5.6-luna"', 'rev'), L_('model_reasoning_effort = "medium"', 'rev'),
+    L_('developer_instructions = """', 'rev'), L_('Lee el diff completo antes de opinar.', 'rev'), L_('Señala errores de lógica, casos sin cubrir y pruebas que falten.', 'rev'), L_('"""', 'rev')];
+}
+function fileVisible(fid) { const f = FILES[fid]; return !f.isNew || S.proposal !== 'none'; }
+function codeHTML(lines, opts = {}) {
+  let n = 0;
+  return lines.map(l => {
+    const k = l.k || ''; if (k !== 'del') n++;
+    const num = k === 'del' ? '' : n;
+    const from = opts.from && l.src && PIECES[l.src] ? `<button class="from" data-src="${l.src}">¿De dónde sale?</button>` : '';
+    const lay = opts.layers && l.layer ? `<span class="lay ${l.layer}">${l.layer === 'policy' ? 'Política' : 'Perfil'}</span>` : '';
+    return `<div class="ln ${k} ${l.hl ? 'hl' : ''}"><span class="n">${num}</span><span class="sg">${k === 'add' ? '+' : k === 'del' ? '−' : ''}</span><span class="t">${esc(l.t) || ' '}</span><span>${lay}${from}</span></div>` +
+      (l.note && (opts.notes !== false) ? `<div class="ln-note">${icon('tri')}${esc(l.note)}</div>` : '');
+  }).join('');
+}
+function fileBody(fid, opts = {}) {
+  const f = FILES[fid];
+  if (f.link) return `<div class="empty-paper">${f.isNew && hasProposal() ? '<b class="tag prop">Se crea</b> ' : ''}Enlace a <b>${esc(f.link)}</b> en la biblioteca de Reins. No tiene contenido propio.</div>`;
+  if (f.md) return skillMd();
+  const usePreview = opts.preview && f.diff && hasProposal();
+  return `<div class="code">${codeHTML(usePreview ? f.diff() : f.lines(), opts)}</div>`;
+}
+function skillMd() {
+  return `<div class="mdcard"><div><b>name</b> · pr-security-check</div><div><b>description</b> · ${esc(PRSEC_DESC)}</div></div>
+    <div class="mdbody"><h3>Revisión de seguridad de un PR</h3><ol><li>Lee el diff del PR.</li><li>Busca credenciales, entradas sin validar y permisos amplios.</li><li>Ejecuta <span class="mono">scripts/osv-check.sh</span> con el lockfile para consultar vulnerabilidades conocidas.</li></ol></div>`;
+}
+
+/* =====================================================================
+   Altura 3 · Piezas
+   ===================================================================== */
+const PIECES = {
+  rev: { name: 'reviewer', kind: 'Subagente', field: 'profile', files: ['c-rev', 'x-rev'],
+    where: 'Claude Code: sonnet, del perfil Personal. Codex: gpt-5.6-luna medio, del perfil Personal. La política no fija este subagente.' },
+  ui: { name: 'ui-designer', kind: 'Subagente', field: 'profile', files: ['c-ui', 'x-ui'], where: 'Del perfil Personal. La política no fija este subagente.' },
+  bt: { name: 'browser-tester', kind: 'Subagente · solo Claude Code', field: 'profile', files: ['c-bt'], where: 'Del perfil Personal, instalado solo en Claude Code.' },
+  main: { name: 'Agente principal', kind: 'Orquestador', field: 'eff', files: ['c-settings', 'x-config'],
+    where: 'Claude Code: opus, de la política v1.2.0 (anula sonnet del perfil). Codex: gpt-5.6 alto, del perfil Personal.' },
+  instr: { name: 'Instrucciones', kind: 'CLAUDE.md · AGENTS.md', field: 'eff', files: ['x-agents', 'c-claude'],
+    where: 'Primero las 2 líneas de la política v1.2.0 y después las 2 de tu perfil.' },
+  c7: { name: 'context7', kind: 'Servidor MCP · http', field: 'policy', files: ['c-mcp', 'x-config'], where: 'De la política v1.2.0. El perfil no puede cambiarlo.' },
+  eng: { name: 'engram', kind: 'Servidor MCP · stdio', field: 'profile', files: ['c-mcp', 'x-config'], where: 'Del perfil Personal.' },
+  's-pytest': { name: 'pytest-skill', kind: 'Skill', field: 'policy', files: ['c-sk-pytest', 'x-sk-pytest'], where: 'Gana la versión de la política. La de tu perfil queda anulada.' },
+  's-pdf': { name: 'pdf-tools', kind: 'Skill', field: 'profile', files: ['c-sk-pdf', 'x-sk-pdf'], where: 'Del perfil Personal.' },
+  's-prsec': { name: 'pr-security-check', kind: 'Skill', field: 'profile', files: ['q-skill', 'q-osv'], where: 'Importada de github.com/[org-de-ejemplo]/agent-skills a la biblioteca, en cuarentena. Aún no está en ningún perfil.' },
+  'h-fmt': { name: 'fmt-on-save', kind: 'Hook · PostToolUse', field: 'profile', files: ['c-settings'], where: 'Del perfil Personal.' },
+  'h-prettier': { name: 'prettier', kind: 'Hook · no gestionado', field: 'eff', files: ['c-settings'], where: 'Está en ~/.claude/settings.json y no lo creó Reins.' },
+  plug: { name: 'codex-plugin-cc', kind: 'Plugin · solo lectura', field: 'eff', files: [], where: 'Detectado en Claude Code. Reins no lo instala ni lo gestiona.' },
+};
+function renderPiece() {
+  const pv = $('#v-piece'); const id = S.piece, pc = PIECES[id]; if (!pc) return;
+  const fieldKey = S.layer || pc.field;
+  const fieldCls = { policy: 'f-policy', profile: 'f-profile', eff: 'f-eff' }[fieldKey];
+  const st = S.piecePane;
+  const prop = hasProposal();
+  const fl = (label, inner) => `<label class="fl"><span>${label}</span>${inner}</label>`;
+  const ta = (v, rows = 2, ro) => `<textarea class="inp" rows="${rows}" ${ro ? 'readonly' : ''}>${esc(v)}</textarea>`;
+  const inp = (v, ro) => `<input class="inp" value="${esc(v)}" ${ro ? 'readonly' : ''}>`;
+  const sel = (opts, v) => `<select class="inp">${opts.map(o => `<option ${o === v ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  const locked = (v, note) => `<div class="locked">${icon('lock')}<span>${v}</span><span class="muted" style="margin-left:auto;font-size:12px">${note}</span></div>`;
+  let band = '', form = '', actions = '', extra = '';
+  const primarySave = `<button class="btn primary" data-save disabled>Guardar en el perfil</button>`;
+  const ask = `<button class="btn outline" data-ask>Pedir un cambio</button>`;
+  if (id === 'rev') {
+    if (prop) band = `<div class="band">${icon('tri')}<span class="grow">Puede solaparse con pr-security-check.</span><button class="btn small outline" data-two>Ver las dos</button></div>`;
+    form = fl('Descripción', ta(S.proposal === 'applied' ? REV_DESC_NEW : REV_DESC)) + fl('Instrucciones', ta('Lee el diff completo antes de opinar.\nSeñala errores de lógica, casos sin cubrir y pruebas que falten.', 3)) +
+      `<div class="pair">${fl('Modelo en Claude Code', sel(['Heredar · opus (política)', 'sonnet', 'opus', 'haiku'], 'sonnet'))}${fl('Modelo en Codex', inp('gpt-5.6-luna'))}</div>` +
+      `<div class="pair">${fl('Esfuerzo en Codex', sel(['bajo', 'medio', 'alto', 'muy alto', 'máximo'], 'medio'))}<span></span></div>`;
+    actions = primarySave + ask;
+  } else if (id === 'ui' || id === 'bt') {
+    form = fl('Descripción', ta(N[id].tip)) + fl('Instrucciones', ta('', 3)) + `<div class="pair">${fl('Modelo en Claude Code', sel(['Heredar · opus (política)', 'sonnet', 'opus', 'haiku'], 'Heredar · opus (política)'))}${id === 'ui' ? fl('Modelo en Codex', sel(['Heredar · gpt-5.6', 'gpt-5.6-luna'], 'Heredar · gpt-5.6')) : fl('Clientes', inp('Solo Claude Code', true))}</div>`;
+    actions = primarySave + ask;
+  } else if (id === 'main') {
+    form = fl(`Modelo en Claude Code`, locked('opus <s>sonnet</s>', 'Lo fija la política')) +
+      `<div class="pair">${fl('Modelo en Codex', sel(['gpt-5.6', 'gpt-5.6-luna'], 'gpt-5.6'))}${fl('Esfuerzo en Codex', sel(['bajo', 'medio', 'alto', 'muy alto', 'máximo'], 'alto'))}</div>`;
+    actions = primarySave + ask;
+  } else if (id === 'instr') {
+    band = st.instrKeep ? `<div class="band info">${icon('check')}<span class="grow">Se mantiene. La política sigue prevaleciendo al leerse primero.</span></div>`
+      : `<div class="band">${icon('tri')}<span class="grow">«Haz commit al terminar cada tarea.» contradice a la política</span></div>
+         <div class="pactions" style="margin-top:-6px;padding-top:0"><button class="btn primary small" data-rmline>Quitar del perfil</button><button class="btn small outline" data-ask>Pedir al asistente que la reescriba</button><button class="btn small" data-keep>Mantener</button></div>`;
+    form = fl(`De la política ${icon('lock')}`, ta('Valida antes de declarar algo terminado.\nNo hagas commit sin revisión humana.', 2, true)) +
+      fl('Tus instrucciones', ta('Responde en español.\nHaz commit al terminar cada tarea.', 2));
+    actions = primarySave;
+  } else if (id === 'c7') {
+    form = `<div class="pair">${fl('Tipo', inp('http', true))}${fl('URL', inp('https://mcp.context7.com/mcp', true))}</div>` + fl('Cabecera → Variable', locked('<span class="mono">Authorization → CONTEXT7_API_KEY</span>', 'Lo fija la política'));
+    actions = `<button class="btn outline" data-ask>Pedir un cambio</button>`;
+  } else if (id === 'eng') {
+    form = fl('Tipo', inp('stdio')) + fl('Orden', `<input class="inp mono" value="/opt/homebrew/bin/engram mcp --tools=agent">`);
+    actions = primarySave + ask;
+  } else if (id === 's-pytest') {
+    form = fl('Descripción', ta('Skill de pruebas con pytest.', 2, true)) + fl('Versión que se instala', locked('La de la política <s>la del perfil</s>', 'Gana la política'));
+    actions = `<button class="btn outline" data-ask>Pedir un cambio</button>`;
+  } else if (id === 's-pdf') {
+    form = fl('Descripción', ta('Skill para trabajar con PDF.', 2)) + fl('Clientes', inp('Claude Code y Codex'));
+    actions = primarySave + ask;
+  } else if (id === 's-prsec') {
+    band = (prop ? `<div class="band">${icon('tri')}<span class="grow">Puede solaparse con reviewer.</span><button class="btn small outline" data-two>Ver las dos</button></div>` : '') +
+      (S.proposal === 'applied' ? '' : `<div class="band info">${icon('lock')}<span class="grow">En cuarentena hasta que decidas</span></div>`);
+    form = fl('Descripción', ta(PRSEC_DESC, 3, true)) + fl('Red', inp(S.decision === 'allow' ? 'api.osv.dev permitido' : 'Usa api.osv.dev', true));
+    actions = `<button class="btn outline" data-ask>Pedir un cambio</button>`;
+  } else if (id === 'h-fmt') {
+    const p3 = S.proposal === 'applied' || st.onlyCodex;
+    if (conflictActive()) band = `<div class="band">${icon('tri')}<span class="grow">Mismo evento y matcher que prettier (no gestionado).</span>${p3 ? '' : `<button class="btn small outline" data-onlycodex>Dejar solo en Codex</button>`}</div>`;
+    form = `<div class="pair">${fl('Evento', inp('PostToolUse'))}${fl('Matcher', inp('Edit|Write'))}</div>` + fl('Orden', `<input class="inp mono" value="~/bin/fmt.sh">`) +
+      fl('Clientes', `<div class="radio"><label><input type="checkbox" ${p3 ? '' : 'checked'} data-cc> Claude Code</label><label><input type="checkbox" checked> Codex</label></div>`);
+    actions = primarySave + `<button class="btn outline" data-script>Ver script</button>`;
+  } else if (id === 'h-prettier') {
+    form = `<div class="pair">${fl('Evento', inp('PostToolUse', true))}${fl('Matcher', inp('Edit|Write', true))}</div>` + fl('Orden', `<input class="inp mono" value="prettier --write ." readonly>`);
+    band = `<div class="band info">${icon('lock')}<span class="grow">Reins lo ve, no lo gestiona.</span></div>`;
+  } else if (id === 'plug') {
+    band = `<div class="band info">${icon('lock')}<span class="grow">Reins lo ve, no lo gestiona.</span></div>`;
+    form = `<p class="muted" style="margin:0">Lo instalaste fuera de Reins. Añade lo suyo a Claude Code. No tiene archivo gestionado por Reins.</p>`;
+    actions = `<button class="btn outline" data-probe>Probar</button><span class="hint" id="probeOut" aria-live="polite"></span>`;
+  }
+  if (st.two) extra = `<div class="reveal two" id="twoBox"><div><div class="who">reviewer</div><u>Revisa diffs</u> antes de un commit. Úsalo cuando haya cambios listos.</div>
+     <div><div class="who">pr-security-check</div><u>Revisa diffs</u> de pull requests buscando riesgos de seguridad y dependencias con vulnerabilidades conocidas.</div></div>`;
+  const files = pc.files.filter(fileVisible);
+  const tab = Math.min(st.tab, Math.max(0, files.length - 1));
+  const fid = files[tab];
+  const previewable = fid && FILES[fid].diff && prop && FILES[fid].owner === id;
+  pv.innerHTML = `<div class="pview ${fieldCls}" ${files.length ? '' : 'style="grid-template-columns:minmax(0,640px)"'}>
+    <div class="pleft">
+      <div><h2>${esc(pc.name)}</h2><div class="muted">${esc(pc.kind)}</div></div>
+      <div class="ondemand"><button class="btn small link" data-where aria-expanded="${st.where}">¿De dónde sale?</button>${files.length && !FILES[files[0]].link && id !== 's-prsec' ? `<button class="btn small link" data-disk aria-expanded="${st.disk}">Comparar con el disco</button>` : ''}</div>
+      ${st.where ? `<div class="reveal">${esc(pc.where)}</div>` : ''}
+      ${st.disk ? `<div class="reveal">${S.mock === 'err-apply' && fid === 'c-settings' ? `${icon('diamond')} Cambió fuera de Reins: en el disco pone "model": "sonnet".` : 'Igual que en el disco.'}</div>` : ''}
+      ${band}${extra}
+      <div class="form">${form}</div>
+      ${actions ? `<div class="pactions">${actions}</div>` : ''}
+    </div>
+    ${files.length ? `<div class="pright">
+      <div class="tabs" role="tablist" aria-label="Archivos de la pieza">${files.map((f, i) => `<button role="tab" aria-selected="${i === tab}" data-tab="${i}">${esc(FILES[f].name)}</button>`).join('')}
+        <span class="spacer"></span>${previewable ? `<label class="switch"><input type="checkbox" data-prev ${S.preview ? 'checked' : ''}> Vista previa de la propuesta</label>` : ''}</div>
+        <div role="tabpanel" style="display:flex;flex-direction:column;flex:1;min-height:0">${fileBody(fid, { preview: S.preview && previewable, layers: id === 'instr', notes: true })}</div>
+    </div>` : ''}
+  </div>`;
+  // Eventos de la pieza
+  $$('[data-tab]', pv).forEach(b => b.onclick = () => { st.tab = +b.dataset.tab; renderPiece(); $(`[data-tab="${b.dataset.tab}"]`, pv).focus(); });
+  pv.querySelector('[role="tablist"]')?.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowRight' && e.key !== 'ArrowLeft') return;
+    st.tab = (tab + (e.key === 'ArrowRight' ? 1 : -1) + files.length) % files.length; renderPiece(); $(`[data-tab="${st.tab}"]`, pv).focus();
+  });
+  const tog = (sel, key) => { const b = $(sel, pv); if (b) b.onclick = () => { st[key] = !st[key]; renderPiece(); $(sel, pv).focus(); }; };
+  tog('[data-where]', 'where'); tog('[data-disk]', 'disk'); tog('[data-two]', 'two');
+  const pr = $('[data-prev]', pv); if (pr) pr.onchange = () => { S.preview = pr.checked; renderPiece(); $('[data-prev]', pv).focus(); };
+  const save = $('[data-save]', pv);
+  if (save) { $$('.form .inp, .form input', pv).forEach(i => i.addEventListener('input', () => save.disabled = false)); $$('.form select, .form input[type=checkbox]', pv).forEach(i => i.addEventListener('change', () => save.disabled = false));
+    save.onclick = () => { save.disabled = true; toast('Guardado en el perfil. Aún no se ha escrito nada.'); }; }
+  $$('[data-ask]', pv).forEach(b => b.onclick = () => { S.as.attached = id; openAssist(true); });
+  const oc = $('[data-onlycodex]', pv); if (oc) oc.onclick = () => { st.onlyCodex = true; renderPiece(); const s = $('[data-save]', pv); if (s) { s.disabled = false; s.focus(); } say('fmt-on-save queda solo en Codex en el formulario. Guarda para proponerlo.'); };
+  const rl = $('[data-rmline]', pv); if (rl) rl.onclick = () => { const t = $$('.form textarea', pv)[1]; t.value = 'Responde en español.'; $('[data-save]', pv).disabled = false; $('[data-save]', pv).focus(); say('Línea quitada del formulario. Guarda para proponerlo.'); };
+  const kp = $('[data-keep]', pv); if (kp) kp.onclick = () => { st.instrKeep = true; renderPiece(); };
+  const sc = $('[data-script]', pv); if (sc) sc.onclick = () => toast('~/bin/fmt.sh: el explorador de scripts no se simula en esta maqueta.');
+  const pb = $('[data-probe]', pv); if (pb) pb.onclick = async () => { const o = $('#probeOut'); o.textContent = 'Preguntando a Claude Code…'; await sleep(900); o.textContent = 'Claude Code lo ve. Ajeno: Reins no lo gestiona.'; };
+}
+
+/* =====================================================================
+   Destino · Archivos
+   ===================================================================== */
+function renderFiles() {
+  const v = $('#v-files');
+  if (S.file) {
+    const f = FILES[S.file];
+    const previewable = f.diff && hasProposal();
+    v.innerHTML = `<div class="fileview"><div class="paper">
+      <div class="fhd"><span class="p" title="${esc(f.path)}">${esc(f.path)}</span><span style="flex:1"></span>
+        ${previewable ? `<label class="switch" style="padding:0"><input type="checkbox" data-prev ${S.preview ? 'checked' : ''}> Vista previa de la propuesta</label>` : ''}</div>
+      ${fileBody(S.file, { preview: S.preview, from: true, layers: false })}
+    </div></div>`;
+    const pr = $('[data-prev]', v); if (pr) pr.onchange = () => { S.preview = pr.checked; renderFiles(); $('[data-prev]', v).focus(); };
+    $$('.from', v).forEach(b => b.onclick = () => { S.layer = null; zoomToPiece(b.dataset.src, b.closest('.ln'), { dest: true }); });
+    return;
+  }
+  const col = (client, title, root) => {
+    const list = Object.entries(FILES).filter(([k, f]) => f.client === client && fileVisible(k));
+    return `<div class="paper"><h2>${title}</h2><div class="root">${root}</div><ul class="flist">
+      ${list.map(([k, f]) => `<li><button data-f="${k}">${esc(f.name)}${f.isNew && hasProposal() ? '<span class="tag prop">Propuesta</span>' : f.p && hasProposal() ? `<span class="tag muted">Cambia con ${f.p}</span>` : ''}</button></li>`).join('')}
+    </ul></div>`;
+  };
+  v.innerHTML = `<div class="dest-top">${hasProposal() ? `<span class="muted">Con la propuesta pendiente, los archivos se abren con sus cambios.</span>` : ''}</div>
+    <div class="files-cols">${col('claude', 'Claude Code', '~/.claude · ~/.claude.json')}${col('codex', 'Codex', '~/.codex · ~/.agents')}</div>`;
+  $$('[data-f]', v).forEach(b => b.onclick = () => { S.file = b.dataset.f; S.preview = true; renderFiles(); renderChrome(); play($('.fileview', v), [{ opacity: 0, transform: 'translateY(6px)' }, { opacity: 1, transform: 'none' }], { duration: 220 }); });
+}
+
+/* =====================================================================
+   Destino · Cambios (aplicar con respaldo)
+   ===================================================================== */
+function changeList() {
+  const all = [
+    { client: 'Claude Code', fid: 'c-sk-prsec', verb: 'Crear', p: 'P1' },
+    { client: 'Claude Code', fid: 'c-rev', verb: 'Actualizar', p: 'P2' },
+    { client: 'Claude Code', fid: 'c-settings', verb: 'Actualizar', p: 'P3' },
+    { client: 'Codex', fid: 'x-sk-prsec', verb: 'Crear', p: 'P1' },
+    { client: 'Codex', fid: 'x-rev', verb: 'Actualizar', p: 'P2' },
+  ];
+  return S.decision === 'quarantine' ? all.filter(c => c.p !== 'P1') : all;
+}
+function renderChanges() {
+  const v = $('#v-changes'); const ap = S.apply;
+  if (!savedChanges()) {
+    v.innerHTML = `<div class="changes"><div class="paper"><h2>No hay cambios guardados</h2>
+      <p class="muted" style="margin:6px 0 12px">Pide uno al asistente o edita una pieza y guárdala en el perfil.</p>
+      <button class="btn outline" id="chAsk">Abrir el asistente</button></div></div>`;
+    $('#chAsk').onclick = () => openAssist(true); return;
+  }
+  const list = changeList();
+  const groups = ['Claude Code', 'Codex'];
+  const stTxt = fid => {
+    const r = ap.rows[fid]; if (!r) return '';
+    if (r === 'ok') return `<span class="st ok">${icon('check')}Verificado</span>`;
+    if (r === 'drift') return `<span class="st err">${icon('diamond')}Cambió fuera de Reins</span>`;
+    if (r === 'skip') return `<span class="st">Sin escribir</span>`;
+    return `<span class="st">${r}…</span>`;
+  };
+  v.innerHTML = `<div class="changes">
+    ${ap.error ? `<div class="alert" role="alert">${icon('errc')}<div><b>No se aplicó: ~/.claude/settings.json cambió fuera de Reins. Compara antes de sobrescribirlo.</b>
+        <p>No se ha escrito ningún archivo.</p><div class="acts"><button class="btn primary small" id="drCmp">Comparar</button><button class="btn small danger" id="drForce">Sobrescribir de todos modos</button></div>
+        ${ap.compare ? `<div class="code" style="margin-top:10px;background:rgb(20 20 20 / .03);border-radius:6px;color:var(--ink)">${codeHTML([L_('{', ''), L_('  "model": "sonnet",', '', { k: 'del' }), L_('  "model": "opus",', '', { k: 'add' }), L_('  "hooks": { … }', ''), L_('}', '')])}</div><p class="muted" style="font-size:12px;margin-top:4px">− en el disco · + lo que escribiría Reins</p>` : ''}
+      </div></div>` : ''}
+    <div class="paper">
+    ${groups.map(g => {
+      const rows = list.filter(c => c.client === g); if (!rows.length) return '';
+      return `<div class="cgroup"><h2>${g}</h2>${rows.map(c => {
+        const f = FILES[c.fid], open = S.openRow === c.fid;
+        return `<div class="crow"><button data-row="${c.fid}" aria-expanded="${open}"><span class="verb">${c.verb}</span><span class="f" title="${esc(f.path)}">${esc(f.path)}</span>${stTxt(c.fid) || `<span class="st">${c.p}</span>`}</button>
+          ${open ? `<div class="diff">${f.link ? `<div class="muted" style="font-size:13px;padding:0 4px">Crea un enlace a pr-security-check en la biblioteca de Reins.${S.decision === 'allow' ? ' api.osv.dev queda permitido en tu perfil.' : S.decision === 'strip' ? ' Sin scripts/osv-check.sh.' : ''}</div>` : `<div class="code">${codeHTML(f.diff())}</div>`}</div>` : ''}</div>`;
+      }).join('')}</div>`;
+    }).join('')}
+    <div class="cfoot"><span class="note">Se guarda un respaldo antes de escribir. Puedes revertirlo en Historial.</span>
+      <button class="btn" id="chDiscard" ${ap.running ? 'disabled' : ''}>Descartar</button>
+      <button class="btn ${ap.error ? 'outline' : 'primary'}" id="chApply" ${ap.running ? 'disabled' : ''}>${ap.running ? 'Aplicando…' : 'Aplicar con respaldo'}</button></div>
+    </div></div>`;
+  $$('[data-row]', v).forEach(b => b.onclick = () => { S.openRow = S.openRow === b.dataset.row ? null : b.dataset.row; renderChanges(); $(`[data-row="${b.dataset.row}"]`, v).focus(); });
+  $('#chApply', v).onclick = () => runApply(false);
+  $('#chDiscard', v).onclick = () => { S.proposal = 'none'; S.decision = null; S.as.phase = 'idle'; S.apply = { running: false, rows: {}, error: false }; renderAll(); toast('Cambios descartados. No se escribió nada.'); };
+  const dc = $('#drCmp', v); if (dc) dc.onclick = () => { ap.compare = !ap.compare; renderChanges(); $('#drCmp').focus(); };
+  const df = $('#drForce', v); if (df) df.onclick = () => runApply(true);
+}
+async function runApply(force) {
+  const ap = S.apply; ap.running = true; ap.error = false; ap.compare = false; ap.rows = {};
+  const list = changeList();
+  Object.assign(S.as, { phase: 'applying', applyDone: 0, applyTotal: list.length }); renderAssist();
+  $('#toast').classList.remove('on'); // ningún aviso anterior («Aún no se ha escrito nada») convive con la escritura
+  renderChanges(); say('Aplicando con respaldo.');
+  const drift = S.mock === 'err-apply' && !force;
+  if (drift) {
+    // Antes de escribir se comprueba que cada archivo sigue como lo dejó Reins.
+    for (const c of list) { ap.rows[c.fid] = 'Comprobando el disco'; renderChanges(); await sleep(260);
+      if (c.fid === 'c-settings') { ap.rows[c.fid] = 'drift'; break; } ap.rows[c.fid] = 'skip'; }
+    list.forEach(c => { if (!ap.rows[c.fid] || ap.rows[c.fid] === 'skip') ap.rows[c.fid] = 'skip'; });
+    ap.running = false; ap.error = true; S.as.phase = 'apply-error'; renderChanges(); renderAssist(); say('No se aplicó: ~/.claude/settings.json cambió fuera de Reins.');
+    $('#drCmp').focus(); return;
+  }
+  for (const c of list) {
+    for (const step of ['Respaldo', 'Escritura', 'Verificación']) { ap.rows[c.fid] = step; renderChanges(); await sleep(220); }
+    ap.rows[c.fid] = 'ok'; S.as.applyDone++; renderChanges(); renderAssist();
+  }
+  await sleep(300);
+  ap.running = false; S.proposal = 'applied'; S.as.phase = 'applied'; S.mock = 'normal'; $('#mock').value = 'normal';
+  // Al terminar, la vista vuelve a la altura 1 y la unión Perfil → Efectiva deja de ser discontinua.
+  S.dest = 'capas'; S.h = 1; S.layer = null; S.piece = null;
+  renderAll();
+  const u = $('[data-u="profile>eff"]');
+  if (u && !reduced()) { u.classList.add('prop'); await sleep(200); u.classList.remove('prop'); drawUnionIn('profile>eff', 400); }
+  toast('Aplicado. El respaldo queda en Historial.');
+}
+
+/* =====================================================================
+   Destino · Reglas del asistente
+   ===================================================================== */
+const RULES = {
+  can: [['Leer enlaces y buscar en la web', true], ['Leer imágenes adjuntas', true], ['Importar skills de GitHub a cuarentena para analizarlas', true]],
+  checks: [['Skills y subagentes con descripciones que se solapan', true], ['Hooks propios y ajenos en el mismo evento y matcher', true], ['Instrucciones del perfil que contradicen a la política', true], ['Red, scripts y credenciales en skills nuevas', true], ['Valores que la política anula', true]],
+  never: ['Escribir archivos o configuración', 'Ver o pedir valores de secretos', 'Tocar hooks o archivos que no gestiona Reins'],
+  mine: 'Prefiere sonnet para subagentes de revisión.\nEscribe las descripciones de skills en español y en una frase.',
+  agent: 'claude',
+};
+function renderRules() {
+  const v = $('#v-rules');
+  const sw = (list, key) => list.map(([t, on], i) => `<div class="rline"><span id="r-${key}-${i}">${esc(t)}</span><label class="switch" style="padding:0"><input type="checkbox" data-rule="${key}:${i}" ${on ? 'checked' : ''} aria-labelledby="r-${key}-${i}"></label></div>`).join('');
+  v.innerHTML = `<div class="rules">
+    <div class="rcol"><h2>Tus reglas</h2>
+      <section class="rcard sand"><h3>Qué puede hacer</h3>${sw(RULES.can, 'can')}</section>
+      <section class="rcard sand"><h3>Qué comprueba siempre antes de proponer</h3>${sw(RULES.checks, 'checks')}</section>
+      <section class="rcard sand"><h3><label for="mine">Tus reglas</label></h3><textarea class="inp" id="mine" rows="3">${esc(RULES.mine)}</textarea><div class="hint" style="margin-top:4px">Viajan en cada mensaje.</div></section>
+      <section class="rcard sand"><h3 id="agentL">Agente</h3><div class="radio" role="radiogroup" aria-labelledby="agentL">
+        <label><input type="radio" name="ag" value="claude" ${RULES.agent === 'claude' ? 'checked' : ''}> Claude Code</label>
+        <label><input type="radio" name="ag" value="codex" ${RULES.agent === 'codex' ? 'checked' : ''}> Codex</label></div></section>
+    </div>
+    <div class="rcol"><h2>Reglas de la política</h2>
+      <section class="rcard sage"><h3>${icon('lock')}Qué no hace nunca</h3>${RULES.never.map(t => `<div class="rline lock"><span>${esc(t)}</span><span class="lk">${icon('lock')}Garantía de Reins</span></div>`).join('')}</section>
+      <p class="muted" style="margin:0;font-size:13px">La política del equipo no fija reglas del asistente.</p>
+    </div>
+  </div>`;
+  $$('[data-rule]', v).forEach(i => i.onchange = () => { const [k, n] = i.dataset.rule.split(':'); RULES[k][n][1] = i.checked; });
+  $('#mine', v).oninput = e => RULES.mine = e.target.value;
+  $$('input[name="ag"]', v).forEach(r => r.onchange = () => { RULES.agent = r.value; renderAssist(); });
+}
+
+/* =====================================================================
+   Destino · Biblioteca
+   ===================================================================== */
+function renderLibrary() {
+  const v = $('#v-library');
+  const rows = [['s-pytest', 'pytest-skill', 'Skill de pruebas con pytest.', ''], ['s-pdf', 'pdf-tools', 'Skill para trabajar con PDF.', '']];
+  if (S.proposal !== 'none') rows.push(['s-prsec', 'pr-security-check', PRSEC_DESC, S.proposal === 'applied' ? '' : `<span class="qtag">${icon('lock')}En cuarentena</span>`]);
+  v.innerHTML = `<div class="lib"><div class="paper">${rows.map(([id, n, d, t]) => `<button class="row" data-p="${id}"><b>${esc(n)}</b><span class="muted" style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap">${esc(d)}</span>${t || '<span></span>'}</button>`).join('')}</div></div>`;
+  $$('[data-p]', v).forEach(b => b.onclick = () => { S.layer = null; zoomToPiece(b.dataset.p, b, { dest: true }); });
+}
+
+/* =====================================================================
+   Asistente (carril derecho)
+   ===================================================================== */
+const EXAMPLE_REQ = 'Quiero una skill que revise la seguridad de los PR, a partir de github.com/[org-de-ejemplo]/agent-skills/tree/main/pr-security-check, y que no choque con lo que ya tengo.';
+const STEPS = [
+  'Leyendo reviewer en Claude Code y Codex', 'Leyendo tus skills y el plugin', 'Leyendo tus hooks', 'Leyendo CLAUDE.md y AGENTS.md',
+  'Leyendo la política v1.2.0', 'Importando pr-security-check a cuarentena', 'Comprobando seguridad de pr-security-check', 'Buscando conflictos con tus hooks',
+];
+let runToken = 0;
+function openAssist(focus) {
+  const was = S.as.open; S.as.open = true;
+  renderAssist(); renderChrome();
+  const a = $('#assist');
+  if (!was) play(a, [{ transform: 'translateX(100%)' }, { transform: 'none' }], { duration: 260 });
+  requestAnimationFrame(() => { if (S.dest === 'capas' && S.h === 1) drawUnions(); if (!narrow() && S.dest === 'capas' && S.h === 2 && !$('#v-field').hidden) layoutAndDraw(); });
+  if (focus) setTimeout(() => { const t = $('#assist textarea'); if (t) t.focus(); }, 0);
+}
+async function closeAssist(keepFocus) {
+  const a = $('#assist'); if (!S.as.open) return;
+  const an = play(a, [{ transform: 'none' }, { transform: 'translateX(100%)' }], { duration: 180, easing: EASE.io });
+  await settle(an);
+  S.as.open = false; renderAssist(); renderChrome();
+  requestAnimationFrame(() => { if (S.dest === 'capas' && S.h === 1) drawUnions(); if (!narrow() && S.dest === 'capas' && S.h === 2 && !$('#v-field').hidden) layoutAndDraw(); });
+  if (!keepFocus) $('#assistBtn').focus();
+}
+// Por debajo de 1100 px el asistente es una hoja: un toque fuera la cierra sin robar el foco.
+document.addEventListener('pointerdown', e => {
+  if (narrow() && S.as.open && !e.target.closest('#assist, #assistBtn, .menu, .mockctl')) closeAssist(true);
+}, true);
+function renderAssist() {
+  const a = $('#assist'); a.hidden = !S.as.open; if (!S.as.open) return;
+  const as = S.as;
+  const agentName = RULES.agent === 'claude' ? 'Claude Code' : 'Codex';
+  let body = '', bar = '';
+  if (as.notice) body += `<div class="notice">El asistente envía tu perfil (sin secretos) a Claude Code o Codex con tu cuenta. No escribe nada: tú decides.<br><button class="btn small outline" id="noticeOk">Entendido</button></div>`;
+  if (as.phase === 'idle') {
+    if (S.dest === 'capas' && S.h === 1)
+      body += `<button class="sugg" id="useEx"><span class="h">Petición de ejemplo</span>${esc(EXAMPLE_REQ)}</button>`;
+    else body += `<p class="hint" style="margin:0">Pide un cambio sobre ${esc(whereText())} o pregunta.</p>`;
+  }
+  if (as.phase !== 'idle' && as.req) body += `<button class="umsg ${as.reqOpen ? 'open' : ''}" id="umsg" aria-expanded="${!!as.reqOpen}" title="Ver la petición completa"><span>${esc(as.req)}</span></button>`;
+  if (as.phase === 'investigating') {
+    body += `<div><div class="prog" aria-live="polite"><span class="t">${esc(STEPS[as.step])}</span><span class="s">${as.secs} s</span><button class="btn small" id="cancelRun">Cancelar</button></div>
+      <button class="btn small link" id="stepsBtn" aria-expanded="${as.showSteps}" style="margin-top:4px">${as.showSteps ? 'Ocultar pasos' : 'Ver pasos'}</button>
+      ${as.showSteps ? `<ul class="steps">${STEPS.map((s, i) => `<li class="${i < as.step ? 'done' : ''}">${i < as.step ? icon('check') : icon('dot')}${esc(s)}</li>`).join('')}</ul>` : ''}</div>`;
+  }
+  if (as.phase === 'error') {
+    body += `<div class="errbox" role="alert"><b>El asistente no respondió en 120 s.</b> No ha cambiado nada; reinténtalo.<div style="margin-top:8px"><button class="btn small outline" id="retry">Reintentar</button></div></div>`;
+  }
+  if (as.phase === 'done') {
+    const PROPS = [['P1', 'Añadir la skill pr-security-check', 'Crea un enlace a la biblioteca en Claude Code y en Codex.'],
+      ['P2', 'Acotar la descripción de reviewer', null], ['P3', 'Dejar fmt-on-save solo en Codex', null]];
+    const pBody = id => id === 'P2' ? `<div class="code">${codeHTML([L_('description: ' + REV_DESC, '', { k: 'del' }), L_('description: ' + REV_DESC_NEW, '', { k: 'add' })])}</div>`
+      : id === 'P3' ? `<div class="code">${codeHTML([L_('providers = ["claude", "codex"]', '', { k: 'del' }), L_('providers = ["codex"]', '', { k: 'add' })])}</div>`
+        : `<p class="hint" style="margin:2px 0 6px 30px">${esc(PROPS[0][2])}</p>`;
+    const dec = S.decision;
+    body += `<div class="resp"><h3>3 cambios propuestos en Perfil Personal.</h3>
+      <p class="muted">Propongo añadir pr-security-check y ajustar dos piezas para que no se pisen.</p>
+      <ul class="plist">${PROPS.map(([id, t]) => `<li><button data-p="${id}" aria-expanded="${as.openP === id}"><span class="pid">${id}</span><span>${esc(t)}</span><svg class="i chev" aria-hidden="true" style="transform:rotate(${as.openP === id ? 180 : 0}deg)"><use href="#i-chev"/></svg></button>${as.openP === id ? pBody(id) : ''}</li>`).join('')}</ul>
+      <button class="btn small link" id="seeFiles" style="margin-top:4px">Ver en archivos</button></div>
+      <div class="sect">
+        <div class="row"><span class="warnc">${icon('tri')}</span><span class="grow"><b>Seguridad:</b> usa la red (api.osv.dev)</span><button class="btn small link" id="repBtn" aria-expanded="${as.report}">${as.report ? 'Ocultar' : 'Ver análisis'}</button></div>
+        ${as.report ? `<div><details class="blk"><summary>${icon('check')}Estructura correcta</summary><p>SKILL.md con name y description.</p></details>
+          <details class="blk" open><summary class="warnc">${icon('tri')}Reglas automáticas: 1 para revisar</summary><p><span class="mono">scripts/osv-check.sh</span>, línea 12: <span class="mono">curl -s https://api.osv.dev/v1/query</span>. Usa la red con un dominio que no está en tus dominios permitidos.</p><p class="muted">Sin credenciales, ofuscación, comandos destructivos ni instrucciones que manipulen al agente.</p></details>
+          <details class="blk"><summary>Opinión del agente (${agentName})</summary><p>«Consulta vulnerabilidades conocidas en OSV con los nombres y versiones del lockfile; no envía código.»</p><p class="muted">Telemetría: no. Red: sí. Recomendación: revisar.</p></details></div>
+          <div class="hint" id="decL">¿Qué hacemos con la red?</div>
+          <div class="choice" role="group" aria-labelledby="decL">
+            <button data-dec="allow" aria-pressed="${dec === 'allow'}">Permitir api.osv.dev</button><button data-dec="strip" aria-pressed="${dec === 'strip'}">Quitar el script</button><button data-dec="quarantine" aria-pressed="${dec === 'quarantine'}">Dejar en cuarentena</button></div>`
+        : dec ? `<div class="hint">${icon('check')} ${{ allow: 'Permitir api.osv.dev', strip: 'Quitar el script', quarantine: 'Dejar en cuarentena' }[dec]}</div>` : ''}
+      </div>
+      <div class="sect">
+        <div class="row"><span class="warnc">${icon('tri')}</span><span class="grow"><b>2 conflictos</b>, resueltos por P2 y P3</span><button class="btn small link" id="confBtn" aria-expanded="${!!as.showConf}">${as.showConf ? 'Ocultar' : 'Ver'}</button></div>
+        ${as.showConf ? `<div class="conf"><span class="grow">pr-security-check y reviewer pueden solaparse: los dos dicen «revisa diffs». Lo resuelve P2.</span><button class="btn small link" data-see="s-prsec">Abrir</button></div>
+        <div class="conf"><span class="grow">fmt-on-save y prettier (no gestionado) formatean lo mismo tras Edit o Write en Claude Code. Lo resuelve P3.</span><button class="btn small link" data-see="h-fmt">Abrir</button></div>` : ''}
+      </div>
+`;
+    bar = `<div class="abar"><div class="aacts"><button class="btn primary" id="saveProp" ${dec ? '' : 'disabled aria-describedby="decideBtn"'}>Guardar en el perfil</button><button class="btn" id="discard">Descartar</button></div>
+        ${dec ? '' : `<button class="btn small link" id="decideBtn" style="justify-self:start">Decide antes qué hacer con la red</button>`}${dec === 'quarantine' ? `<span class="hint">P1 queda fuera: la skill sigue en cuarentena.</span>` : ''}</div>`;
+  }
+  if (as.phase === 'saved') {
+    body += `<div class="resp"><h3>${icon('check')} Guardado en el perfil.</h3><p class="muted">Aún no se ha escrito ningún archivo.</p></div>
+`;
+    bar = S.dest === 'cambios' ? '' : `<div class="abar"><div class="aacts"><button class="btn primary" id="goApply">Revisar y aplicar</button><button class="btn" id="discard">Descartar</button></div></div>`;
+  }
+  // Mientras se aplica, el carril cuenta lo que pasa de verdad (honestidad de estados).
+  if (as.phase === 'applying') body += `<div class="resp" aria-live="polite"><h3>Aplicando con respaldo…</h3><p class="muted">${as.applyDone || 0} de ${as.applyTotal || 5} archivos escritos y verificados.</p></div>`;
+  if (as.phase === 'apply-error') body += `<div class="errbox" role="alert"><b>No se aplicó.</b> ~/.claude/settings.json cambió fuera de Reins. No se escribió ningún archivo; compáralo en Cambios.</div>`;
+  if (as.phase === 'applied') body += `<div class="resp"><h3>${icon('check')} Aplicado.</h3><p class="muted">El respaldo queda en Historial.</p></div>`;
+  const keepScroll = $('#abody', a) ? $('#abody', a).scrollTop : 0;
+  a.innerHTML = `<div class="ahead"><h2>Asistente</h2><button class="iconbtn" id="asRules" aria-label="Reglas del asistente">${icon('gear')}</button><button class="iconbtn" id="asClose" aria-label="Cerrar el asistente">${icon('x')}</button></div>
+    <div class="where">Estás en: ${esc(whereText())}</div>
+    <div class="abody" id="abody">${body}</div>${bar}
+    <div class="compose">
+      ${as.attached ? `<span class="chip">${esc(PIECES[as.attached].name)}<button aria-label="Quitar ${esc(PIECES[as.attached].name)}" id="unattach">${icon('x')}</button></span>` : ''}
+      <label class="sr" for="asInput">Petición</label>
+      <textarea id="asInput" placeholder="Pide un cambio o pregunta…">${esc(as.input)}</textarea>
+      <div class="crow2"><select aria-label="Agente" id="asAgent"><option value="claude" ${RULES.agent === 'claude' ? 'selected' : ''}>Claude Code</option><option value="codex" ${RULES.agent === 'codex' ? 'selected' : ''}>Codex</option></select>
+        ${as.notice ? '' : `<button class="btn small link" id="whatSent">¿Qué se envía?</button>`}<span style="flex:1"></span>
+        <button class="btn primary small" id="asSend" ${as.phase === 'investigating' ? 'disabled' : ''}>Enviar</button></div>
+    </div>`;
+  $('#abody', a).scrollTop = keepScroll;
+  const on = (sel, fn) => { const el = $(sel, a); if (el) el.onclick = fn; };
+  on('#asClose', closeAssist);
+  on('#umsg', () => { as.reqOpen = !as.reqOpen; renderAssist(); $('#umsg').focus(); });
+  on('#asRules', () => goDest('reglas'));
+  on('#noticeOk', () => { as.notice = false; renderAssist(); $('#asInput').focus(); });
+  on('#whatSent', () => { as.notice = true; renderAssist(); });
+  on('#useEx', () => { as.input = EXAMPLE_REQ; renderAssist(); const t = $('#asInput'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); });
+  on('#unattach', () => { as.attached = null; renderAssist(); });
+  on('#asSend', sendRequest);
+  on('#cancelRun', () => { runToken++; as.phase = 'idle'; renderAssist(); say('Cancelado. No ha cambiado nada.'); });
+  on('#stepsBtn', () => { as.showSteps = !as.showSteps; renderAssist(); $('#stepsBtn').focus(); });
+  on('#retry', () => { S.mock = 'normal'; $('#mock').value = 'normal'; as.input = as.req; as.phase = 'idle'; sendRequest(); });
+  on('#repBtn', () => { as.report = !as.report; renderAssist(); $('#repBtn').focus(); });
+  on('#confBtn', () => { as.showConf = !as.showConf; renderAssist(); $('#confBtn').focus(); });
+  on('#decideBtn', () => { as.report = true; renderAssist(); const b = $('#assist [data-dec="allow"]'); if (b) { b.focus(); b.scrollIntoView({ block: 'nearest' }); } });
+  on('#saveProp', saveProposal);
+  on('#seeFiles', () => goDest('archivos'));
+  on('#discard', () => { S.proposal = 'none'; S.decision = null; as.phase = 'idle'; as.req = ''; renderAll(); toast('Propuesta descartada. No ha cambiado nada.'); });
+  on('#goApply', () => goDest('cambios'));
+  $$('[data-p]', a).forEach(b => b.onclick = () => { as.openP = as.openP === b.dataset.p ? null : b.dataset.p; renderAssist(); $(`#assist [data-p="${b.dataset.p}"]`).focus(); });
+  $$('[data-dec]', a).forEach(b => b.onclick = () => { S.decision = b.dataset.dec; renderAssist(); $(`#assist [data-dec="${b.dataset.dec}"]`).focus(); });
+  $$('[data-see]', a).forEach(b => b.onclick = () => { if (narrow()) S.as.open = false; S.dest = 'capas'; if (S.h !== 2 || S.layer !== 'profile') { S.layer = 'profile'; S.h = 2; renderAll(); } const n = $(`.node[data-id="${b.dataset.see}"]`); zoomToPiece(b.dataset.see, n); });
+  const ta = $('#asInput', a);
+  ta.oninput = () => as.input = ta.value;
+  ta.onkeydown = e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendRequest(); } };
+  $('#asAgent', a).onchange = e => { RULES.agent = e.target.value; };
+}
+async function sendRequest() {
+  const as = S.as; const txt = (as.input || '').trim(); if (!txt) { $('#asInput').focus(); return; }
+  as.req = txt; as.input = ''; as.notice = false; as.phase = 'investigating'; as.step = 0; as.secs = 0; as.report = false; as.openP = null;
+  const tok = ++runToken; renderAssist();
+  const t0 = performance.now();
+  const tick = setInterval(() => { if (tok !== runToken || as.phase !== 'investigating') return clearInterval(tick); as.secs = Math.round((performance.now() - t0) / 1000 * 2.4); const s = $('#assist .prog .s'); if (s) s.textContent = as.secs + ' s'; }, 250);
+  if (S.mock === 'err-assist') {
+    for (let i = 0; i < 3; i++) { await sleep(450); if (tok !== runToken) return; as.step = i; renderAssist(); }
+    await sleep(500); if (tok !== runToken) return;
+    clearInterval(tick); as.phase = 'error'; renderAssist(); say('El asistente no respondió en 120 s. No ha cambiado nada.'); return;
+  }
+  for (let i = 0; i < STEPS.length; i++) {
+    as.step = i; renderAssist(); await sleep(i === 0 ? 500 : 620);
+    if (tok !== runToken) return;
+  }
+  clearInterval(tick);
+  as.phase = 'done'; S.proposal = 'pending';
+  renderAssist();
+  arriveProposal();
+  say('3 cambios propuestos en Perfil Personal. Seguridad: 1 cosa que revisar. 2 conflictos.');
+}
+// La propuesta se dibuja en la altura actual.
+async function arriveProposal() {
+  if (S.dest === 'capas' && S.h === 1) {
+    renderLayers();
+    await new Promise(r => requestAnimationFrame(r));
+    const m = $('#propMark'); play(m, [{ transform: 'scale(.9)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 200 });
+    await sleep(reduced() ? 0 : 200); drawUnionIn('profile>eff', 400);
+    const u = $('[data-u="profile>eff"]');
+    if (u) { const a = u.getAnimations()[0]; if (a) a.finished.then(() => { u.style.strokeDasharray = ''; }).catch(() => {}); }
+  } else if (S.dest === 'capas' && S.h === 2) {
+    renderField();
+    $$('#world .node.proposal, #world .node[data-id="h-prettier"], #world .node[data-id="h-fmt"], #world .node[data-id="s-pdf"], #world .node[data-id="s-pytest"]').forEach(n => play(n, [{ transform: 'scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 220, fill: 'backwards' }));
+    $$('#edges .edge.conf').forEach(p => { const len = p.getTotalLength(); play(p, [{ strokeDasharray: `${len} ${len}`, strokeDashoffset: len }, { strokeDasharray: `${len} ${len}`, strokeDashoffset: 0 }], { duration: 400, delay: 220, easing: EASE.io, fill: 'backwards' }); });
+    $$('#world .elabel.conf').forEach(l => play(l, [{ opacity: 0 }, { opacity: 1 }], { duration: 160, delay: 620, fill: 'backwards' }));
+  } else if (S.dest === 'capas' && S.h === 3) { renderPiece(); }
+  else renderAll();
+  renderChrome();
+}
+function saveProposal() {
+  if (!S.decision) return;
+  S.proposal = 'saved'; S.as.phase = 'saved';
+  renderAll();
+  toast('Guardado en el perfil. Aún no se ha escrito nada.');
+  const g = $('#goApply'); if (g) g.focus();
+}
+
+/* =====================================================================
+   Menús, atajos y control de la maqueta
+   ===================================================================== */
+let openMenu = null;
+function closeMenu() { if (openMenu) { openMenu.el.remove(); openMenu.btn.setAttribute('aria-expanded', 'false'); openMenu.btn.focus(); openMenu = null; } }
+function menu(btn, items, note) {
+  if (openMenu && openMenu.btn === btn) return closeMenu();
+  closeMenu();
+  const el = document.createElement('div'); el.className = 'menu'; el.setAttribute('role', 'menu');
+  el.innerHTML = items.map((it, i) => it === '-' ? '<hr>' : `<button role="menuitem" data-i="${i}">${it[0]}</button>`).join('') + (note ? `<div class="note">${note}</div>` : '');
+  document.body.appendChild(el);
+  const r = btn.getBoundingClientRect();
+  const h = el.offsetHeight;
+  el.style.left = r.left + 'px';
+  el.style.top = (r.bottom + 6 + h > innerHeight ? r.top - h - 6 : r.bottom + 6) + 'px';
+  btn.setAttribute('aria-expanded', 'true');
+  $$('[data-i]', el).forEach(b => b.onclick = () => { const it = items[+b.dataset.i]; closeMenu(); it[1](); });
+  el.onkeydown = e => {
+    const bs = $$('[role="menuitem"]', el), i = bs.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown') { e.preventDefault(); bs[(i + 1) % bs.length].focus(); }
+    if (e.key === 'ArrowUp') { e.preventDefault(); bs[(i - 1 + bs.length) % bs.length].focus(); }
+  };
+  openMenu = { el, btn };
+  $('[role="menuitem"]', el).focus();
+}
+$('#profileBtn').onclick = e => menu(e.currentTarget, [
+  ['Personal <span class="muted" style="margin-left:auto">activo</span>', () => {}],
+  ['Revisión', () => toast('El perfil Revisión no se simula en esta maqueta.')], '-',
+  ['Política del equipo', () => { goDest('capas'); requestAnimationFrame(() => zoomToLayer('policy', $('#policyCard'))); }],
+]);
+$('#moreBtn').onclick = e => menu(e.currentTarget, ['Variables', 'Adopción', 'Historial', 'Ajustes'].map(t => [t, () => toast(`${t}: no se simula en esta maqueta.`)]), 'Fuera del alcance de esta maqueta');
+$$('.rail [data-dest]').forEach(b => b.addEventListener('click', () => goDest(b.dataset.dest)));
+$('#assistBtn').onclick = () => S.as.open ? closeAssist() : openAssist(true);
+document.addEventListener('click', e => { if (openMenu && !openMenu.el.contains(e.target) && e.target !== openMenu.btn && !openMenu.btn.contains(e.target)) { openMenu.el.remove(); openMenu.btn.setAttribute('aria-expanded', 'false'); openMenu = null; } });
+document.addEventListener('keydown', e => {
+  const typing = /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement.tagName);
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'j') { e.preventDefault(); S.as.open ? closeAssist() : openAssist(true); return; }
+  if (e.key === 'Escape') {
+    if (openMenu) { e.preventDefault(); return closeMenu(); }
+    if (document.activeElement.closest && document.activeElement.closest('#assist')) { e.preventDefault(); return closeAssist(); }
+    e.preventDefault(); return goUp();
+  }
+  if (typing) return;
+  if (S.dest === 'capas' && S.h === 2) {
+    if ((e.metaKey || e.ctrlKey) && (e.key === '+' || e.key === '=')) { e.preventDefault(); setZoom(S.zoom + .1); }
+    else if ((e.metaKey || e.ctrlKey) && e.key === '-') { e.preventDefault(); setZoom(S.zoom - .1); }
+    else if ((e.metaKey || e.ctrlKey) && e.key === '0') { e.preventDefault(); fitView(); }
+    else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'o') { if (S.moved) reorder(); }
+    else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'p' && S.layer === 'eff') toggleOrigin();
+    else if (!e.metaKey && !e.ctrlKey && !e.altKey && e.key.toLowerCase() === 'l') { S.list = !S.list; renderField(); if (S.list) focusList(); else { const n = $('.node[tabindex="0"]'); if (n) n.focus(); } }
+  }
+});
+$('#mock').onchange = async e => {
+  const m = e.target.value; S.mock = m; S.versionErr = false;
+  runToken++;
+  // Cada estado de la maqueta parte del escenario inicial, salvo el error al aplicar (necesita cambios guardados).
+  if (m !== 'err-apply') {
+    S.proposal = 'none'; S.decision = null; S.compare = false; S.expanded = {}; S.pos = { eff: {}, profile: {}, policy: {} }; S.moved = false;
+    S.apply = { running: false, rows: {}, error: false }; S.openRow = null;
+    Object.assign(S.as, { phase: 'idle', req: '', input: '', attached: null, report: false, openP: null });
+  }
+  if (m === 'normal') { S.policy = true; S.loadingStep = -1; goDest('capas'); }
+  if (m === 'empty') { S.policy = false; goDest('capas'); }
+  if (m === 'loading') {
+    S.policy = true; S.loadingStep = 0; goDest('capas');
+    for (let i = 1; i <= 4; i++) { await sleep(900); if (S.mock !== 'loading') return; S.loadingStep = i; if (S.dest === 'capas' && S.h === 1) renderLayers(); }
+  }
+  if (m === 'err-assist') { S.policy = true; goDest('capas'); S.as.phase = 'idle'; S.as.input = EXAMPLE_REQ; openAssist(false); say('Maqueta: la próxima petición al asistente fallará.'); }
+  if (m === 'err-apply') {
+    S.policy = true;
+    if (!savedChanges()) { S.proposal = 'saved'; S.decision = S.decision || 'allow'; S.as.phase = 'saved'; }
+    S.apply = { running: false, rows: {}, error: false }; goDest('cambios'); say('Maqueta: al aplicar, settings.json habrá cambiado fuera de Reins.');
+  }
+  if (m === 'err-version') { S.policy = true; S.versionErr = true; goDest('capas'); requestAnimationFrame(() => zoomToLayer('policy', $('#policyCard'))); }
+};
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(() => { if (S.dest === 'capas' && S.h === 1) drawUnions(); if (S.dest === 'capas' && S.h === 2) layoutAndDraw(); }, 80); });
+
+// Arranque
+renderAll();
+</script>
+</body>
+</html>

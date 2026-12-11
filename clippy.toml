@@ -1,0 +1,3 @@
+# En las pruebas se permite unwrap/expect: un fallo ahí debe detener la prueba.
+allow-unwrap-in-tests = true
+allow-expect-in-tests = true

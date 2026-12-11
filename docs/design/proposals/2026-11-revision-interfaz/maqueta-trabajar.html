@@ -1,0 +1,315 @@
+<!doctype html>
+<html lang="es" data-theme="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reins · maqueta propuesta · Trabajar</title>
+<!--
+  Maqueta estática de la propuesta 2026-11-revision-interfaz (capa «Trabajar»).
+  No es código de producción ni demuestra la integración con los clientes.
+  Colores de app/src/styles/brand.css (tema oscuro); tokens propuestos en el documento.
+  Datos ficticios (proyecto «acme-web»).
+-->
+<style>
+:root {
+  --bg: #181c22; --panel: #222831; --raised: #2b333d; --subtle: #303a46; --sunken: #141920;
+  --text: #e7ebf0; --text-2: #c6ced8; --muted: #abb5c3; --line: #39424e; --control: #8292a4;
+  --accent: #adc0d8; --accent-soft: #344556; --on-accent: #181c22; --accent-line: #8292a4;
+  --success-text: #b1d3bc; --success-bg: #21382c; --success-line: #658b72;
+  --warning-text: #e6c38d; --warning-bg: #392f20; --warning-line: #9b7d50;
+  --danger-text: #efb2a8; --danger-bg: #402a2a; --danger-line: #aa756e;
+  --info-text: #acd3c8; --info-bg: #213932; --info-line: #638e81;
+  --space-1: 4px; --space-2: 8px; --space-3: 12px; --space-4: 16px; --space-5: 24px; --space-6: 32px;
+  --font-sans: system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace;
+  --type-caption: 12px/16px var(--font-sans); --type-detail: 13px/18px var(--font-sans); --type-body: 14px/20px var(--font-sans);
+  --radius-control: 6px; --radius-surface: 8px;
+  --topbar-h: 48px; --sessions-w: 272px; --inspector-w: 360px; --editor-w: minmax(360px, 1fr);
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body { font: var(--type-body); color: var(--text); background: var(--bg); }
+h1, h2, h3, p { margin: 0; }
+button { font: inherit; color: inherit; cursor: pointer; }
+code, .mono { font-family: var(--font-mono); font-size: 12.5px; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+.app { display: grid; height: 100vh; grid-template-rows: var(--topbar-h) minmax(0, 1fr);
+  grid-template-columns: var(--sessions-w) minmax(420px, 1.2fr) var(--editor-w) var(--inspector-w);
+  grid-template-areas: "top top top top" "sessions convo editor inspector"; }
+.topbar { grid-area: top; display: flex; align-items: center; gap: var(--space-4); padding: 0 var(--space-4); background: var(--sunken); border-bottom: 1px solid var(--line); }
+.brand { display: flex; align-items: center; gap: var(--space-2); font-weight: 600; font-size: 15px; width: calc(var(--sessions-w) - var(--space-4)); }
+.modes { display: inline-flex; padding: 2px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-control); }
+.modes button { border: 0; background: none; padding: 4px 14px; border-radius: 4px; color: var(--muted); font-weight: 500; min-height: 28px; }
+.modes button[aria-pressed="true"] { background: var(--accent-soft); color: var(--text); font-weight: 600; }
+.top-right { margin-left: auto; display: flex; align-items: center; gap: var(--space-2); }
+.btn { display: inline-flex; align-items: center; gap: 6px; min-height: 32px; padding: 0 12px; border-radius: var(--radius-control); border: 1px solid var(--line); background: var(--panel); font-weight: 500; white-space: nowrap; }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: var(--on-accent); font-weight: 600; }
+.btn.quiet { border-color: transparent; background: none; color: var(--text-2); }
+.btn.sm { min-height: 28px; padding: 0 10px; font: var(--type-detail); font-weight: 500; }
+.chip { display: inline-flex; align-items: center; gap: 6px; min-height: 22px; padding: 0 8px; border-radius: 999px; font: var(--type-caption); font-weight: 600; border: 1px solid var(--line); color: var(--text-2); background: var(--panel); white-space: nowrap; }
+.chip.warning { color: var(--warning-text); background: var(--warning-bg); border-color: var(--warning-line); }
+.chip.success { color: var(--success-text); background: var(--success-bg); border-color: var(--success-line); }
+.chip.info { color: var(--info-text); background: var(--info-bg); border-color: var(--info-line); }
+.chip.danger { color: var(--danger-text); background: var(--danger-bg); border-color: var(--danger-line); }
+kbd { font: var(--type-caption); color: var(--muted); border: 1px solid var(--line); border-radius: 4px; padding: 0 4px; }
+
+/* Estado de una sesión: forma + texto, nunca solo color */
+.state { display: inline-flex; align-items: center; gap: 6px; font: var(--type-caption); font-weight: 600; }
+.state i { width: 8px; height: 8px; flex: none; }
+.state.needs { color: var(--warning-text); } .state.needs i { background: var(--warning-text); transform: rotate(45deg); }
+.state.working { color: var(--info-text); } .state.working i { border: 2px solid var(--info-text); border-radius: 50%; }
+.state.done { color: var(--success-text); } .state.done i { background: var(--success-text); border-radius: 50%; }
+.state.idle { color: var(--muted); } .state.idle i { border: 2px solid var(--muted); border-radius: 2px; }
+.state.error { color: var(--danger-text); } .state.error i { background: var(--danger-text); }
+
+/* ---------- Sesiones (lista a la izquierda, estilo multiplexor) */
+.sessions { grid-area: sessions; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: var(--sunken); border-right: 1px solid var(--line); min-height: 0; }
+.sessions-head { display: flex; gap: var(--space-2); padding: var(--space-3); border-bottom: 1px solid var(--line); }
+.sessions-head .btn.primary { flex: 1; justify-content: center; }
+.session-list { overflow: auto; padding: var(--space-2); display: grid; align-content: start; gap: var(--space-4); }
+.session-list h2 { font: var(--type-caption); font-weight: 600; color: var(--muted); padding: 0 var(--space-2); margin-bottom: var(--space-1); }
+.session-list ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
+.session { width: 100%; display: grid; gap: 2px; padding: var(--space-2); border: 0; border-radius: var(--radius-control); background: none; text-align: left; }
+.session:hover { background: var(--panel); }
+.session[aria-current="true"] { background: var(--accent-soft); }
+.session .row1 { display: flex; align-items: center; gap: var(--space-2); }
+.session .name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.session .time { margin-left: auto; font: var(--type-caption); color: var(--muted); }
+.session .meta { font: var(--type-caption); color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sessions-foot { padding: var(--space-2) var(--space-3); border-top: 1px solid var(--line); font: var(--type-caption); color: var(--muted); display: flex; gap: var(--space-2); }
+
+/* ---------- Conversación */
+.convo { grid-area: convo; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; min-height: 0; min-width: 0; }
+.convo-head { display: flex; align-items: center; gap: var(--space-3); padding: var(--space-2) var(--space-4); border-bottom: 1px solid var(--line); min-height: 52px; }
+.convo-head h1 { font-size: 15px; font-weight: 600; line-height: 20px; }
+.convo-head .sub { font: var(--type-caption); color: var(--muted); }
+.convo-head .actions { margin-left: auto; display: flex; gap: var(--space-1); }
+.tabs { display: flex; gap: var(--space-1); padding: 0 var(--space-4); border-bottom: 1px solid var(--line); }
+.tab { border: 0; background: none; padding: var(--space-2) var(--space-3); color: var(--muted); font-weight: 500; border-bottom: 2px solid transparent; margin-bottom: -1px; }
+.tab[aria-selected="true"] { color: var(--text); font-weight: 600; border-bottom-color: var(--accent); }
+.log { overflow: auto; padding: var(--space-5) var(--space-5); display: grid; align-content: start; gap: var(--space-4); }
+.log > * { max-width: 760px; width: 100%; margin-inline: auto; }
+.u { justify-self: end; max-width: 80%; padding: var(--space-2) var(--space-3); background: var(--accent-soft); border-radius: var(--radius-surface); margin-inline: 0 0; }
+.md p + p, .md p + ul { margin-top: var(--space-2); }
+.md ul { margin: 0; padding-left: 18px; }
+.md strong { font-weight: 650; }
+.md code { background: var(--subtle); padding: 1px 4px; border-radius: 4px; }
+.tool { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; gap: var(--space-2); align-items: center; padding: 6px var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-control); background: var(--panel); font: var(--type-detail); color: var(--text-2); }
+.tool + .tool { margin-top: -10px; border-top-left-radius: 0; border-top-right-radius: 0; }
+.tool .ok { color: var(--success-text); font-weight: 600; } .tool .t { color: var(--muted); }
+.delegation { border: 1px solid var(--info-line); border-radius: var(--radius-surface); background: color-mix(in srgb, var(--info-bg) 45%, var(--bg)); }
+.delegation header { display: flex; gap: var(--space-2); align-items: center; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--line); font: var(--type-detail); }
+.delegation header strong { font-weight: 600; color: var(--text); }
+.delegation .body { padding: var(--space-2) var(--space-3); font: var(--type-detail); color: var(--text-2); display: grid; gap: 4px; }
+.ask { border: 1px solid var(--warning-line); border-radius: var(--radius-surface); background: color-mix(in srgb, var(--warning-bg) 55%, var(--bg)); padding: var(--space-3); display: grid; gap: var(--space-2); }
+.ask strong { font-weight: 600; }
+.ask pre { margin: 0; padding: var(--space-2) var(--space-3); background: var(--sunken); border-radius: var(--radius-control); font-family: var(--font-mono); font-size: 12.5px; }
+.ask .actions { display: flex; flex-wrap: wrap; gap: var(--space-2); }
+.compose { padding: var(--space-3) var(--space-5) var(--space-4); border-top: 1px solid var(--line); }
+.compose .box { max-width: 760px; margin-inline: auto; border: 1px solid var(--control); border-radius: var(--radius-surface); background: var(--raised); }
+.compose textarea { display: block; width: 100%; min-height: 56px; resize: none; border: 0; background: none; color: var(--text); font: inherit; padding: var(--space-3); }
+.compose .bar { display: flex; align-items: center; gap: var(--space-2); padding: var(--space-2); border-top: 1px solid var(--line); font: var(--type-caption); color: var(--muted); }
+.compose .bar .btn.primary { margin-left: auto; }
+
+/* ---------- Editor de archivos al lado */
+.editor { grid-area: editor; display: grid; grid-template-rows: auto minmax(0, 1fr); border-left: 1px solid var(--line); min-width: 0; min-height: 0; }
+.editor-tabs { display: flex; align-items: stretch; border-bottom: 1px solid var(--line); background: var(--sunken); min-height: 36px; }
+.etab { display: flex; align-items: center; gap: var(--space-2); padding: 0 var(--space-3); border-right: 1px solid var(--line); font: var(--type-detail); color: var(--muted); }
+.etab[aria-selected="true"] { background: var(--bg); color: var(--text); }
+.etab .mod { color: var(--warning-text); font-weight: 700; }
+.code { overflow: auto; margin: 0; padding: var(--space-3) 0; font-family: var(--font-mono); font-size: 12.5px; line-height: 20px; }
+.code span { display: block; padding: 0 var(--space-4) 0 0; white-space: pre; }
+.code span::before { content: attr(data-n); display: inline-block; width: 44px; padding-right: 12px; text-align: right; color: var(--muted); opacity: .7; }
+.code .add { background: color-mix(in srgb, var(--success-bg) 80%, transparent); }
+.code .add::before { color: var(--success-text); opacity: 1; }
+
+/* ---------- Inspector: subagentes en vivo y archivos */
+.inspector { grid-area: inspector; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--panel); border-left: 1px solid var(--line); min-height: 0; }
+.inspector .tabs { padding: 0 var(--space-3); }
+.insp-body { overflow: auto; padding: var(--space-4); display: grid; align-content: start; gap: var(--space-5); }
+.insp-body h2 { font: var(--type-caption); font-weight: 600; color: var(--muted); margin-bottom: var(--space-2); }
+.tree { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-2); }
+.agent { display: grid; gap: 2px; padding: var(--space-2) var(--space-3); border: 1px solid var(--line); border-radius: var(--radius-surface); background: var(--bg); }
+.agent.child { margin-left: var(--space-5); position: relative; }
+.agent.child::before { content: ""; position: absolute; left: -16px; top: -10px; bottom: 50%; width: 12px; border-left: 1px solid var(--control); border-bottom: 1px solid var(--control); border-bottom-left-radius: 6px; }
+.agent .row1 { display: flex; align-items: center; gap: var(--space-2); }
+.agent .n { font-weight: 600; }
+.agent .m { margin-left: auto; font: var(--type-caption); color: var(--muted); }
+.agent .now { font: var(--type-detail); color: var(--text-2); }
+.files { list-style: none; margin: 0; padding: 0; font: var(--type-detail); }
+.files li { display: flex; align-items: center; gap: var(--space-2); min-height: 26px; padding: 0 var(--space-2); border-radius: 4px; }
+.files li.dir { color: var(--muted); }
+.files li.sel { background: var(--accent-soft); color: var(--text); }
+.files .flag { margin-left: auto; font: var(--type-caption); font-weight: 700; }
+.files .flag.m { color: var(--warning-text); } .files .flag.a { color: var(--success-text); }
+.note { font: var(--type-caption); color: var(--muted); }
+
+/* ---------- Adaptación */
+@media (max-width: 1599px) {
+  /* Sin sitio para cuatro columnas: el archivo abierto pasa a ser una pestaña del inspector. */
+  .app { grid-template-columns: var(--sessions-w) minmax(0, 1fr) var(--inspector-w); grid-template-areas: "top top top" "sessions convo inspector"; }
+  .editor { display: none; }
+  :root { --sessions-w: 248px; }
+}
+@media (max-width: 1099px) {
+  /* Una columna principal; sesiones e inspector se abren como hojas laterales. */
+  .app { grid-template-columns: minmax(0, 1fr); grid-template-areas: "top" "convo"; }
+  .sessions, .inspector { display: none; }
+  .brand { width: auto; }
+  .narrow-switch { display: inline-flex !important; }
+  .log { padding: var(--space-4); }
+  .compose { padding: var(--space-3) var(--space-4); }
+}
+.narrow-switch { display: none; }
+</style>
+</head>
+<body>
+<div class="app">
+  <header class="topbar">
+    <div class="brand">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M5 3l7 11 7-11M12 14v7"/></svg>
+      <span>reins</span>
+    </div>
+    <div class="modes" role="group" aria-label="Capa">
+      <button aria-pressed="false">Configurar</button>
+      <button aria-pressed="true">Trabajar <span class="chip warning" style="min-height:18px;padding:0 6px;margin-left:4px">1</span></button>
+    </div>
+    <div class="modes narrow-switch" role="group" aria-label="Panel">
+      <button aria-pressed="false">Sesiones</button><button aria-pressed="true">Conversación</button><button aria-pressed="false">Actividad</button>
+    </div>
+    <div class="top-right">
+      <span class="note">Perfil activo: <strong style="color:var(--text)">Personal</strong></span>
+    </div>
+  </header>
+
+  <aside class="sessions" aria-label="Sesiones">
+    <div class="sessions-head">
+      <button class="btn primary">Nueva sesión <kbd style="color:var(--on-accent);border-color:#181c2255">⌘N</kbd></button>
+    </div>
+    <div class="session-list">
+      <section>
+        <h2>Necesitan tu respuesta</h2>
+        <ul>
+          <li><button class="session" aria-current="true">
+            <span class="row1"><span class="state needs"><i></i>Pide permiso</span><span class="time">ahora</span></span>
+            <span class="name">Formulario de acceso</span>
+            <span class="meta">Claude Code · Opus · acme-web › feat/login</span>
+          </button></li>
+        </ul>
+      </section>
+      <section>
+        <h2>Trabajando</h2>
+        <ul>
+          <li><button class="session">
+            <span class="row1"><span class="state working"><i></i>Trabajando · 2 subagentes</span><span class="time">4 min</span></span>
+            <span class="name">Migrar pruebas a Vitest</span>
+            <span class="meta">Codex · gpt-6 · acme-web › chore/vitest</span>
+          </button></li>
+          <li><button class="session">
+            <span class="row1"><span class="state working"><i></i>Trabajando</span><span class="time">1 min</span></span>
+            <span class="name">Formulario de acceso (alternativa)</span>
+            <span class="meta">Codex · gpt-6 · acme-web › feat/login-b</span>
+          </button></li>
+        </ul>
+      </section>
+      <section>
+        <h2>Recientes</h2>
+        <ul>
+          <li><button class="session">
+            <span class="row1"><span class="state done"><i></i>Terminada</span><span class="time">ayer</span></span>
+            <span class="name">Revisar dependencias</span>
+            <span class="meta">Claude Code · Sonnet · acme-api</span>
+          </button></li>
+          <li><button class="session">
+            <span class="row1"><span class="state error"><i></i>Se detuvo con error</span><span class="time">ayer</span></span>
+            <span class="name">Generar changelog</span>
+            <span class="meta">Codex · acme-api</span>
+          </button></li>
+        </ul>
+      </section>
+    </div>
+    <div class="sessions-foot"><span>5 sesiones · 3 activas</span><span style="margin-left:auto">Comparar 2…</span></div>
+  </aside>
+
+  <main class="convo" aria-label="Sesión «Formulario de acceso»">
+    <div class="convo-head">
+      <div>
+        <h1>Formulario de acceso</h1>
+        <p class="sub">Claude Code · Opus · <span class="mono">~/Projects/acme-web</span> · worktree <span class="mono">feat/login</span></p>
+      </div>
+      <div class="actions">
+        <button class="btn sm">Pausar</button>
+        <button class="btn sm quiet">Detener</button>
+      </div>
+    </div>
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true">Chat</button>
+      <button class="tab" role="tab" aria-selected="false">Terminal</button>
+      <button class="tab" role="tab" aria-selected="false">Cambios <span class="note">3 archivos</span></button>
+    </div>
+    <div class="log" aria-live="polite">
+      <div class="u">Añade validación al formulario de acceso y que el diseñador revise los estados de error.</div>
+      <div class="md"><p>Voy a revisar el formulario actual y después pediré a <strong>ui-designer</strong> que proponga los estados de error.</p></div>
+      <div class="tool"><span aria-hidden="true">·</span><span>Leyó <code>src/views/Login.tsx</code></span><span class="t">0,4 s</span></div>
+      <div class="tool"><span aria-hidden="true">·</span><span>Buscó «validate» en <code>src/</code> · 6 coincidencias</span><span class="t">0,8 s</span></div>
+      <div class="tool"><span class="ok" aria-hidden="true">+</span><span>Editó <code>src/views/Login.tsx</code> · +18 −2</span><span class="t">1,1 s</span></div>
+      <div class="delegation">
+        <header><span class="state working"><i></i></span><strong>Delegó en ui-designer</strong><span class="note">Codex · gpt-6 · esfuerzo alto</span><span class="note" style="margin-left:auto">1 min 12 s</span></header>
+        <div class="body"><span>Tarea: «Propón los estados de error del formulario de acceso».</span><span class="note">Ahora: leyendo <code>DESIGN.md</code> · Ver su conversación en «Actividad»</span></div>
+      </div>
+      <div class="ask" role="group" aria-label="Petición de permiso">
+        <strong>Claude Code quiere ejecutar una orden</strong>
+        <pre>pnpm test -- src/views/Login.test.tsx</pre>
+        <span class="note">En <span class="mono">~/Projects/acme-web</span> (worktree feat/login). No sale de la carpeta del proyecto.</span>
+        <div class="actions"><button class="btn primary">Permitir una vez</button><button class="btn">Permitir siempre en esta sesión</button><button class="btn quiet">Denegar</button></div>
+      </div>
+    </div>
+    <form class="compose" onsubmit="return false">
+      <div class="box">
+        <label class="sr" for="m">Mensaje</label>
+        <textarea id="m" placeholder="Responde o da una nueva instrucción"></textarea>
+        <div class="bar"><span>Modo: pedir permiso antes de ejecutar</span><span>·</span><span>Perfil Personal</span><button class="btn primary sm" type="submit">Enviar</button></div>
+      </div>
+    </form>
+  </main>
+
+  <section class="editor" aria-label="Archivo abierto">
+    <div class="editor-tabs" role="tablist">
+      <div class="etab" role="tab" aria-selected="true"><span class="mono">Login.tsx</span><span class="mod" aria-label="modificado">M</span></div>
+      <div class="etab" role="tab" aria-selected="false"><span class="mono">DESIGN.md</span></div>
+    </div>
+<pre class="code" aria-label="src/views/Login.tsx"><span data-n="12">export function Login() {</span><span data-n="13">  const [email, setEmail] = useState("");</span><span data-n="14" class="add">  const [error, setError] = useState&lt;string | null&gt;(null);</span><span data-n="15"></span><span data-n="16" class="add">  function validate(value: string) {</span><span data-n="17" class="add">    if (!value.includes("@")) return "Escribe un correo válido";</span><span data-n="18" class="add">    return null;</span><span data-n="19" class="add">  }</span><span data-n="20"></span><span data-n="21">  return (</span><span data-n="22">    &lt;form onSubmit={submit}&gt;</span><span data-n="23">      &lt;TextField label="Correo" value={email}</span><span data-n="24" class="add">        error={error}</span><span data-n="25">        onChange={setEmail} /&gt;</span><span data-n="26">    &lt;/form&gt;</span><span data-n="27">  );</span><span data-n="28">}</span></pre>
+  </section>
+
+  <aside class="inspector" aria-label="Actividad de la sesión">
+    <div class="tabs" role="tablist">
+      <button class="tab" role="tab" aria-selected="true">Actividad</button>
+      <button class="tab" role="tab" aria-selected="false">Archivos</button>
+    </div>
+    <div class="insp-body">
+      <section>
+        <h2>Agentes en esta sesión</h2>
+        <ul class="tree">
+          <li class="agent"><span class="row1"><span class="n">Agente principal</span><span class="m">Claude Code · Opus</span></span><span class="state needs"><i></i>Esperando tu permiso</span><span class="now">pnpm test</span></li>
+          <li class="agent child"><span class="row1"><span class="n">ui-designer</span><span class="m">Codex · gpt-6 · alto</span></span><span class="state working"><i></i>Trabajando · 1 min 12 s</span><span class="now">Leyendo DESIGN.md</span></li>
+          <li class="agent child"><span class="row1"><span class="n">browser-tester</span><span class="m">Claude Code · Sonnet</span></span><span class="state done"><i></i>Terminó · 38 s</span><span class="now">Informe: 3 de 3 criterios observados</span></li>
+        </ul>
+      </section>
+      <section>
+        <h2>Archivos que tocó</h2>
+        <ul class="files">
+          <li class="dir">src/views/</li>
+          <li class="sel"><span class="mono">&nbsp;&nbsp;Login.tsx</span><span class="flag m">M</span></li>
+          <li><span class="mono">&nbsp;&nbsp;Login.test.tsx</span><span class="flag a">A</span></li>
+          <li class="dir">docs/design/proposals/</li>
+          <li><span class="mono">&nbsp;&nbsp;login-errores.md</span><span class="flag a">A</span></li>
+        </ul>
+        <p class="note" style="margin-top:8px">M modificado · A añadido. Pulsa un archivo para abrirlo al lado.</p>
+      </section>
+    </div>
+  </aside>
+</div>
+</body>
+</html>

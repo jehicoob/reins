@@ -1,0 +1,40 @@
+[package]
+name = "reins-app"
+description = "Aplicación de escritorio de Reins: expone el núcleo como comandos Tauri."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+license.workspace = true
+repository.workspace = true
+
+[[bin]]
+name = "reins-app"
+path = "src/main.rs"
+
+[lints]
+workspace = true
+
+[dependencies]
+reins-core = { path = "../../core" }
+# Los comandos reciben y devuelven el JSON del despachador del núcleo (ya en el árbol por
+# `reins-core` y `tauri`).
+serde_json = "1.0.154"
+tauri = { version = "2.13.0", features = [] }
+# Sin gtk3: en Linux usa el portal de escritorio XDG; así no choca con la versión de GTK de Tauri.
+tauri-plugin-dialog = { version = "2.8.4", default-features = false, features = ["xdg-portal"] }
+# Actualizaciones de la app (spec 22): plugins oficiales de Tauri. `updater` descarga y verifica
+# la firma de cada paquete; `process` reinicia la app después de instalarlo.
+tauri-plugin-process = "2.4.0"
+tauri-plugin-updater = "2.14.1"
+# Estado del comando de terminal hacia la interfaz (ya en el árbol por `reins-core` y `tauri`).
+serde = { version = "1.0.229", features = ["derive"] }
+
+# Solo para pruebas: `tauri/test` aporta el runtime simulado (`tauri::test`) con el que se
+# invocan los comandos por IPC sin abrir ventanas.
+[dev-dependencies]
+tauri = { version = "2.13.0", features = ["test"] }
+tempfile = "3.27.0"
+
+[build-dependencies]
+tauri-build = { version = "2.8.0", features = [] }

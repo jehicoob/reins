@@ -1,0 +1,1299 @@
+// Asistente del Lienzo: barra flotante (⌘K) y panel con la conversación (shape §3.3).
+//
+// El agente solo propone. El núcleo analiza cada propuesta (archivos, conflictos, seguridad)
+// y el panel lo enseña sobre el lienzo; guardar lo decide siempre la persona y aplicar pasa por
+// la vista previa con respaldo. Una conversación por perfil o política: cambiar de ámbito no la
+// borra. Ver docs/spec/09-asistente.md y 18-reglas-asistente.md.
+
+import { useCallback, useEffect, useRef, useState } from "react";
+import { envMemory, setEnvMemory } from "../env";
+import { api, errorText, providerName } from "../api";
+import { DiffView } from "../components";
+import { imagesFromPaste, MAX_IMAGES, pickImages, Thumbnails, useImageDrop } from "../attachments";
+import { Markdown } from "../views/LazyMarkdown";
+import type { AssistantSaveReport, Overlap, PieceKind, ChatTurn, Conflict, FileArea, FileProposal, ImageInput, ProfileProposal, ProposalAnalysis, ProposedAction, Provider } from "../types";
+import { POLICY_ID } from "../types";
+import { Icon } from "./Icon";
+import type { GraphNode } from "./graph";
+
+type ProposalState = "pending" | "saved" | "discarded";
+
+/** Duplicado que la persona decidió quitar de un perfil personal. */
+interface Removal {
+  id: string;
+  profile: string;
+  kind: PieceKind;
+  name: string;
+}
+
+interface Message {
+  role: "user" | "assistant" | "error";
+  text: string;
+  proposal?: ProfileProposal;
+  analysis?: ProposalAnalysis | null;
+  analysisError?: string | null;
+  state?: ProposalState;
+  /** Archivos fuera del perfil y acciones de Reins propuestos, y su estado. */
+  changes?: { files: FileProposal[]; actions: ProposedAction[] };
+  changesState?: ProposalState;
+  changesReport?: AssistantSaveReport;
+  /** Guardado sin confirmación porque la persona desactivó esa garantía. */
+  autoSaved?: boolean;
+  images?: ImageInput[];
+  skills?: string[];
+  /** Pieza que se puede abrir desde el mensaje («Abrir ‹pieza›»). */
+  open?: { id: string; label: string };
+}
+
+/** Propuesta en discusión que el lienzo dibuja (o `null`). */
+export interface LiveProposal {
+  target: string;
+  proposal: ProfileProposal;
+  analysis: ProposalAnalysis | null;
+}
+
+/** Lo que llega del Inspector o del lienzo al abrir el asistente. */
+export interface AskRequest {
+  node?: GraphNode | null;
+  conflict?: Conflict;
+  /** Pieza que se conecta con diálogo (spec 19, «Cuándo pregunta y cuándo no»). `agent` es el
+   * subagente de destino o `null` para el agente principal. */
+  connect?: { kind: PieceKind; name: string; corporate: boolean; agent: string | null };
+  /** Texto con el que se rellena la petición (por ejemplo, desde un aviso del lienzo). */
+  draft?: string;
+  token: number;
+}
+
+export type AssistantPhase = "idle" | "running" | "proposal" | "error";
+
+const GITHUB = /https:\/\/github\.com\/[^\s)>\]]+/g;
+const EXAMPLES = [
+  "¿Qué conflictos o interferencias ves en mi configuración?",
+  "¿Con qué modelo trabaja cada cliente y de dónde sale?",
+  "Añade un subagente que revise seguridad con Sonnet, sin solaparse con los que ya tengo",
+  "Revisa la seguridad de mis skills y dime qué debería decidir",
+];
+const OP_TEXT = { added: "Añade", removed: "Quita", changed: "Cambia" } as const;
+
+/** Nodo del lienzo al que se refiere una fila de cambios del núcleo («Subagente X…»,
+ * «Servidor MCP X…», «Skill X…», «Hook X…»), para ofrecer «Abrir» (spec 20, §2.1). */
+function changeNode(text: string): string | null {
+  const m = /^(Subagente|Servidor MCP|Skill|Hook) ([a-z0-9][a-z0-9-]*)/.exec(text);
+  if (!m) return null;
+  const kind = { Subagente: "agent", "Servidor MCP": "mcp", Skill: "skill", Hook: "hook" }[m[1]];
+  return `${kind}:${m[2]}`;
+}
+const NOTICE_KEY = "reins.assistantNotice";
+
+interface Props {
+  open: boolean;
+  /** Perfil o `@policy` sobre el que se conversa. */
+  target: string | null;
+  targetName: string;
+  agents: Provider[];
+  defaultAgent: Provider | null;
+  defaultWeb: boolean;
+  ask: AskRequest | null;
+  narrow: boolean;
+  onOpen: () => void;
+  /** Enlace «← pieza» cuando se pidió algo desde la vista de pieza. */
+  back?: { label: string; run: () => void } | null;
+  onClose: () => void;
+  onPhase: (phase: AssistantPhase, agent: Provider | null, startedAt: number | null) => void;
+  onProposal: (live: LiveProposal | null) => void;
+  onSaved: (target: string) => void;
+  onAdjust: (target: string, text: string) => void;
+  onFiles: (analysis: ProposalAnalysis) => void;
+  onReview: () => void;
+  /** Cambios que aún no se han aplicado a los clientes (0: todo está al día). */
+  pendingChanges: number;
+  /** Abre la vista de una pieza del lienzo («Abrir ‹pieza›»); la conversación se conserva. */
+  onOpenPiece?: (id: string) => void;
+  /** Si el lienzo tiene ese nodo (solo se ofrece «Abrir» para piezas que existen). */
+  hasPiece?: (id: string) => boolean;
+  onRules: () => void;
+  onOpenLibrary: () => void;
+}
+
+export function Assistant(props: Props) {
+  const { open, target, targetName, agents, defaultAgent, defaultWeb, ask, narrow, back, onClose, onPhase, onProposal, onSaved, onAdjust, onFiles, onReview, pendingChanges, onOpenPiece, hasPiece, onRules, onOpenLibrary } = props;
+  const [agent, setAgent] = useState<Provider | null>(defaultAgent ?? agents[0] ?? null);
+  // Conversaciones por entorno (spec 21): sobreviven al cambio de entorno, que vuelve a montar
+  // la interfaz, mientras dure la ventana.
+  const [threads, setThreads] = useState<Record<string, Message[]>>(() => envMemory("assistant.threads", {}));
+  useEffect(() => setEnvMemory("assistant.threads", threads), [threads]);
+  const [draft, setDraft] = useState("");
+  const [running, setRunning] = useState<number | null>(null);
+  const [now, setNow] = useState(Date.now());
+  const [confirming, setConfirming] = useState<number | null>(null);
+  const [confirmingChanges, setConfirmingChanges] = useState<number | null>(null);
+  const [connect, setConnect] = useState<AskRequest["connect"] | null>(null);
+  // Duplicados que se quitan al guardar la propuesta del asistente, por conversación.
+  const [removals, setRemovals] = useState<Record<string, Removal[]>>({});
+  const [decided, setDecided] = useState<Record<number, boolean>>({});
+  const [images, setImages] = useState<ImageInput[]>([]);
+  const [web, setWeb] = useState(defaultWeb);
+  const [attached, setAttached] = useState<Record<string, string[]>>({});
+  const [about, setAbout] = useState<string | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+  const [importedLinks, setImportedLinks] = useState<Set<string>>(new Set());
+  const [firstUse, setFirstUse] = useState(() => {
+    try {
+      return localStorage.getItem(NOTICE_KEY) !== "1";
+    } catch {
+      return true;
+    }
+  });
+  const title = useRef<HTMLHeadingElement>(null);
+  const input = useRef<HTMLTextAreaElement>(null);
+
+  // El campo crece con el texto (hasta el máximo del CSS) para que se lea entero.
+  useEffect(() => {
+    const el = input.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${el.scrollHeight}px`;
+  }, [draft, open]);
+  const end = useRef<HTMLDivElement>(null);
+
+  const skills = target ? (attached[target] ?? []) : [];
+  const messages = target ? (threads[target] ?? []) : [];
+  const links = [...new Set(draft.match(GITHUB) ?? [])].filter((l) => !importedLinks.has(l));
+  const addImages = useCallback((more: ImageInput[]) => setImages((list) => [...list, ...more].slice(0, MAX_IMAGES)), []);
+  const showError = useCallback((text: string) => setNotice(text), []);
+  useImageDrop(open, addImages, showError);
+
+  useEffect(() => {
+    if (!agent && (defaultAgent || agents[0])) setAgent(defaultAgent ?? agents[0]);
+  }, [agents, agent, defaultAgent]);
+  useEffect(() => setWeb(defaultWeb), [defaultWeb]);
+
+  useEffect(() => {
+    if (running === null) return;
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [running]);
+
+  useEffect(() => {
+    end.current?.scrollIntoView({ block: "end" });
+  }, [messages.length, running]);
+
+  useEffect(() => {
+    if (open) input.current?.focus({ preventScroll: true });
+  }, [open]);
+
+  // Petición desde el Inspector: pieza o conflicto adjunto como contexto.
+  useEffect(() => {
+    if (!ask) return;
+    if (ask.connect) {
+      setConnect(ask.connect);
+      setAbout(null);
+      setDraft("");
+      return;
+    }
+    if (ask.draft) {
+      setAbout(null);
+      setDraft(ask.draft);
+    } else if (ask.conflict) {
+      setAbout(null);
+      setDraft(`Resuelve este conflicto con el cambio mínimo: ${ask.conflict.message} ${ask.conflict.hint}`);
+    } else if (ask.node) {
+      setAbout(`${ask.node.name}`);
+      setDraft("");
+    }
+    window.setTimeout(() => input.current?.focus(), 0);
+  }, [ask]);
+
+  // Propuesta pendiente más reciente → el lienzo la dibuja.
+  const pendingIndex = (() => {
+    for (let i = messages.length - 1; i >= 0; i--) if (messages[i].proposal && messages[i].state === "pending") return i;
+    return -1;
+  })();
+  const pending = pendingIndex >= 0 ? messages[pendingIndex] : null;
+  useEffect(() => {
+    onProposal(pending && target ? { target, proposal: pending.proposal!, analysis: pending.analysis ?? null } : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [pending?.proposal, pending?.analysis, target]);
+
+  const lastError = messages.length > 0 && messages[messages.length - 1].role === "error";
+  const pendingSkills = messages.some((m) => m.changesState === "pending");
+  useEffect(() => {
+    onPhase(running !== null ? "running" : pending || pendingSkills ? "proposal" : lastError ? "error" : "idle", agent, running);
+  }, [running, pending, pendingSkills, lastError, agent, onPhase]);
+
+  const base = pending?.proposal?.text ?? null;
+
+  async function importLinks() {
+    if (!target) return;
+    setImporting(true);
+    setNotice(null);
+    const names: string[] = [];
+    const problems: string[] = [];
+    for (const url of links) {
+      try {
+        const report = await api.importSkills({ kind: "url", url }, { scope: null, attach_to: null, on_conflict: "keep" });
+        names.push(...report.installed, ...report.quarantined);
+        report.skipped.forEach((s) => problems.push(`${s.name}: ${s.reason}`));
+      } catch (err) {
+        problems.push(`${url}: ${errorText(err)}`);
+      }
+    }
+    setAttached((all) => ({ ...all, [target]: [...new Set([...(all[target] ?? []), ...names])] }));
+    setImportedLinks((set) => new Set([...set, ...links]));
+    setNotice([names.length > 0 ? `Adjuntadas para leer: ${names.join(", ")}. Están en la biblioteca o en cuarentena, sin añadirse a ningún perfil.` : "", ...problems].filter(Boolean).join(" "));
+    setImporting(false);
+  }
+
+  async function send(text: string) {
+    if (!agent || !target || !text.trim() || running !== null) return;
+    const message = about ? `[Sobre la pieza «${about}»] ${text}` : text;
+    const sentImages = images;
+    const sentSkills = skills;
+    const history: ChatTurn[] = messages
+      .filter((m) => m.role !== "error")
+      .map((m) => ({
+        role: m.role as "user" | "assistant",
+        text: [
+          m.text,
+          m.proposal ? "[propuso un perfil completo]" : "",
+          m.changes ? `[propuso: ${[...m.changes.files.map((f) => `${f.area} ${f.target}`), ...m.changes.actions.map((a) => a.summary)].join("; ")}]` : "",
+        ]
+          .filter(Boolean)
+          .join("\n"),
+      }));
+    const thread = target;
+    const push = (m: Message) => setThreads((all) => ({ ...all, [thread]: [...(all[thread] ?? []), m] }));
+    push({ role: "user", text: message, images: sentImages, skills: sentSkills });
+    setDraft("");
+    setImages([]);
+    setAbout(null);
+    const startedAt = Date.now();
+    setNow(startedAt);
+    setRunning(startedAt);
+    try {
+      const reply = await api.chatProfile(thread, base, history, message, { skills: sentSkills, web, images: sentImages }, agent);
+      // Una propuesta nueva sustituye a la anterior sin guardar.
+      const files = reply.files ?? [];
+      const actions = reply.actions ?? [];
+      const hasChanges = files.length > 0 || actions.length > 0;
+      setThreads((all) => ({
+        ...all,
+        [thread]: (all[thread] ?? []).map((m) => ({
+          ...m,
+          state: reply.proposal && m.state === "pending" ? ("discarded" as const) : m.state,
+          changesState: hasChanges && m.changesState === "pending" ? ("discarded" as const) : m.changesState,
+        })),
+      }));
+      // Lo que no cupo entero no se envió: se dice, para que nadie crea que el agente lo leyó.
+      const notSent = reply.not_sent ?? [];
+      const notSentText = notSent.length > 0 ? `\n\n_No se le envió entero (no cabe en una petición y nunca se recorta): ${notSent.join(", ")}. Si necesitas que lo lea, habla de menos archivos a la vez._` : "";
+      push({
+        role: "assistant",
+        text: (reply.reply || (reply.proposal || hasChanges ? "Propongo este cambio." : "(sin respuesta)")) + notSentText,
+        proposal: reply.proposal ?? undefined,
+        analysis: reply.analysis,
+        analysisError: reply.analysis_error,
+        state: reply.proposal ? "pending" : undefined,
+        changes: hasChanges ? { files, actions } : undefined,
+        changesState: hasChanges ? "pending" : undefined,
+      });
+      // Garantía «confirm» desactivada: se guarda solo lo que no tiene problemas ni decisiones
+      // de seguridad pendientes, con el mismo respaldo.
+      if (reply.confirm === false) {
+        const index = messages.length + 1;
+        const blocking = reply.analysis?.security.some((x) => x.needs_decision) ?? false;
+        if (reply.proposal && reply.proposal.problems.length === 0 && !blocking) await save(index, reply.proposal, thread, true);
+        const clean = files.every((f) => f.problems.length === 0) && actions.every((a) => a.problems.length === 0);
+        if (hasChanges && clean) await saveChanges(index, files, actions, thread, true);
+      }
+    } catch (err) {
+      push({ role: "error", text: errorText(err) });
+    } finally {
+      setRunning(null);
+    }
+  }
+
+  const setState = (index: number, state: ProposalState) => {
+    if (!target) return;
+    setThreads((all) => ({ ...all, [target]: (all[target] ?? []).map((m, i) => (i === index ? { ...m, state } : m)) }));
+  };
+
+  const patch = (thread: string, index: number, change: Partial<Message>) =>
+    setThreads((all) => ({ ...all, [thread]: (all[thread] ?? []).map((m, i) => (i === index ? { ...m, ...change } : m)) }));
+  const fail = (thread: string, err: unknown) => setThreads((all) => ({ ...all, [thread]: [...(all[thread] ?? []), { role: "error", text: errorText(err) }] }));
+
+  async function save(index: number, proposal: ProfileProposal, thread = target, auto = false) {
+    if (!thread) return;
+    setConfirming(null);
+    try {
+      // El mismo comando guarda perfiles y la política (`@policy`), conservando el texto.
+      await api.saveProfileText(thread, proposal.text);
+      patch(thread, index, { state: "saved", autoSaved: auto });
+      await runRemovals(thread);
+      onSaved(thread);
+    } catch (err) {
+      fail(thread, err);
+    }
+  }
+
+  /** Quita los duplicados pendientes de la conversación (después de guardar su propuesta). */
+  async function runRemovals(thread: string, list: Removal[] = removals[thread] ?? []) {
+    if (list.length === 0) return;
+    setRemovals((all) => ({ ...all, [thread]: [] }));
+    const done: string[] = [];
+    for (const r of list) {
+      try {
+        await api.removeFromProfile(r.id, r.kind, r.name);
+        done.push(`«${r.name}» de «${r.profile}»`);
+        onSaved(r.id);
+      } catch (err) {
+        fail(thread, err);
+      }
+    }
+    if (done.length > 0) setThreads((all) => ({ ...all, [thread]: [...(all[thread] ?? []), { role: "assistant", text: `Quitado del perfil personal para que no quede duplicado: ${done.join(", ")}.` }] }));
+  }
+
+  async function saveChanges(index: number, files: FileProposal[], actions: ProposedAction[], thread = target, auto = false) {
+    if (!thread) return;
+    setConfirmingChanges(null);
+    try {
+      const report = await api.saveAssistantChanges(thread, files, actions);
+      patch(thread, index, { changesState: "saved", changesReport: report, autoSaved: auto });
+      // Si la respuesta no trae perfil, la conexión va en estos cambios: se quitan aquí.
+      if (!threads[thread]?.[index]?.proposal) await runRemovals(thread);
+      onSaved(thread);
+      // La acción «apply» abre «Cambios»: aplicar a los clientes siempre pasa por su vista previa.
+      if (report.apply_requested) onReview();
+    } catch (err) {
+      fail(thread, err);
+    }
+  }
+
+  const elapsed = running !== null ? Math.max(0, Math.floor((now - running) / 1000)) : 0;
+  const agentName = agent ? providerName[agent] : "el agente";
+  const noAgent = agents.length === 0;
+
+  return (
+    <section
+      className="lz-panel lz-asst"
+      hidden={!open}
+      aria-labelledby="lz-asst-title"
+      role={narrow ? "dialog" : "region"}
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          e.stopPropagation();
+          onClose();
+        }
+      }}
+    >
+      <div className="lz-a-head">
+        {back && (
+          <button type="button" className="lz-back" onClick={back.run}>
+            <Icon name="chev" /> {back.label}
+          </button>
+        )}
+        <h2 id="lz-asst-title" ref={title} tabIndex={-1}>
+          Asistente <span className="lz-muted" style={{ fontWeight: 400 }}>· {targetName}</span>
+        </h2>
+        {agents.length > 1 && (
+          <select aria-label="Agente" value={agent ?? ""} onChange={(e) => setAgent(e.target.value as Provider)}>
+            {agents.map((p) => (
+              <option key={p} value={p}>
+                {providerName[p]}
+              </option>
+            ))}
+          </select>
+        )}
+        <button type="button" className="lz-btn icon" aria-label="Reglas del asistente" title="Reglas del asistente" onClick={onRules}>
+          <Icon name="gear" size={16} />
+        </button>
+        <button type="button" className="lz-btn icon" aria-label="Cerrar el asistente" onClick={onClose}>
+          <Icon name="x" />
+        </button>
+      </div>
+
+      <div className="lz-a-body" aria-live="polite">
+        {firstUse && (
+          <div className="lz-notice">
+            El asistente envía tu perfil a {agentName} con tu cuenta, sin valores de secretos salvo que lo permitas. Propone cambios en todo lo que
+            gestiona Reins; Reins los valida y los escribe con respaldo tras tu confirmación. Qué puede cambiar y sus garantías se ajustan en «Reglas
+            del asistente».
+            <div className="lz-actions" style={{ marginTop: 8 }}>
+              <button
+                type="button"
+                className="lz-link"
+                onClick={() => {
+                  setFirstUse(false);
+                  try {
+                    localStorage.setItem(NOTICE_KEY, "1");
+                  } catch {
+                    // Sin almacenamiento: el aviso vuelve a salir la próxima vez.
+                  }
+                }}
+              >
+                Entendido
+              </button>
+            </div>
+          </div>
+        )}
+        {noAgent && <div className="lz-note warn"><Icon name="tri" /><div className="grow">El asistente necesita Claude Code o Codex instalado.</div></div>}
+        {connect && target && (
+          <ConnectCard
+            key={`${connect.kind}:${connect.name}:${connect.agent ?? "main"}`}
+            request={connect}
+            target={target}
+            targetName={targetName}
+            canAsk={!!agent && !noAgent && running === null}
+            onAsk={async (message, chosen) => {
+              try {
+                // En la política, la pieza personal se copia antes a su catálogo para que la
+                // propuesta del asistente se pueda resolver.
+                if (target === POLICY_ID && !connect.corporate) await api.copyToCorporateCatalog(connect.kind, connect.name);
+              } catch (err) {
+                fail(target, err);
+                return;
+              }
+              setRemovals((all) => ({ ...all, [target]: chosen }));
+              setConnect(null);
+              send(message);
+            }}
+            onDirect={async (exclusive, codex, chosen) => {
+              try {
+                await api.editComposition(target, { op: "connect", kind: connect.kind, name: connect.name, to: connect.agent, exclusive, codex, corporate: connect.corporate });
+                setConnect(null);
+                await runRemovals(target, chosen);
+                // Aviso con «Abrir ‹pieza›»: el subagente de destino, o la pieza si va al principal.
+                const openId = connect.agent ? `agent:${connect.agent}` : `${connect.kind}:${connect.name}`;
+                setThreads((all) => ({
+                  ...all,
+                  [target]: [...(all[target] ?? []), { role: "assistant", text: `Conectado: «${connect.name}» ${connect.agent ? `a «${connect.agent}»` : "al agente principal"}. Falta aplicar.`, open: { id: openId, label: connect.agent ?? connect.name } }],
+                }));
+                onSaved(target);
+              } catch (err) {
+                fail(target, err);
+              }
+            }}
+            onCancel={() => setConnect(null)}
+          />
+        )}
+        {messages.length === 0 && !noAgent && (
+          <div>
+            <p className="lz-muted" style={{ fontSize: 13, marginBottom: 10 }}>
+              Pide un cambio, una revisión de seguridad o que te explique algo. Prueba con:
+            </p>
+            {EXAMPLES.map((example) => (
+              <button key={example} type="button" className="lz-example" disabled={!agent || !target} onClick={() => send(example)}>
+                {example}
+              </button>
+            ))}
+          </div>
+        )}
+        {messages.map((m, index) =>
+          m.role === "user" ? (
+            <div key={index} className="lz-umsg">
+              {m.text}
+              <Thumbnails images={m.images ?? []} />
+              {m.skills && m.skills.length > 0 && <div className="lz-hint">Con: {m.skills.join(", ")}</div>}
+            </div>
+          ) : m.role === "error" ? (
+            <div key={index} className="lz-note err" role="alert">
+              <Icon name="error" />
+              <div className="grow">
+                {m.text}
+                <div className="lz-actions" style={{ marginTop: 6 }}>
+                  <button type="button" className="lz-link" onClick={() => {
+                    const lastUser = [...messages].reverse().find((x) => x.role === "user");
+                    if (lastUser) send(lastUser.text);
+                  }}>
+                    Reintentar
+                  </button>
+                </div>
+              </div>
+            </div>
+          ) : (
+            <div key={index} className="lz-amsg">
+              <Markdown text={m.text} />
+              {m.open && onOpenPiece && hasPiece?.(m.open.id) && (
+                <button type="button" className="lz-link" onClick={() => onOpenPiece(m.open!.id)}>
+                  Abrir {m.open.label}
+                </button>
+              )}
+              {m.proposal && (
+                <ProposalCard
+                  index={index}
+                  message={m}
+                  targetName={targetName}
+                  narrow={narrow}
+                  confirming={confirming === index}
+                  decided={!!decided[index]}
+                  onDecide={() => setDecided((d) => ({ ...d, [index]: true }))}
+                  onConfirm={() => setConfirming(index)}
+                  onCancelConfirm={() => setConfirming(null)}
+                  onSave={() => save(index, m.proposal!)}
+                  onDiscard={() => setState(index, "discarded")}
+                  onAdjust={() => target && onAdjust(target, m.proposal!.text)}
+                  onFiles={() => m.analysis && onFiles(m.analysis)}
+                  onReview={onReview}
+                  pendingChanges={pendingChanges}
+                  onOpenLibrary={onOpenLibrary}
+                  openPiece={onOpenPiece && hasPiece ? (id) => (hasPiece(id) ? () => onOpenPiece(id) : null) : () => null}
+                />
+              )}
+              {m.changes && (
+                <ChangesCard
+                  files={m.changes.files}
+                  actions={m.changes.actions}
+                  state={m.changesState ?? "pending"}
+                  report={m.changesReport}
+                  autoSaved={!!m.autoSaved}
+                  confirming={confirmingChanges === index}
+                  onConfirm={() => setConfirmingChanges(index)}
+                  onCancelConfirm={() => setConfirmingChanges(null)}
+                  onSave={() => saveChanges(index, m.changes!.files, m.changes!.actions)}
+                  onDiscard={() => target && patch(target, index, { changesState: "discarded" })}
+                  onReview={onReview}
+                  pendingChanges={pendingChanges}
+                />
+              )}
+            </div>
+          ),
+        )}
+        {running !== null && (
+          <div className="lz-run" role="status">
+            <span>
+              Esperando a <b>{agentName}</b> · {elapsed} s
+            </span>
+            <button type="button" className="lz-link muted" onClick={() => api.cancelAgent()}>
+              Cancelar
+            </button>
+          </div>
+        )}
+        <div ref={end} />
+      </div>
+
+      <form
+        className="lz-a-foot"
+        onSubmit={(e) => {
+          e.preventDefault();
+          send(draft);
+        }}
+      >
+        {links.length > 0 && (
+          <div className="lz-gh">
+            Para evaluar una skill de GitHub, impórtala: el agente leerá sus archivos reales. Queda en la biblioteca o en cuarentena, sin añadirse a ningún
+            perfil. En un repositorio grande, enlaza la carpeta de la skill.
+            <div className="lz-actions" style={{ marginTop: 6 }}>
+              <button type="button" className="lz-btn line" disabled={importing} onClick={importLinks}>
+                {importing ? "Importando…" : "Importar y adjuntar"}
+              </button>
+            </div>
+          </div>
+        )}
+        {notice && <p className="lz-hint" style={{ marginTop: 0, marginBottom: 8 }}>{notice}</p>}
+        {(about || skills.length > 0) && (
+          <div className="lz-chips">
+            {about && (
+              <span className="lz-chip">
+                Sobre {about}
+                <button type="button" aria-label="Quitar la pieza" onClick={() => setAbout(null)}>
+                  <Icon name="x" />
+                </button>
+              </span>
+            )}
+            {skills.map((name) => (
+              <span key={name} className="lz-chip">
+                {name}
+                <button type="button" aria-label={`Quitar ${name}`} onClick={() => target && setAttached((all) => ({ ...all, [target]: (all[target] ?? []).filter((n) => n !== name) }))}>
+                  <Icon name="x" />
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+        <Thumbnails images={images} onRemove={(i) => setImages((list) => list.filter((_, j) => j !== i))} />
+        <div className="lz-composer">
+          <label className="lz-sr" htmlFor="lz-asst-input">
+            Mensaje para el asistente
+          </label>
+          <textarea
+            id="lz-asst-input"
+            ref={input}
+            rows={1}
+            value={draft}
+            disabled={noAgent}
+            placeholder="Pide un cambio, pregunta o pega un enlace o una imagen"
+            onChange={(e) => setDraft(e.target.value)}
+            onPaste={(e) => {
+              imagesFromPaste(e).then((more) => more.length > 0 && addImages(more)).catch((err) => setNotice(errorText(err)));
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                send(draft);
+              }
+            }}
+          />
+          <button type="submit" className="lz-btn primary" disabled={running !== null || !agent || !target || !draft.trim()}>
+            Enviar
+          </button>
+        </div>
+        <div className="lz-a-meta">
+          <label>
+            <input type="checkbox" checked={web} onChange={(e) => setWeb(e.target.checked)} />
+            Leer enlaces y buscar en la web
+          </label>
+          <span style={{ display: "inline-flex", gap: 12 }}>
+            <button type="button" className="lz-link muted" disabled={images.length >= MAX_IMAGES} onClick={() => pickImages().then(addImages).catch((err) => setNotice(errorText(err)))}>
+              Adjuntar imagen
+            </button>
+            {messages.length > 0 && (
+              <button type="button" className="lz-link muted" disabled={running !== null} onClick={() => target && setThreads((all) => ({ ...all, [target]: [] }))}>
+                Nueva conversación
+              </button>
+            )}
+          </span>
+        </div>
+      </form>
+    </section>
+  );
+}
+
+/** Tarjeta de una propuesta: cambios, seguridad, conflictos y acciones. */
+function ProposalCard({
+  index,
+  message,
+  targetName,
+  narrow,
+  confirming,
+  decided,
+  onDecide,
+  onConfirm,
+  onCancelConfirm,
+  onSave,
+  onDiscard,
+  onAdjust,
+  onFiles,
+  onReview,
+  pendingChanges,
+  onOpenLibrary,
+  openPiece,
+}: {
+  index: number;
+  message: Message;
+  targetName: string;
+  narrow: boolean;
+  confirming: boolean;
+  decided: boolean;
+  onDecide: () => void;
+  onConfirm: () => void;
+  onCancelConfirm: () => void;
+  onSave: () => void;
+  onDiscard: () => void;
+  onAdjust: () => void;
+  onFiles: () => void;
+  onReview: () => void;
+  pendingChanges: number;
+  onOpenLibrary: () => void;
+  /** Acción «Abrir» para el nodo de una fila, o `null` si no existe en el lienzo. */
+  openPiece: (id: string) => (() => void) | null;
+}) {
+  const p = message.proposal!;
+  const a = message.analysis;
+  const valid = p.problems.length === 0;
+  const blocking = a?.security.filter((s) => s.needs_decision) ?? [];
+  const needsDecision = blocking.length > 0 && !decided;
+  const changes = p.changes ?? [];
+  const reasonId = `lz-prop-reason-${index}`;
+
+  if (message.state === "discarded") return <p className="lz-hint">Propuesta descartada.</p>;
+  if (message.state === "saved")
+    return (
+      <div className="lz-note ok plain">
+        <Icon name="check" />
+        <div className="grow">
+          Guardada en «{targetName}»{message.autoSaved ? " sin confirmación (garantía desactivada)" : ""}.{" "}
+          {pendingChanges > 0 ? "Aún no se ha escrito nada en Claude Code ni en Codex." : "Ya está aplicada en Claude Code y Codex."}
+          {pendingChanges > 0 && (
+            <div className="lz-actions" style={{ marginTop: 6 }}>
+              <button type="button" className="lz-btn primary" onClick={onReview}>
+                Revisar y aplicar
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+
+  const decisionBlock = blocking.length > 0 && (
+    <div className="lz-ask1" id={reasonId}>
+      <Icon name="tri" />
+      <span className="q">
+        {decided
+          ? `Decidido: lo has revisado (${blocking.map((s) => s.name).join(", ")}).`
+          : `Antes de guardar: ${blocking.map((s) => `${s.name} (${s.state})`).join(", ")} tiene hallazgos de seguridad que debes revisar.`}
+      </span>
+      {!decided && (
+        <>
+          <button type="button" className="lz-btn line" onClick={onDecide}>
+            Lo he revisado
+          </button>
+          <button type="button" className="lz-link" onClick={onOpenLibrary}>
+            Revisar en Biblioteca
+          </button>
+        </>
+      )}
+    </div>
+  );
+
+  const analysisBlock = a && (
+    <>
+      {a.security.map((s) => (
+        <details key={s.name} className="lz-fold">
+          <summary>
+            <Icon name={s.needs_decision ? "tri" : s.findings.length ? "ring" : "check"} />
+            Seguridad de {s.name}: {s.findings.length === 0 ? s.state : `${s.findings.length} hallazgo(s) · ${s.state}`}
+          </summary>
+          <div className="in">
+            {s.findings.length === 0 ? (
+              <p>{s.state.startsWith("sin analizar") ? "Sin analizar: impórtala a la biblioteca para que Reins la revise." : "Sin hallazgos de las reglas automáticas."}</p>
+            ) : (
+              <ul className="lz-cl">
+                {s.findings.map((f, i) => (
+                  <li key={i}>
+                    <span className="lz-mono">{f.file}{f.line ? `:${f.line}` : ""}</span> · {f.message}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        </details>
+      ))}
+      {(a.introduced.length > 0 || a.resolved.length > 0 || a.remaining.length > 0) && (
+        <details className="lz-fold" open={a.introduced.length > 0}>
+          <summary>
+            <Icon name={a.introduced.length ? "tri" : "check"} />
+            Conflictos: {a.resolved.length} resuelve · {a.introduced.length} introduce · {a.remaining.length} siguen
+          </summary>
+          <div className="in">
+            <ul className="lz-cl">
+              {a.resolved.map((c, i) => (
+                <li key={`r${i}`} className="ok">Resuelve: {c.message}</li>
+              ))}
+              {a.introduced.map((c, i) => (
+                <li key={`i${i}`}>Introduce: {c.message} {c.hint}</li>
+              ))}
+              {a.remaining.map((c, i) => (
+                <li key={`s${i}`}>Sigue: {c.message}</li>
+              ))}
+            </ul>
+          </div>
+        </details>
+      )}
+      {a.overridden.length > 0 && (
+        <p className="lz-hint">La política gana en {a.overridden.length} valor(es): esos cambios no tendrán efecto.</p>
+      )}
+      {a.hypothetical && <p className="lz-hint">Este perfil no está activo: el análisis supone que lo activarías.</p>}
+    </>
+  );
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      {!valid && (
+        <div className="lz-note err">
+          <Icon name="error" />
+          <div className="grow">No se puede guardar: {p.problems.join("; ")}. Pide al agente que la corrija.</div>
+        </div>
+      )}
+      {narrow && decisionBlock}
+      {changes.length > 0 && (
+        <ul className="lz-changes">
+          {changes.map((c, i) => (
+            <li key={c.text}>
+              <div className="row">
+                <span className="lz-pn">P{i + 1}</span>
+                <span className="grow">
+                  {OP_TEXT[c.op]} {c.text}
+                </span>
+                {(() => {
+                  const id = changeNode(c.text);
+                  const open = id && c.op !== "added" ? openPiece(id) : null;
+                  return open ? (
+                    <button type="button" className="lz-link" onClick={open}>
+                      Abrir
+                    </button>
+                  ) : null;
+                })()}
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      {analysisBlock}
+      {message.analysisError && <p className="lz-hint">No se pudo analizar la propuesta: {message.analysisError}</p>}
+      <details className="lz-fold">
+        <summary>Ver el cambio en el perfil (TOML · {p.diff.filter((l) => l.kind !== "same").length} líneas)</summary>
+        <div className="in">
+          <DiffView lines={p.diff} />
+        </div>
+      </details>
+      {!narrow && decisionBlock}
+      {valid && (
+        <div className="lz-a-actions" style={{ marginTop: 12 }}>
+          {confirming ? (
+            <>
+              <button type="button" className="lz-btn primary" autoFocus onClick={onSave}>
+                Reemplazar el perfil guardado
+              </button>
+              <button type="button" className="lz-btn line" onClick={onCancelConfirm}>
+                Cancelar
+              </button>
+            </>
+          ) : (
+            <button type="button" className="lz-btn primary" disabled={needsDecision} aria-describedby={needsDecision ? reasonId : undefined} onClick={onConfirm}>
+              Guardar en el perfil
+            </button>
+          )}
+          {a && a.files.length > 0 && (
+            <button type="button" className="lz-link" onClick={onFiles}>
+              Ver en archivos ({a.files.length})
+            </button>
+          )}
+          <button type="button" className="lz-link" onClick={onAdjust}>
+            Ajustar en el editor
+          </button>
+          <button type="button" className="lz-link muted" onClick={onDiscard}>
+            Descartar
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+const KIND_TEXT: Record<PieceKind, string> = { skill: "la skill", agent: "el subagente", mcp: "el MCP", hook: "el hook", instructions: "las instrucciones" };
+
+/** Objetivos sugeridos al conectar, según el tipo de pieza (deterministas, no del agente). */
+function suggestions(kind: PieceKind, name: string, agent: string | null): string[] {
+  if (agent === null) {
+    return kind === "agent"
+      ? [`Que el orquestador delegue en ${name} lo que le corresponde y valide su respuesta`, `Que ${name} se use solo cuando la tarea lo pida explícitamente`]
+      : [`Que el orquestador use ${name} cuando la tarea lo pida`];
+  }
+  switch (kind) {
+    case "mcp":
+      return [`Que ${agent} use ${name} solo para su tarea`, `Que ${agent} consulte ${name} antes de proponer cambios`];
+    case "skill":
+      return [`Que ${agent} siga el procedimiento de ${name} en su trabajo`, `Que ${agent} la use solo cuando la tarea lo pida`];
+    case "agent":
+      return [`Que ${agent} delegue en ${name} la parte que le corresponde y valide su respuesta`, `Que ${agent} pase a ${name} la verificación final`];
+    default:
+      return [`Que ${name} se ejecute solo durante el trabajo de ${agent}`];
+  }
+}
+
+/** Texto de un duplicado para la persona (spec 19, «Piezas en las dos capas»). */
+function overlapText(o: Overlap, kind: PieceKind, name: string, corporateName: string): string {
+  const what = KIND_TEXT[kind];
+  if (o.other === "corporate") {
+    return o.sameness === "identical"
+      ? `La política ya tiene ${what} ${name}, igual. Añadirlo aquí no cambia nada mientras ese corporativo esté activo; solo sirve para cuando no lo esté.`
+      : o.sameness === "different"
+        ? `La política ya tiene ${what} ${name} con otro contenido. Mientras ese corporativo esté activo se usa el suyo y este se ignora.`
+        : `La política tiene ${o.name}, que hace lo mismo. Los clientes verían los dos.`;
+  }
+  const where = o.profiles.map((p) => `«${p.name}»`).join(", ");
+  if (o.sameness === "similar") return `En ${where} está ${o.name}, que hace lo mismo con otro nombre. Los clientes verían los dos.`;
+  if (kind === "instructions") return `En ${where} ya están estas instrucciones. Las de las dos capas se juntan, así que el texto llegaría dos veces.`;
+  return o.sameness === "identical"
+    ? `En ${where} ya está ${what} ${name}, igual. A los clientes llega una sola vez (la de ${corporateName}), pero queda duplicado en Reins.`
+    : `En ${where} está ${what} ${name} con otro contenido. Mientras ${corporateName} esté activo gana su versión y la personal se ignora.`;
+}
+
+/** Diálogo de conexión (spec 19, «Cuándo pregunta y cuándo no»; propuesta C9): objetivo,
+ * exclusivo o compartido con recomendación, lo que Codex no puede imponer y qué hacer si la
+ * pieza ya está en la otra capa. */
+function ConnectCard({
+  request,
+  target,
+  targetName,
+  canAsk,
+  onAsk,
+  onDirect,
+  onCancel,
+}: {
+  request: NonNullable<AskRequest["connect"]>;
+  target: string;
+  targetName: string;
+  canAsk: boolean;
+  onAsk: (message: string, removals: Removal[]) => void;
+  onDirect: (exclusive: boolean, codex: "global" | "skip" | null, removals: Removal[]) => void;
+  onCancel: () => void;
+}) {
+  const { kind, name, agent, corporate } = request;
+  const toMain = agent === null;
+  const isDelegation = kind === "agent";
+  const policy = target === POLICY_ID;
+  // Recomendación por reglas: MCP y hooks exclusivos (se imponen en Claude Code); las skills
+  // compartidas (ningún cliente puede ocultarlas).
+  const recommendedExclusive = kind === "mcp" || kind === "hook";
+  const [goal, setGoal] = useState("");
+  const [exclusive, setExclusive] = useState(recommendedExclusive);
+  const [codex, setCodex] = useState<"global" | "skip">("skip");
+  const [overlaps, setOverlaps] = useState<Overlap[] | null>(null);
+  // Perfiles de los que se quita cada duplicado: clave `nombre|perfil`.
+  const [remove, setRemove] = useState<Set<string>>(new Set());
+
+  useEffect(() => {
+    let live = true;
+    api
+      .pieceOverlap(target, kind, name, corporate)
+      .then((list) => {
+        if (!live) return;
+        setOverlaps(list);
+        // Recomendación: quitar del perfil activo lo idéntico (o las instrucciones, que sí se
+        // duplican) si nada depende de ello; mantener lo distinto.
+        const pick = new Set<string>();
+        for (const o of list) {
+          const recommended = o.sameness === "identical" || kind === "instructions";
+          for (const p of o.profiles) if (recommended && p.active && p.dependents.length === 0) pick.add(`${o.name}|${p.id}`);
+        }
+        setRemove(pick);
+      })
+      .catch(() => live && setOverlaps([]));
+    return () => {
+      live = false;
+    };
+  }, [target, kind, name, corporate]);
+
+  const chosen: Removal[] = (overlaps ?? []).flatMap((o) => o.profiles.filter((p) => remove.has(`${o.name}|${p.id}`)).map((p) => ({ id: p.id, profile: p.name, kind, name: o.name })));
+  const toggle = (key: string) =>
+    setRemove((set) => {
+      const next = new Set(set);
+      if (next.has(key)) next.delete(key);
+      else next.add(key);
+      return next;
+    });
+
+  const scope = exclusive ? `solo para ${agent}` : "compartido con todos";
+  const removalNote = chosen.length > 0 ? ` La persona decidió quitar de su perfil personal: ${chosen.map((r) => `«${r.name}» de «${r.profile}»`).join(", ")}; no lo cuentes como parte de esa capa.` : "";
+  const layerText = policy ? `la política corporativa «${targetName}»` : `el perfil «${targetName}»`;
+  const goalText = goal.trim() || "(sin indicar)";
+  const message = toMain
+    ? `[Añadir ${KIND_TEXT[kind]} «${name}» al agente principal de ${layerText}] Objetivo: ${goalText}. Conéctalo en la composición. Propón cuándo debe delegar el orquestador en él (su descripción), su contrato (qué recibe y qué devuelve) y el cambio en las instrucciones del orquestador de esta capa; si esta capa no tiene instrucciones, crea un bloque nuevo en su catálogo y conéctalo.${removalNote}`
+    : isDelegation
+      ? `[Delegación: ${agent} → ${name}, en ${layerText}] Objetivo: ${goalText}. Conecta la delegación en la composición y ajusta los contratos de ambos y el bloque de delegación del orquestador si hace falta.${removalNote}`
+      : `[Conectar ${kind} «${name}» a «${agent}», ${scope}${kind === "mcp" && exclusive ? `; en Codex: ${codex === "global" ? "instalar para todos" : "no instalar"}` : ""}, en ${layerText}] Objetivo: ${goalText}. Conéctalo en la composición y ajusta la pieza de ${agent} (instrucciones y contrato) para ese objetivo.${removalNote}`;
+
+  const title = toMain ? `Añadir ${KIND_TEXT[kind]} ${name} al agente principal` : isDelegation ? `Que ${agent} delegue en ${name}` : `Conectar ${KIND_TEXT[kind]} ${name} a ${agent}`;
+  const question = toMain
+    ? isDelegation
+      ? `¿Para qué quieres ${name} en ${policy ? "la política" : "este perfil"}?`
+      : `¿Qué quieres que haga el orquestador con ${name}?`
+    : isDelegation
+      ? `¿Qué debe delegar ${agent} en ${name}?`
+      : `¿Qué quieres que haga ${agent} con ${name}?`;
+
+  return (
+    <div className="lz-connect" role="group" aria-labelledby="lz-connect-title">
+      <h3 id="lz-connect-title">{title}</h3>
+      {overlaps && overlaps.length > 0 && (
+        <div className="lz-note warn lz-overlap" role="status">
+          <Icon name="tri" />
+          <div className="grow">
+            {overlaps.map((o) => (
+              <div key={o.name + o.sameness}>
+                <p style={{ margin: "0 0 6px" }}>{overlapText(o, kind, name, policy ? targetName : "el corporativo")}</p>
+                {o.profiles.map((p) => {
+                  const key = `${o.name}|${p.id}`;
+                  return (
+                    <label key={key} className="lz-check">
+                      <input type="checkbox" checked={remove.has(key)} onChange={() => toggle(key)} />
+                      Quitar {o.name} de «{p.name}»{p.active ? " (activo)" : ""}
+                      {p.dependents.length > 0 && <span className="lz-muted"> · {p.dependents.join("; ")}</span>}
+                    </label>
+                  );
+                })}
+                {o.profiles.length > 0 && (
+                  <p className="lz-hint" style={{ margin: "4px 0 0" }}>
+                    {o.profiles.some((p) => p.dependents.length > 0)
+                      ? "Algo depende de él en tu perfil: se recomienda mantenerlo. Si lo quitas, las delegaciones hacia él se conservan mientras el corporativo lo aporte."
+                      : "Si lo quitas y después desactivas el corporativo, dejarás de tenerlo. Se quita al guardar; el catálogo no se toca."}
+                  </p>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+      <div className="lz-form">
+        <label htmlFor="lz-connect-goal">{question}</label>
+        <textarea id="lz-connect-goal" rows={2} value={goal} onChange={(e) => setGoal(e.target.value)} />
+      </div>
+      <div className="chips">
+        {suggestions(kind, name, agent).map((t) => (
+          <button key={t} type="button" className="lz-example" onClick={() => setGoal(t)}>
+            {t}
+          </button>
+        ))}
+      </div>
+      {!toMain && !isDelegation && kind !== "instructions" && (
+        <div className="lz-radios" role="radiogroup" aria-label="Alcance">
+          <label>
+            <input type="radio" name="lz-connect-scope" checked={exclusive} onChange={() => setExclusive(true)} />
+            Solo para {agent}
+            {recommendedExclusive && " (recomendado)"}
+          </label>
+          <label>
+            <input type="radio" name="lz-connect-scope" checked={!exclusive} onChange={() => setExclusive(false)} />
+            Compartido con todos
+            {!recommendedExclusive && " (recomendado)"}
+          </label>
+        </div>
+      )}
+      {!toMain && !isDelegation && exclusive && (
+        <p className="lz-hint" style={{ margin: 0 }}>
+          {kind === "skill"
+            ? "Ningún cliente permite ocultar una skill: se precarga en el subagente y los demás también la ven; en Codex, los otros roles la desactivan."
+            : kind === "mcp"
+              ? "En Claude Code queda solo en el archivo del subagente. Codex no admite MCP por subagente:"
+              : "En Claude Code queda solo en el archivo del subagente. Codex no admite hooks por subagente: no se instala en Codex."}
+        </p>
+      )}
+      {!toMain && kind === "mcp" && exclusive && (
+        <div className="lz-radios" role="radiogroup" aria-label="En Codex">
+          <label>
+            <input type="radio" name="lz-connect-codex" checked={codex === "skip"} onChange={() => setCodex("skip")} />
+            En Codex, no instalarlo (recomendado)
+          </label>
+          <label>
+            <input type="radio" name="lz-connect-codex" checked={codex === "global"} onChange={() => setCodex("global")} />
+            En Codex, instalarlo para todos
+          </label>
+        </div>
+      )}
+      <div className="lz-a-actions">
+        <button type="button" className="lz-btn primary" disabled={!canAsk || overlaps === null} onClick={() => onAsk(message, chosen)}>
+          Proponer con el asistente
+        </button>
+        <button type="button" className="lz-link" disabled={overlaps === null} onClick={() => onDirect(toMain || isDelegation ? false : exclusive, !toMain && kind === "mcp" && exclusive ? codex : null, chosen)}>
+          Conectar sin asistente
+        </button>
+        <button type="button" className="lz-link muted" onClick={onCancel}>
+          Cancelar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+const AREA_TEXT: Record<FileArea, string> = { skill: "Skill", agent: "Subagente", instructions: "Instrucciones", hook_script: "Script de hook", mcp: "MCP", hook: "Hook" };
+
+/** Archivos fuera del perfil y acciones de Reins propuestos: diferencia por archivo, lista de
+ * acciones y guardado confirmado (o automático si la persona desactivó esa garantía). */
+function ChangesCard({
+  files,
+  actions,
+  state,
+  report,
+  autoSaved,
+  confirming,
+  onConfirm,
+  onCancelConfirm,
+  onSave,
+  onDiscard,
+  onReview,
+  pendingChanges,
+}: {
+  files: FileProposal[];
+  actions: ProposedAction[];
+  state: ProposalState;
+  report?: AssistantSaveReport;
+  autoSaved: boolean;
+  confirming: boolean;
+  onConfirm: () => void;
+  onCancelConfirm: () => void;
+  onSave: () => void;
+  onDiscard: () => void;
+  onReview: () => void;
+  pendingChanges: number;
+}) {
+  const count = files.reduce((n, f) => n + f.changes.length, 0);
+  const problems = [
+    ...files.flatMap((f) => f.problems.map((p) => `${f.target}: ${p}`)),
+    ...actions.flatMap((a) => a.problems.map((p) => `${a.summary}: ${p}`)),
+  ];
+  const what = [count > 0 ? `${count} archivo(s)` : "", actions.length > 0 ? `${actions.length} acción(es)` : ""].filter(Boolean).join(" y ");
+
+  if (state === "discarded") return <p className="lz-hint">Cambios descartados.</p>;
+  if (state === "saved")
+    return (
+      <div className={report?.failed ? "lz-note err" : "lz-note ok plain"}>
+        <Icon name={report?.failed ? "error" : "check"} />
+        <div className="grow">
+          {autoSaved ? "Guardado sin confirmación (garantía desactivada)." : "Guardado."}
+          {report && report.files > 0 && ` ${report.files} archivo(s) escritos.`}
+          {report?.backup && (
+            <>
+              {" "}El contenido anterior está en <span className="lz-mono">{report.backup}</span>.
+            </>
+          )}
+          {report?.policy_archived && " Se archivó una versión de la política en su historial."}
+          {report && report.done.length > 0 && (
+            <ul className="lz-cl">
+              {report.done.map((d) => (
+                <li key={d} className="ok">
+                  {d}
+                </li>
+              ))}
+            </ul>
+          )}
+          {report?.failed && <p>Falló: {report.failed}. Las acciones siguientes no se hicieron.</p>}
+          {report?.done.some((d) => d.startsWith("Aplicado")) ? (
+            report.applied_backup && (
+              <p className="lz-hint" style={{ margin: "6px 0 0" }}>
+                Aplicado con respaldo <span className="lz-mono">{report.applied_backup}</span>: se puede deshacer en «Historial».
+              </p>
+            )
+          ) : pendingChanges > 0 ? (
+            <p className="lz-hint" style={{ margin: "6px 0 0" }}>Nada llega a Claude Code ni a Codex hasta que apliques en «Cambios».</p>
+          ) : (
+            <p className="lz-hint" style={{ margin: "6px 0 0" }}>Ya está aplicado en Claude Code y Codex.</p>
+          )}
+          {pendingChanges > 0 && (
+            <div className="lz-actions" style={{ marginTop: 6 }}>
+              <button type="button" className="lz-btn primary" onClick={onReview}>
+                Revisar y aplicar
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    );
+
+  return (
+    <div style={{ marginTop: 10 }}>
+      {problems.length > 0 && (
+        <div className="lz-note err">
+          <Icon name="error" />
+          <div className="grow">No se puede guardar: {problems.join("; ")}. Pide al agente que lo corrija o cambia los permisos en «Reglas del asistente».</div>
+        </div>
+      )}
+      {files.map((f) =>
+        f.changes.map((c) => (
+          <details key={`${f.area}/${f.target}/${c.path}`} className="lz-fold" open={count === 1}>
+            <summary>
+              <Icon name={f.warnings.length ? "tri" : "ring"} />
+              {AREA_TEXT[f.area]} {f.target}
+              {f.area === "skill" ? `/${c.path}` : ""} · {c.diff.filter((l) => l.kind !== "same").length} líneas
+              <span className="lz-hint"> · {f.location}</span>
+            </summary>
+            <div className="in">
+              {f.warnings.map((w) => (
+                <p key={w} className="lz-hint" style={{ marginTop: 0 }}>
+                  {w}
+                </p>
+              ))}
+              <DiffView lines={c.diff} />
+            </div>
+          </details>
+        )),
+      )}
+      {actions.length > 0 && (
+        <ul className="lz-changes">
+          {actions.map((a, i) => (
+            <li key={`${i}-${a.summary}`}>
+              <div className="row">
+                <span className="lz-pn">A{i + 1}</span>
+                <span className="grow">{a.summary}</span>
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+      <div className="lz-a-actions" style={{ marginTop: 12 }}>
+        {problems.length === 0 &&
+          (confirming ? (
+            <>
+              <button type="button" className="lz-btn primary" autoFocus onClick={onSave}>
+                Confirmar: {what}
+              </button>
+              <button type="button" className="lz-btn line" onClick={onCancelConfirm}>
+                Cancelar
+              </button>
+            </>
+          ) : (
+            <button type="button" className="lz-btn primary" onClick={onConfirm}>
+              Guardar cambios
+            </button>
+          ))}
+        <button type="button" className="lz-link muted" onClick={onDiscard}>
+          Descartar
+        </button>
+      </div>
+    </div>
+  );
+}
+
+/** Barra flotante del asistente: abre el panel y enseña su estado sin ocupar sitio. */
+export function AssistantBar({
+  phase,
+  agent,
+  startedAt,
+  scope,
+  room,
+  center,
+  onOpen,
+  away,
+}: {
+  phase: AssistantPhase;
+  agent: Provider | null;
+  startedAt: number | null;
+  scope: "profile" | "policy";
+  /** Ancho disponible entre los controles de zoom; por debajo de 360 px se compacta. */
+  room: number;
+  /** Con la vista de pieza abierta: centro (px) del hueco libre; la barra va compacta ahí. */
+  center?: number;
+  onOpen: () => void;
+  away: boolean;
+}) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    if (phase !== "running") return;
+    const t = window.setInterval(() => setNow(Date.now()), 500);
+    return () => window.clearInterval(t);
+  }, [phase]);
+  const name = agent ? providerName[agent] : "el agente";
+  return (
+    <button
+      type="button"
+      className={["lz-abar", away ? "away" : "", room < 360 || center !== undefined ? "compact" : ""].filter(Boolean).join(" ")}
+      style={center !== undefined ? { left: center } : Number.isFinite(room) && room >= 360 ? { maxWidth: room } : undefined}
+      onClick={onOpen}
+      aria-label="Abrir el asistente (⌘K)"
+      tabIndex={away ? -1 : 0}
+    >
+      <span className="txt">
+        {phase === "running" ? (
+          <>
+            <b>Esperando a {name}</b> · {Math.max(0, Math.floor((now - (startedAt ?? now)) / 1000))} s
+          </>
+        ) : phase === "proposal" ? (
+          <>
+            <b>Propuesta sin guardar</b> · ábrela para revisarla
+          </>
+        ) : phase === "error" ? (
+          <>
+            <b>El asistente no respondió</b> · ábrelo para reintentar
+          </>
+        ) : scope === "policy" ? (
+          "Pide un cambio en la política o pregunta…"
+        ) : (
+          "Pide un cambio o pregunta…"
+        )}
+      </span>
+      <span className="short">Asistente</span>
+      <kbd>⌘K</kbd>
+    </button>
+  );
+}
