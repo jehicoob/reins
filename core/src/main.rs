@@ -1825,11 +1825,11 @@ fn print_reply(reply: &reins_core::ai::ChatReply) {
     }
 }
 
-#[cfg(test)]
+// Lo que prueban (el `PATH` dentro de WSL) solo existe en Unix.
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn windows_drives_leave_the_wsl_search_path() {
         let path = std::ffi::OsString::from("/home/u/.local/bin:/mnt/c/Users/u/npm:/usr/bin");

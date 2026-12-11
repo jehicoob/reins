@@ -10,8 +10,11 @@
 
 use std::fs;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(unix)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::process::{Child, Command, Stdio};
+#[cfg(unix)]
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -84,7 +87,9 @@ impl Sandbox {
     }
 
     /// Instala un `claude` falso que responde a `--version`, falla en `mcp` y, para el
-    /// resto, descarta la entrada, deja la marca `started` y se queda esperando 30 s.
+    /// resto, descarta la entrada, deja la marca `started` y se queda esperando 30 s. Es un
+    /// script `sh`, así que solo existe en Unix.
+    #[cfg(unix)]
     fn slow_claude(&self) -> PathBuf {
         use std::os::unix::fs::PermissionsExt;
         let marker = self.home.join("started");
@@ -105,6 +110,7 @@ impl Sandbox {
 }
 
 /// Espera hasta que exista `path` (como mucho 20 s).
+#[cfg(unix)]
 fn wait_for(path: &Path) {
     let started = Instant::now();
     while !path.exists() {
@@ -181,6 +187,8 @@ fn rpc_reports_errors_as_json_and_unreadable_requests_with_code_two() {
     }
 }
 
+// El agente falso es un script `sh`: la cancelación se prueba en macOS y Linux.
+#[cfg(unix)]
 #[test]
 fn closing_stdin_cancels_a_running_agent() {
     let sb = Sandbox::new();
