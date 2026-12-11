@@ -13,6 +13,19 @@
   `https://github.com/jehicoob/reins/releases/latest/download/latest.json`.
 - Las capturas PNG de las propuestas de diseño no se publican.
 
+### Correcciones en Windows y Linux (primera ejecución de la CI)
+
+- La carpeta personal sale de `HOME` o, si falta, de `USERPROFILE` en todas partes, y las rutas
+  se muestran con `~/` y `/` también en Windows.
+- Al adoptar, un enlace de archivo donde Reins escribe un archivo (`CLAUDE.md` o `AGENTS.md` en
+  Windows, o instrucciones combinadas) se registra como propio y el plan lo sustituye con
+  respaldo, sin conflicto (spec 21).
+- Los scripts de hooks se expanden con el separador de la plataforma.
+- Lanzar un agente reintenta si el ejecutable está ocupado (`ETXTBSY` en Linux).
+- `.gitattributes` fija LF: lo que el binario incluye del repositorio es igual en Windows.
+- La suite completa pasa en macOS, Linux y Windows; la CI ejecuta `cargo test` con
+  `--no-fail-fast`.
+
 ### Distribución y actualizaciones (spec 22)
 
 - Actualizador con los plugins oficiales `tauri-plugin-updater` 2.14.1 y
