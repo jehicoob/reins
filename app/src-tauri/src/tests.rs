@@ -20,6 +20,14 @@ use tauri::webview::InvokeRequest;
 
 use super::*;
 
+/// Origen desde el que la interfaz invoca los comandos. La ACL de Tauri solo los acepta desde
+/// el origen de la app: `tauri://localhost` en macOS y Linux, `http://tauri.localhost` en Windows.
+const APP_ORIGIN: &str = if cfg!(windows) {
+    "http://tauri.localhost"
+} else {
+    "tauri://localhost"
+};
+
 /// Aplicación simulada con un directorio personal temporal.
 struct Harness {
     home: tempfile::TempDir,
@@ -132,7 +140,7 @@ fn invoke_on(
         cmd: cmd.into(),
         callback: tauri::ipc::CallbackFn(0),
         error: tauri::ipc::CallbackFn(1),
-        url: "tauri://localhost".parse().unwrap(),
+        url: APP_ORIGIN.parse().unwrap(),
         body: tauri::ipc::InvokeBody::Json(args),
         headers: Default::default(),
         invoke_key: tauri::test::INVOKE_KEY.to_string(),
@@ -1508,7 +1516,7 @@ fn commands_reject_unknown_arguments_and_raw_bodies() {
         cmd: "get_status".into(),
         callback: tauri::ipc::CallbackFn(0),
         error: tauri::ipc::CallbackFn(1),
-        url: "tauri://localhost".parse().unwrap(),
+        url: APP_ORIGIN.parse().unwrap(),
         body: tauri::ipc::InvokeBody::Raw(b"{}".to_vec()),
         headers: Default::default(),
         invoke_key: tauri::test::INVOKE_KEY.to_string(),
