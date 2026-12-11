@@ -53,8 +53,8 @@ La cobertura de líneas de todo el Rust (núcleo, CLI y comandos de la app) no b
 Las pruebas comprueban comportamiento con aserciones reales, usan directorios temporales y
 nunca lanzan los `claude` o `codex` reales (agentes falsos vía `Paths.search_path`).
 
-El lint `missing_docs` debe estar activo en las crates públicas. La auditoría de
-dependencias (`cargo audit` o `cargo deny`) se añade cuando exista el primer `Cargo.lock`.
+El lint `missing_docs` debe estar activo en las crates públicas. La CI audita las
+dependencias con `cargo audit` (falla con vulnerabilidades de RustSEC en `Cargo.lock`).
 
 ## Frontend
 

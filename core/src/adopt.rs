@@ -1100,6 +1100,12 @@ fn take_ownership(
         .map(|d| d.provider)
         .collect();
     let (targets, _) = render(&effective, &providers, paths);
+    // Contenido de las instrucciones adoptadas: un enlace solo se toma si lleva a una de ellas.
+    let adopted_instructions: Vec<String> = [corporate, personal]
+        .iter()
+        .filter_map(|layer| layer.instructions_file.as_ref())
+        .filter_map(|file| std::fs::read_to_string(file).ok())
+        .collect();
     let mut state = State::load(&paths.state_file())?;
     let mut owned = 0;
     for target in targets {
@@ -1108,9 +1114,15 @@ fn take_ownership(
             continue;
         }
         // Un enlace donde Reins escribe un archivo (instrucciones combinadas, o cualquier
-        // archivo de instrucciones en Windows): se registra el enlace como propio para que el
-        // plan lo sustituya por el archivo, con respaldo, en vez de chocar con él (spec 21).
+        // archivo de instrucciones en Windows): si lleva a unas instrucciones adoptadas, se
+        // registra como propio para que el plan lo sustituya por el archivo, con respaldo, en
+        // vez de chocar con él (spec 21). Otro enlace sigue siendo de quien lo puso.
         if target.desired.kind() == TargetKind::File && is_symlink(&target.path) {
+            let leads_to_adopted = std::fs::read_to_string(&target.path)
+                .is_ok_and(|text| adopted_instructions.contains(&text));
+            if !leads_to_adopted {
+                continue;
+            }
             let link_id = target_id(TargetKind::Symlink, &target.path, &[]);
             if let std::collections::btree_map::Entry::Vacant(slot) = state.entries.entry(link_id) {
                 let dest =
@@ -1570,10 +1582,34 @@ args = ["nada"]
         assert!(
             plan.ops.iter().any(|o| o.path == claude_md
                 && o.op == crate::plan::OpKind::Update
-                && o.reason.as_deref() == Some("sustituye el enlace que gestionaba Reins")),
+                && o.reason.as_deref().is_some_and(
+                    |r| r.starts_with("sustituye el enlace registrado como propio (→ ")
+                )),
             "{:#?}",
             plan.ops
         );
+    }
+
+    /// Un enlace que no lleva a las instrucciones adoptadas sigue siendo de quien lo puso.
+    #[test]
+    fn a_link_to_other_instructions_is_not_taken_over() {
+        let sb = Sandbox::new();
+        let corp = sb.write("dotfiles/acme.md", "# Acme\n");
+        let rules = sb.write("dotfiles/AGENTS.md", "# Personal\n");
+        let other = sb.write("stow/CLAUDE.md", "# De otra herramienta\n");
+        sb.link(&other, ".claude/CLAUDE.md");
+        let layer = |path: &Path| {
+            crate::layer::parse(
+                &format!("schema = 1\ninstructions_file = '{}'\n", path.display()),
+                Path::new("capa"),
+            )
+            .unwrap()
+        };
+        let owned =
+            take_ownership(&sb.paths, &layer(&corp), &layer(&rules), &sb.detections()).unwrap();
+        assert_eq!(owned, 0);
+        let state = State::load(&sb.paths.state_file()).unwrap();
+        assert!(state.entries.is_empty(), "{:#?}", state.entries);
     }
 
     #[test]

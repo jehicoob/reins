@@ -1,5 +1,22 @@
 # Cambios
 
+## Sin publicar
+
+### Seguridad (revisión del 2026-12-11)
+
+- `serde_json` 1.0.157: corrige RUSTSEC-2026-0649, RUSTSEC-2026-0650 (desbordamiento de pila al
+  analizar JSON hostil) y RUSTSEC-2026-0659. También se actualizan `serde`, `sha2` y
+  `pin-project-lite`, retiradas de crates.io.
+- La CI ejecuta `cargo audit` y falla con vulnerabilidades.
+- La clave de firma del actualizador está solo en el *environment* `release` (etiquetas `v*`):
+  únicamente la recibe el build de una etiqueta; las ejecuciones manuales construyen sin firmar.
+  La release instala las dependencias del frontend sin scripts (`--ignore-scripts`).
+- Cada archivo de la release lleva un certificado de procedencia (`gh attestation verify`).
+  Releases inmutables, etiquetas `v*` y `main` protegidas, y acciones fijadas por SHA
+  obligatorias.
+- La adopción solo toma un enlace de `CLAUDE.md` o `AGENTS.md` si lleva a las instrucciones
+  adoptadas, y el plan dice adónde apuntaba el enlace que sustituye.
+
 ## 0.7.0 — 2026-12-11
 
 ### Código abierto

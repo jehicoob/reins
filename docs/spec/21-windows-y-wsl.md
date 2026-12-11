@@ -132,10 +132,13 @@ salida:   { "ok": <valor> }  |  { "error": "<mensaje>" }
   enlaces simbólicos.
 - **Instrucciones:** sin enlaces de archivo. En Claude Code, `CLAUDE.md` importa los bloques con
   `@ruta`; en Codex, `AGENTS.md` recibe el contenido combinado (copia gestionada).
-  - Si al adoptar `CLAUDE.md` o `AGENTS.md` es un enlace de archivo puesto por otra herramienta,
-    la adopción registra ese enlace como propio y el plan lo sustituye por el archivo gestionado
-    (con respaldo), en vez de marcarlo como conflicto. Es la misma regla que en macOS y Linux
-    cuando las instrucciones adoptadas se combinan en un archivo.
+  - Si al adoptar `CLAUDE.md` o `AGENTS.md` es un enlace de archivo puesto por otra herramienta
+    y lleva a las instrucciones adoptadas (mismo contenido), la adopción registra ese enlace como
+    propio y el plan lo sustituye por el archivo gestionado (con respaldo), en vez de marcarlo
+    como conflicto. El motivo del plan dice adónde apuntaba («sustituye el enlace registrado como
+    propio (→ destino)»). Un enlace que lleva a otra cosa sigue siendo de quien lo puso (conflicto).
+    Es la misma regla que en macOS y Linux cuando las instrucciones adoptadas se combinan en un
+    archivo.
 - **Hooks:** las rutas del catálogo van con barras de Windows y escapadas en JSON.
 - **Entorno de la shell de inicio:** no aplica (es de macOS); se usa el entorno del proceso.
 - **Permisos de archivos** (0600/0700): en Windows se omiten; la carpeta de usuario ya restringe

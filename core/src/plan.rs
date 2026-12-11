@@ -169,6 +169,22 @@ fn intact_whole(entry: &Entry) -> bool {
     current.is_some_and(|c| sha256_hex(c.as_bytes()) == entry.hash)
 }
 
+/// Motivo de sustituir por otra forma un enlace o archivo registrado como propio. Dice adónde
+/// apuntaba el enlace, para que la vista previa muestre qué se deja de usar: también puede ser
+/// un enlace adoptado de otra herramienta (spec 21).
+fn replaced_reason(path: &Path) -> String {
+    if !is_symlink(path) {
+        return "sustituye el archivo registrado como propio".to_string();
+    }
+    match std::fs::read_link(path) {
+        Ok(dest) => format!(
+            "sustituye el enlace registrado como propio (→ {})",
+            dest.display()
+        ),
+        Err(_) => "sustituye el enlace registrado como propio".to_string(),
+    }
+}
+
 /// Decide la operación para un destino deseado. `replaces_link` indica que en su ruta hay un
 /// enlace de Reins que ya no se declara y que este destino sustituye.
 fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -> Result<Op> {
@@ -183,11 +199,9 @@ fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -
     )?;
 
     let (op, reason, previous) = match current {
-        Current::Foreign(_) if replaces_link => (
-            OpKind::Update,
-            Some("sustituye el enlace que gestionaba Reins".to_string()),
-            None,
-        ),
+        Current::Foreign(_) if replaces_link => {
+            (OpKind::Update, Some(replaced_reason(&target.path)), None)
+        }
         Current::Foreign(why) => (OpKind::Conflict, Some(why), None),
         Current::Absent => (OpKind::Create, None, owned.and_then(|e| e.previous.clone())),
         Current::Value(value, _) if value == desired => {

@@ -7,6 +7,8 @@
 # - Nunca se sobrescribe una release (ni un borrador) existente.
 # - El job con permisos de publicación no hace checkout ni ejecuta código del proyecto, y es el
 #   único con `contents: write` (GITHUB_TOKEN del run; sin tokens personales).
+# - La clave de firma vive en el environment `release` (solo etiquetas v*): solo la recibe el job
+#   `build` de una etiqueta; workflow_dispatch y las ramas construyen sin firmar.
 name: Reins Release
 on:
   push:
@@ -38,33 +40,29 @@ jobs:
           persist-credentials: false
       - name: Pruebas del script de publicación
         run: python3 -m unittest discover -s scripts/tests
-      - name: Versión, etiqueta, clave pública y clave de firma
+      - name: Versión, etiqueta y clave pública
         id: check
         env:
           EVENT_NAME: ${{ github.event_name }}
           REF_TYPE: ${{ github.ref_type }}
           TAG: ${{ github.ref_name }}
-          HAS_SIGNING_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY != '' }}
         run: |
           set -euo pipefail
+          # Solo un push de etiqueta vX.Y.Z se firma (y usa el environment `release`).
+          signed=false
           if [[ "$EVENT_NAME" == push ]]; then
             if [[ "$REF_TYPE" != tag || ! "$TAG" =~ ^v(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
               echo "La etiqueta debe ser vX.Y.Z (recibido: $TAG)." >&2
               exit 1
             fi
-            if [[ "$HAS_SIGNING_KEY" != true ]]; then
-              echo 'Falta el secreto TAURI_SIGNING_PRIVATE_KEY: sin firma no hay actualizaciones.' >&2
-              exit 1
-            fi
             version=$(python3 scripts/release.py check --tag "$TAG" --require-pubkey)
+            signed=true
           else
             version=$(python3 scripts/release.py check)
+            echo 'Ejecución manual: se construye sin firmar y sin artefactos del actualizador (solo validación).' >> "$GITHUB_STEP_SUMMARY"
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "signed=$HAS_SIGNING_KEY" >> "$GITHUB_OUTPUT"
-          if [[ "$HAS_SIGNING_KEY" != true ]]; then
-            echo 'Sin TAURI_SIGNING_PRIVATE_KEY: se construye sin artefactos del actualizador (solo validación).' >> "$GITHUB_STEP_SUMMARY"
-          fi
+          echo "signed=$signed" >> "$GITHUB_OUTPUT"
 
   cli-linux:
     # CLI de Linux estático (musl) para el puente WSL: nativo en cada arquitectura, sin
@@ -137,6 +135,9 @@ jobs:
             bundles: appimage,deb
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
+    # La clave de firma solo existe en el environment `release` (etiquetas v*); sin él, el job
+    # construye sin firmar.
+    environment: ${{ needs.prepare.outputs.signed == 'true' && 'release' || '' }}
     defaults:
       run:
         shell: bash
@@ -163,13 +164,14 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           version: ${{ env.PNPM_VERSION }}
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ env.NODE_VERSION }}
           package-manager-cache: false
       - name: Dependencias bloqueadas del frontend
         working-directory: app
-        run: pnpm install --frozen-lockfile
+        # Sin scripts de instalación de terceros, como en la CI: este job recibe la clave de firma.
+        run: pnpm install --frozen-lockfile --ignore-scripts
       - name: CLI dentro de la app (bundle.externalBin)
         run: |
           set -euo pipefail
@@ -192,6 +194,10 @@ jobs:
         working-directory: app
         run: |
           set -euo pipefail
+          if [[ "$SIGNED" == true && -z "$TAURI_SIGNING_PRIVATE_KEY" ]]; then
+            echo 'Falta el secreto TAURI_SIGNING_PRIVATE_KEY en el environment release: sin firma no hay actualizaciones.' >&2
+            exit 1
+          fi
           args=(tauri build --ci --target "$TARGET" --bundles "${{ matrix.bundles }}" --config src-tauri/tauri.release.conf.json)
           if [[ "$TARGET" == *windows* ]]; then
             ls -l src-tauri/wsl/reins-x86_64-linux src-tauri/wsl/reins-aarch64-linux
@@ -261,6 +267,9 @@ jobs:
     permissions:
       actions: read
       contents: write
+      # Certificado de procedencia de los archivos de la release (artifact attestations).
+      id-token: write
+      attestations: write
     steps:
       # Sin checkout ni código del proyecto en el job que publica.
       - name: Descargar los artefactos del MISMO run y verificar SHA256
@@ -297,6 +306,10 @@ jobs:
               assert (d / name).is_file(), name
           assert not any(p.is_symlink() for p in d.iterdir())
           PY
+      - name: Certificado de procedencia de cada archivo
+        uses: actions/attest@1e69f48acb82d1966a394da916b4c1698aa569d6 # v4.2.2
+        with:
+          subject-path: 'dist/release/*'
       - name: Crear el borrador completo y después publicarlo
         env:
           GH_TOKEN: ${{ github.token }}

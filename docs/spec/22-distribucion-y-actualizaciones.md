@@ -1,6 +1,7 @@
 # 22 · Distribución y actualizaciones
 
-Estado: aprobada el 2026-12-03; revisada el 2026-12-11 (código abierto).
+Estado: aprobada el 2026-12-03; revisada el 2026-12-11 (código abierto y endurecimiento tras la
+revisión de seguridad).
 
 ## Dónde se publica
 
@@ -34,9 +35,14 @@ Las actualizaciones posteriores se instalan desde la app.
 ## Firma de las actualizaciones
 
 - Par de claves propio del actualizador (`tauri signer generate`). La clave pública va en
-  `tauri.conf.json` (`plugins.updater.pubkey`); la privada y su contraseña solo en secretos de
-  GitHub (`TAURI_SIGNING_PRIVATE_KEY`, `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Nunca en el
+  `tauri.conf.json` (`plugins.updater.pubkey`); la privada y su contraseña solo en secretos del
+  *environment* `release` de GitHub (`TAURI_SIGNING_PRIVATE_KEY`,
+  `TAURI_SIGNING_PRIVATE_KEY_PASSWORD`). Nunca en el repositorio ni como secretos de todo el
   repositorio.
+- El *environment* `release` solo acepta etiquetas `v*`, y solo el job que construye una etiqueta
+  lo usa: un `workflow_dispatch` o una rama nunca reciben la clave y construyen sin firmar.
+- La instalación de dependencias del frontend en la release no ejecuta scripts
+  (`pnpm install --ignore-scripts`), igual que en la CI.
 - La app solo instala una actualización con firma válida de esa clave, aunque la release se
   hubiera manipulado.
 
@@ -54,7 +60,13 @@ Las actualizaciones posteriores se instalan desde la app.
    sin tokens personales), sube todo y la publica. Nunca sobrescribe una release existente. El
    job con permisos de publicación no hace checkout ni ejecuta código del proyecto.
 4. Una ejecución manual (`workflow_dispatch`) construye y valida, pero **nunca publica**.
-5. Las URL de `latest.json` apuntan al repositorio donde corre el workflow
+5. Antes de publicar, el job `publish` genera un certificado de procedencia (*artifact
+   attestation*, `actions/attest`) de cada archivo de la release. Se verifica con
+   `gh attestation verify <archivo> -R jehicoob/reins`.
+6. Ajustes del repositorio: *immutable releases* (una release publicada no cambia), rulesets que
+   impiden borrar o mover las etiquetas `v*` y reescribir o borrar `main`, y acciones fijadas por
+   SHA obligatorias (`sha_pinning_required`).
+7. Las URL de `latest.json` apuntan al repositorio donde corre el workflow
    (`github.repository`); la app solo consulta el endpoint de `jehicoob/reins` y solo instala
    lo firmado con su clave, así que una copia (fork) no puede publicar actualizaciones para ella.
 

@@ -40,19 +40,29 @@ cd app
 pnpm tauri signer generate -w ~/.tauri/reins.key
 ```
 
-- **Clave privada y contraseña:** solo como secretos del repositorio. Para cargarlas sin
-  que pasen por la pantalla ni por el portapapeles:
+- **Clave privada y contraseña:** solo como secretos del *environment* `release`, que únicamente
+  acepta etiquetas `v*` (así un `workflow_dispatch` o una rama nunca reciben la clave). Para
+  cargarlas sin que pasen por la pantalla ni por el portapapeles:
 
   ```bash
-  gh secret set TAURI_SIGNING_PRIVATE_KEY -R jehicoob/reins < ~/.tauri/reins.key
-  gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R jehicoob/reins < ~/.tauri/reins.key.password
+  gh secret set TAURI_SIGNING_PRIVATE_KEY -R jehicoob/reins --env release < ~/.tauri/reins.key
+  gh secret set TAURI_SIGNING_PRIVATE_KEY_PASSWORD -R jehicoob/reins --env release < ~/.tauri/reins.key.password
   ```
 
   Nunca en el repositorio, en `.env` (Tauri no los lee de ahí) ni en un mensaje. Guarda una copia
   de la clave privada en tu gestor de contraseñas: **si se pierde, las apps instaladas no podrán
   actualizarse** a versiones firmadas con otra clave; habría que reinstalarlas a mano.
 
-### 2. Variable de publicación
+### 2. Environment `release` y ajustes del repositorio
+
+- *Environment* `release` con «Selected branches and tags» y una sola regla de etiqueta `v*`;
+  contiene los dos secretos de firma.
+- *Immutable releases* activado: una release publicada (archivos y etiqueta) no se puede cambiar.
+- Rulesets: etiquetas `v*` sin borrado ni actualización (no se mueven), y `main` sin borrado ni
+  *force push*.
+- Actions: `sha_pinning_required` (toda acción fijada por SHA).
+
+### 3. Variable de publicación
 
 En el repositorio, variable de Actions `REINS_PUBLISH_RELEASES` = `true`. Sin ella, una
 etiqueta construye y valida todo pero no publica (el resumen del run lo explica).
@@ -75,8 +85,10 @@ que únicamente pueden empujar quienes tienen escritura.
    git push origin vX.Y.Z
    ```
 
-4. Sigue el run «Reins Release». Si un paso de publicación falla a medias y queda un borrador,
-   bórralo a mano (`gh release delete vX.Y.Z`) antes de repetir (el workflow nunca sobrescribe).
+4. Sigue el run «Reins Release». Las etiquetas `v*` no se pueden mover ni borrar: si la release
+   falla antes de publicarse, corrige en `main` y publica la versión siguiente (`vX.Y.Z+1`). Si
+   queda un borrador a medias, bórralo a mano (`gh release delete vX.Y.Z`); el workflow nunca
+   sobrescribe.
 
 ### Qué hace cada job
 
@@ -85,9 +97,9 @@ que únicamente pueden empujar quienes tienen escritura.
 | `validate` | lectura | `ci.yml`: formato, clippy, pruebas en macOS, Linux y Windows, cobertura y tipado. |
 | `prepare` | lectura | Pruebas de `scripts/release.py`; versión = etiqueta; clave pública real; existe la clave de firma. |
 | `cli-linux` | lectura | CLI estático (musl) `reins-x86_64-linux` en `ubuntu-24.04` y `reins-aarch64-linux` en `ubuntu-24.04-arm` (nativo, sin compilación cruzada). Comprueba que es estático y su `--version`. |
-| `build` | lectura | Por plataforma: construye el CLI del destino como *sidecar*, `tauri build` con `tauri.release.conf.json` (en Windows, además los CLI de Linux como recursos) y `release.py collect` con nombres estables. |
+| `build` | lectura; *environment* `release` solo en etiquetas | Por plataforma: construye el CLI del destino como *sidecar*, `tauri build` con `tauri.release.conf.json` (en Windows, además los CLI de Linux como recursos) y `release.py collect` con nombres estables. |
 | `assemble` | lectura | `release.py assemble`: `latest.json`, `RELEASE_NOTES.md`, `build-info.json` y `SHA256SUMS.txt`. |
-| `publish` | `actions: read` + `contents: write` (`GITHUB_TOKEN`) | Sin checkout: descarga los artefactos del mismo run, verifica `SHA256SUMS.txt` y los metadatos contra la etiqueta y el commit, crea el borrador y lo publica. |
+| `publish` | `actions: read`, `contents: write`, `id-token: write` y `attestations: write` (`GITHUB_TOKEN`) | Sin checkout: descarga los artefactos del mismo run, verifica `SHA256SUMS.txt` y los metadatos contra la etiqueta y el commit, genera el certificado de procedencia de cada archivo, crea el borrador y lo publica. |
 
 Las acciones están fijadas por SHA y `concurrency` evita dos publicaciones de la misma ref.
 
@@ -173,8 +185,15 @@ van firmadas con la clave del actualizador y se instalan desde la app.
   información» → «Ejecutar de todas formas».
 - **Linux:** `chmod +x Reins_X.Y.Z_amd64.AppImage` y ejecútalo, o `sudo apt install ./Reins_X.Y.Z_amd64.deb`.
 
-Verifica la descarga antes de abrirla: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing`
-(macOS) o `sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux).
+Verifica la descarga antes de abrirla. Lo más fuerte es el certificado de procedencia, que prueba
+que el archivo salió del workflow de este repositorio (desde la versión 0.7.1):
+
+```bash
+gh attestation verify Reins_X.Y.Z_aarch64.dmg -R jehicoob/reins
+```
+
+Sin `gh`, compara la suma: `shasum -a 256 -c SHA256SUMS.txt --ignore-missing` (macOS) o
+`sha256sum -c SHA256SUMS.txt --ignore-missing` (Linux).
 
 ## Lista de comprobación con una release real
 

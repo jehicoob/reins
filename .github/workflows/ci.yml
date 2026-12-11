@@ -76,3 +76,21 @@ jobs:
         run: pnpm install --frozen-lockfile --ignore-scripts
       - name: TypeScript
         run: pnpm exec tsc --noEmit -p .
+
+  audit:
+    # Avisos de seguridad de RustSEC sobre Cargo.lock (AGENTS.md). Falla con vulnerabilidades;
+    # los avisos de crates sin mantenimiento o retiradas se muestran sin bloquear.
+    name: Auditoría de dependencias (cargo audit)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Toolchain de Rust fijada en rust-toolchain.toml
+        run: rustup toolchain install
+      - name: cargo audit
+        run: |
+          set -euo pipefail
+          cargo install cargo-audit --version 0.23.0 --locked
+          cargo audit
