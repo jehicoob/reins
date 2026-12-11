@@ -121,6 +121,8 @@ impl Harness {
         }
         #[cfg(windows)]
         {
+            // `type` de cmd no acepta bien `/` en la ruta: se rehace con el separador `\`.
+            let reply: PathBuf = reply.components().collect();
             let script = format!(
                 "@echo off\r\n%SystemRoot%\\System32\\more.com > nul\r\ntype \"{}\"\r\n",
                 reply.display()
@@ -226,7 +228,8 @@ fn take_over_drift_turns_a_conflict_into_an_update() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|o| o["path"] == file.display().to_string())
+        // Como rutas: en Windows `/` y `\` son el mismo separador.
+        .find(|o| o["path"].as_str().map(std::path::Path::new) == Some(file.as_path()))
         .unwrap()
         .clone();
     assert_eq!(op["op"], "conflict", "{op}");

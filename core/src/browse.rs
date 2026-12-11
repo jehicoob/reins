@@ -231,14 +231,15 @@ pub fn script_in_command(command: &str, home: &Path) -> Option<PathBuf> {
         .map(|word| word.trim_matches(|c| c == '"' || c == '\''))
         .filter(|word| word.contains('/') || word.contains('\\'))
         .map(|word| {
+            // `join` usa el separador de la plataforma tras la carpeta personal.
+            if let Some(rest) = word.strip_prefix("~/") {
+                return home.join(rest);
+            }
             let home_text = home.to_string_lossy();
-            let expanded = if let Some(rest) = word.strip_prefix("~/") {
-                format!("{home_text}/{rest}")
-            } else {
+            PathBuf::from(
                 word.replace("${HOME}", &home_text)
-                    .replace("$HOME", &home_text)
-            };
-            PathBuf::from(expanded)
+                    .replace("$HOME", &home_text),
+            )
         })
         .find(|path| path.is_absolute() && path.is_file())
 }

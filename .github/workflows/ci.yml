@@ -45,7 +45,8 @@ jobs:
       - name: Clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
       - name: Pruebas
-        run: cargo test --workspace
+        # --no-fail-fast: enseña los fallos de todas las crates, no solo de la primera.
+        run: cargo test --workspace --no-fail-fast
       - name: Cobertura de líneas (mínimo 95 %)
         if: runner.os == 'Linux'
         run: |
