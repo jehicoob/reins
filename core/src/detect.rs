@@ -188,12 +188,11 @@ fn read_version(binary: &Path, path_var: Option<&OsString>) -> Option<String> {
 /// Si no termina a tiempo, detiene el proceso y devuelve `None`. Solo sirve para salidas
 /// cortas: la salida se lee al terminar el proceso.
 pub(crate) fn output_with_timeout(mut command: Command, timeout: Duration) -> Option<Vec<u8>> {
-    let mut child = command
+    command
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
-        .stderr(Stdio::null())
-        .spawn()
-        .ok()?;
+        .stderr(Stdio::null());
+    let mut child = crate::fsutil::spawn_retrying(&mut command).ok()?;
     let started = Instant::now();
     loop {
         match child.try_wait() {

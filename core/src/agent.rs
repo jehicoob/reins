@@ -351,12 +351,12 @@ fn run_in(
                 .arg("-");
         }
     }
-    let mut child = command
+    command
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
-        .stderr(Stdio::piped())
-        .spawn()
-        .map_err(|e| Error::io(&agent.binary, e))?;
+        .stderr(Stdio::piped());
+    let mut child =
+        crate::fsutil::spawn_retrying(&mut command).map_err(|e| Error::io(&agent.binary, e))?;
 
     if let Some(mut stdin) = child.stdin.take() {
         stdin

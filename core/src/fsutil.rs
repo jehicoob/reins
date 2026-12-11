@@ -376,6 +376,28 @@ pub fn now_secs() -> u64 {
         .unwrap_or_default()
 }
 
+/// Lanza `command` y reintenta unas veces si el ejecutable está «ocupado» (`ETXTBSY`).
+///
+/// En Linux, ejecutar un archivo recién escrito falla con `ExecutableFileBusy` mientras otro
+/// proceso del mismo programa, recién creado con `fork`, conserva un instante su descriptor de
+/// escritura (pasa cuando varios hilos lanzan procesos a la vez, o si el binario se está
+/// actualizando). Ese estado dura milisegundos.
+///
+/// # Errors
+/// El error de `spawn` si es de otro tipo o persiste tras los reintentos.
+pub fn spawn_retrying(command: &mut std::process::Command) -> std::io::Result<std::process::Child> {
+    let mut attempt: u64 = 0;
+    loop {
+        match command.spawn() {
+            Err(e) if e.kind() == std::io::ErrorKind::ExecutableFileBusy && attempt < 10 => {
+                attempt += 1;
+                std::thread::sleep(std::time::Duration::from_millis(20 * attempt));
+            }
+            result => return result,
+        }
+    }
+}
+
 #[cfg(test)]
 mod tests {
     #[test]
@@ -614,5 +636,31 @@ mod tests {
         let result = dir_hash(dir.path());
         std::fs::set_permissions(&file, std::fs::Permissions::from_mode(0o644)).unwrap();
         assert!(result.is_err());
+    }
+
+    /// Un ejecutable abierto para escritura da `ETXTBSY` en Linux; se lanza en cuanto se
+    /// cierra.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn spawn_waits_while_the_executable_is_busy() {
+        use std::io::Write;
+        use std::os::unix::fs::PermissionsExt;
+        let dir = tempfile::tempdir().unwrap();
+        let script = dir.path().join("ocupado");
+        let mut file = std::fs::File::create(&script).unwrap();
+        file.write_all(b"#!/bin/sh\nexit 0\n").unwrap();
+        std::fs::set_permissions(&script, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let release = std::thread::spawn(move || {
+            std::thread::sleep(std::time::Duration::from_millis(60));
+            drop(file);
+        });
+        let status = spawn_retrying(&mut std::process::Command::new(&script))
+            .unwrap()
+            .wait()
+            .unwrap();
+        release.join().unwrap();
+        assert!(status.success());
+        let missing = spawn_retrying(&mut std::process::Command::new(dir.path().join("no")));
+        assert_eq!(missing.unwrap_err().kind(), std::io::ErrorKind::NotFound);
     }
 }
