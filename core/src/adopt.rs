@@ -18,7 +18,7 @@ use serde_json::Value as Json;
 use crate::detect::Detection;
 use crate::env;
 use crate::error::{Error, Result};
-use crate::fsutil::{is_symlink, sha256_hex, write_atomic};
+use crate::fsutil::{is_symlink, link_text, sha256_hex, write_atomic};
 use crate::layer::{
     Agent, Hook, Layer, Mcp, McpType, Meta, ModelChoice, Provider, SCHEMA_VERSION, Skill,
     is_env_name, is_kebab_case, supports_hook_event,
@@ -31,7 +31,7 @@ use crate::plan::{Current, read_current};
 use crate::profile;
 use crate::render::{hook_group, render};
 use crate::settings::{EffectiveSecurity, Settings};
-use crate::state::{Entry, State};
+use crate::state::{Entry, State, TargetKind, target_id};
 use crate::validate::frontmatter;
 
 /// Tipo de elemento descubierto.
@@ -1107,6 +1107,27 @@ fn take_ownership(
         if state.entries.contains_key(&id) {
             continue;
         }
+        // Un enlace donde Reins escribe un archivo (instrucciones combinadas, o cualquier
+        // archivo de instrucciones en Windows): se registra el enlace como propio para que el
+        // plan lo sustituya por el archivo, con respaldo, en vez de chocar con él (spec 21).
+        if target.desired.kind() == TargetKind::File && is_symlink(&target.path) {
+            let link_id = target_id(TargetKind::Symlink, &target.path, &[]);
+            if let std::collections::btree_map::Entry::Vacant(slot) = state.entries.entry(link_id) {
+                let dest =
+                    std::fs::read_link(&target.path).map_err(|e| Error::io(&target.path, e))?;
+                slot.insert(Entry {
+                    provider: target.provider,
+                    kind: TargetKind::Symlink,
+                    path: target.path.clone(),
+                    key: Vec::new(),
+                    hash: sha256_hex(link_text(&dest).as_bytes()),
+                    previous: None,
+                    label: target.label.clone(),
+                });
+                owned += 1;
+            }
+            continue;
+        }
         let desired = target.desired.canonical();
         if let Current::Value(text, parsed) = read_current(
             target.desired.kind(),
@@ -1502,6 +1523,56 @@ args = ["nada"]
         assert_eq!(
             layer.orchestrator[&Provider::Codex].effort,
             Some(crate::layer::Effort::High)
+        );
+    }
+
+    /// Con instrucciones combinadas, `CLAUDE.md` pasa a ser un archivo de Reins: si era un
+    /// enlace de otra herramienta, la adopción lo registra y el plan lo sustituye (spec 21).
+    #[test]
+    fn a_linked_instructions_file_is_taken_over_when_reins_writes_a_file() {
+        let sb = Sandbox::new();
+        let corp = sb.write("dotfiles/acme.md", "# Acme\n");
+        let rules = sb.write("dotfiles/AGENTS.md", "# Personal\n");
+        sb.link(&rules, ".claude/CLAUDE.md");
+        let layer = |path: &Path| {
+            crate::layer::parse(
+                &format!("schema = 1\ninstructions_file = '{}'\n", path.display()),
+                Path::new("capa"),
+            )
+            .unwrap()
+        };
+        let (corporate, personal) = (layer(&corp), layer(&rules));
+        let detections = sb.detections();
+
+        assert_eq!(
+            take_ownership(&sb.paths, &corporate, &personal, &detections).unwrap(),
+            1
+        );
+        let claude_md = sb.paths.claude_dir.join("CLAUDE.md");
+        let state = State::load(&sb.paths.state_file()).unwrap();
+        let link = &state.entries[&target_id(TargetKind::Symlink, &claude_md, &[])];
+        assert_eq!(link.kind, TargetKind::Symlink);
+        assert_eq!(
+            take_ownership(&sb.paths, &corporate, &personal, &detections).unwrap(),
+            0,
+            "ya era propio"
+        );
+
+        let plan = crate::plan::build(
+            merge::merge(Some(&corporate), Some(&personal)),
+            vec![crate::layer::Provider::Claude],
+            &sb.paths,
+            &state,
+            Vec::new(),
+        )
+        .unwrap();
+        assert!(plan.can_apply(), "{:#?}", plan.ops);
+        assert!(
+            plan.ops.iter().any(|o| o.path == claude_md
+                && o.op == crate::plan::OpKind::Update
+                && o.reason.as_deref() == Some("sustituye el enlace que gestionaba Reins")),
+            "{:#?}",
+            plan.ops
         );
     }
 

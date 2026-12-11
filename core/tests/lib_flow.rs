@@ -169,7 +169,7 @@ fn facade_detects_clients_plans_applies_and_reports_env() {
         .unwrap();
     assert_eq!(
         claude.binary.as_deref(),
-        Some(sb.bin.join("claude").as_path())
+        Some(common::fake_bin_path(&sb.bin, "claude").as_path())
     );
     assert_eq!(claude.version.as_deref(), Some("claude 9.9.9 (falso)"));
     assert_eq!(status.active_profile.as_ref().unwrap().1, "Personal");

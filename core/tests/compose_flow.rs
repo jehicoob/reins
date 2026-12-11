@@ -56,7 +56,7 @@ delegates = ["ui-designer"]
 
 [[skills]]
 name = "ui-design"
-path = "{}"
+path = '{}'
 exclusive = true
 
 [[mcp]]
@@ -242,8 +242,9 @@ fn migration_copies_external_pieces_and_keeps_client_content() {
         "{}",
         target.display()
     );
+    // En Unix `CLAUDE.md` es el enlace; en Windows importa ese archivo con `@ruta`.
     assert_eq!(
-        fs::read_to_string(&claude_md).unwrap(),
+        fs::read_to_string(&target).unwrap(),
         "# Contrato personal\n"
     );
     // El hook ejecuta el script del catálogo; en Windows con `\`, escapadas en el JSON.

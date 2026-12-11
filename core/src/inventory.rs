@@ -346,7 +346,8 @@ mod tests {
         write(&codex.join("hooks.json"), r#"{"hooks": {"Stop": []}}"#);
 
         let mut state = State::default();
-        let owned = claude.join("agents/a.md");
+        // Como la construye `render`: con el separador de la plataforma.
+        let owned = claude.join("agents").join("a.md");
         state.entries.insert(
             target_id(TargetKind::File, &owned, &[]),
             Entry {

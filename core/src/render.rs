@@ -1285,10 +1285,7 @@ mod tests {
         let claude = find(&targets, &paths.claude_dir.join("CLAUDE.md"), &[]).unwrap();
         assert_eq!(claude.desired.kind(), TargetKind::File);
         let text = claude.desired.canonical();
-        assert!(
-            text.contains(&format!("@{}", corp_file.display())),
-            "{text}"
-        );
+        assert!(text.contains(&import_line(&corp_file)), "{text}");
         assert!(text.find("acme.md").unwrap() < text.find("personal.md").unwrap());
         assert_eq!(claude.label, "archivos de instrucciones combinados");
         let codex = find(&targets, &paths.codex_dir.join("AGENTS.md"), &[]).unwrap();

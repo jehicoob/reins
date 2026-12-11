@@ -370,9 +370,21 @@ fn claude_effort_and_combined_instruction_files() {
         serde_json::from_str(&sb.read(".claude/settings.json")).unwrap();
     assert_eq!(settings["effortLevel"], "high");
     // Claude importa los dos archivos, primero el corporativo; Codex recibe ambos textos.
+    // En Windows la importación va con barras normales (`@C:/…`, spec 21).
+    let import = |file: &str| {
+        let path = format!("{home}/docs/{file}");
+        format!(
+            "@{}",
+            if cfg!(windows) {
+                path.replace('\\', "/")
+            } else {
+                path
+            }
+        )
+    };
     let claude = sb.read(".claude/CLAUDE.md");
-    let corp = claude.find(&format!("@{home}/docs/corp.md")).unwrap();
-    let mine = claude.find(&format!("@{home}/docs/mio.md")).unwrap();
+    let corp = claude.find(&import("corp.md")).unwrap();
+    let mine = claude.find(&import("mio.md")).unwrap();
     assert!(corp < mine, "{claude}");
     let codex = sb.read(".codex/AGENTS.md");
     assert!(codex.find("Norma corporativa").unwrap() < codex.find("Preferencia personal").unwrap());

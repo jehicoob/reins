@@ -73,7 +73,7 @@ impl Paths {
         // `HOME` primero: en Windows puede definirlo Git Bash u otra herramienta, y entonces es
         // la carpeta que usan los clientes lanzados desde ahí. Si falta, `USERPROFILE`, que es
         // la carpeta personal de Windows (`docs/spec/21-windows-y-wsl.md`).
-        let home = non_empty(var("HOME")).or_else(|| non_empty(var("USERPROFILE")))?;
+        let home = home_from(&var)?;
         let mut paths = Paths::for_home(&home);
         if let Some(dir) = non_empty(var("REINS_HOME")) {
             paths.reins_home = dir;
@@ -188,6 +188,33 @@ impl Paths {
     /// Carpeta temporal propia (descargas, extracción, agentes).
     pub fn tmp_dir(&self) -> PathBuf {
         self.reins_home.join("tmp")
+    }
+}
+
+/// Carpeta personal del proceso: `HOME` y, si falta o está vacía, `USERPROFILE` (Windows).
+///
+/// Es la misma regla que [`Paths::from_env`].
+pub fn process_home() -> Option<PathBuf> {
+    home_from(|name| std::env::var_os(name))
+}
+
+/// Núcleo de [`process_home`] con una fuente de variables explícita.
+fn home_from(var: impl Fn(&str) -> Option<OsString>) -> Option<PathBuf> {
+    non_empty(var("HOME")).or_else(|| non_empty(var("USERPROFILE")))
+}
+
+/// `path` para mostrarlo: con `~` en lugar de `home` y `/` como separador detrás, también en
+/// Windows. Fuera de `home`, la ruta tal cual.
+pub fn with_tilde(home: &Path, path: &Path) -> String {
+    match path.strip_prefix(home) {
+        Ok(rest) => {
+            let parts: Vec<_> = rest
+                .components()
+                .map(|part| part.as_os_str().to_string_lossy())
+                .collect();
+            format!("~/{}", parts.join("/"))
+        }
+        Err(_) => path.display().to_string(),
     }
 }
 

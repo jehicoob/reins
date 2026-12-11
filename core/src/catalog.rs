@@ -520,7 +520,10 @@ mod tests {
         let loaded = catalog.load_hook("fmt").unwrap();
         assert_eq!(
             loaded.command,
-            format!("{}/fmt.sh --quiet", catalog.hook_dir("fmt").display())
+            format!(
+                "{} --quiet",
+                catalog.hook_dir("fmt").join("fmt.sh").display()
+            )
         );
     }
 

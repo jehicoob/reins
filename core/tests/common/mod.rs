@@ -18,6 +18,15 @@ pub const MORE: &str = r"%SystemRoot%\System32\more.com";
 /// `findstr` de Windows con ruta completa: `findstr "^"` copia la entrada estándar.
 pub const FINDSTR: &str = r"%SystemRoot%\System32\findstr.exe";
 
+/// Ruta del ejecutable falso `name` en `dir`: `dir/name` en Unix y `dir/name.cmd` en Windows.
+pub fn fake_bin_path(dir: &Path, name: &str) -> PathBuf {
+    if cfg!(windows) {
+        dir.join(format!("{name}.cmd"))
+    } else {
+        dir.join(name)
+    }
+}
+
 /// Escribe el ejecutable falso `name` en `dir` y devuelve su ruta.
 ///
 /// En Unix es `dir/name`, un script `sh` con `sh` como cuerpo (tras `#!/bin/sh`) y permisos
@@ -29,7 +38,7 @@ pub fn fake_bin(dir: &Path, name: &str, sh: &str, cmd: &str) -> PathBuf {
     {
         use std::os::unix::fs::PermissionsExt;
         let _ = cmd;
-        let path = dir.join(name);
+        let path = fake_bin_path(dir, name);
         std::fs::write(&path, format!("#!/bin/sh\n{sh}\n")).unwrap();
         std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755)).unwrap();
         path
@@ -37,7 +46,7 @@ pub fn fake_bin(dir: &Path, name: &str, sh: &str, cmd: &str) -> PathBuf {
     #[cfg(windows)]
     {
         let _ = sh;
-        let path = dir.join(format!("{name}.cmd"));
+        let path = fake_bin_path(dir, name);
         let body = format!("@echo off\n{cmd}\n").replace('\n', "\r\n");
         std::fs::write(&path, body).unwrap();
         path

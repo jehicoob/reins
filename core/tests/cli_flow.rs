@@ -211,10 +211,11 @@ fn policy(version: &str, extra: &str) -> String {
 fn startup_errors_and_detection() {
     let sb = Sandbox::new();
 
-    // Sin --home ni HOME no se puede decidir dónde trabajar.
+    // Sin --home, HOME ni USERPROFILE (Windows) no se puede decidir dónde trabajar.
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_reins"));
     cmd.arg("status")
         .env_remove("HOME")
+        .env_remove("USERPROFILE")
         .env_remove("REINS_HOME")
         .env("PATH", "/usr/bin:/bin");
     let out = sb.run_with(cmd, "");
@@ -1444,7 +1445,7 @@ instructions = "Revisa el diff. No edites archivos."
 
 [[skills]]
 name = "pr-check"
-path = "{}"
+path = '{}'
 
 [[hooks]]
 name = "fmt-on-save"

@@ -373,10 +373,7 @@ fn effective_for(paths: &Paths, target: &str) -> Result<merge::Effective> {
 
 /// Ruta legible, con `~` en lugar de la carpeta personal.
 fn shown(paths: &Paths, path: &Path) -> String {
-    match path.strip_prefix(&paths.home) {
-        Ok(rest) => format!("~/{}", rest.display()),
-        Err(_) => path.display().to_string(),
-    }
+    crate::paths::with_tilde(&paths.home, path)
 }
 
 /// Nombre del archivo en minúsculas, para reconocer menciones.

@@ -6,7 +6,7 @@
 //! Reins (guardado en el estado), porque es el que volvería si el perfil dejara de fijarlo.
 //! Ver `docs/spec/13-explorador-y-subagentes.md`.
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
 
@@ -162,9 +162,8 @@ fn inherited(
 
 /// Ruta con `~` para mostrarla.
 fn short(path: &Path) -> String {
-    let home = std::env::var_os("HOME").map(PathBuf::from);
-    match home.and_then(|h| path.strip_prefix(&h).ok().map(Path::to_path_buf)) {
-        Some(rest) => format!("~/{}", rest.display()),
+    match crate::paths::process_home() {
+        Some(home) => crate::paths::with_tilde(&home, path),
         None => path.display().to_string(),
     }
 }
@@ -263,7 +262,7 @@ mod tests {
     #[test]
     fn paths_under_home_are_shown_with_a_tilde() {
         // Solo transforma texto: no lee ni escribe en la carpeta personal.
-        let home = PathBuf::from(std::env::var_os("HOME").unwrap());
+        let home = crate::paths::process_home().unwrap();
         assert_eq!(
             short(&home.join(".claude/settings.json")),
             "~/.claude/settings.json"
