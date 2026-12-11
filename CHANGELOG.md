@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.7.0 — 2026-12-11
 
 ### Código abierto
 
