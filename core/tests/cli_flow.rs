@@ -1557,7 +1557,12 @@ fn assistant_shows_proposal_files_actions_and_analysis() {
     assert!(text.contains("  ~ Hook fmt-on-save"));
     // Análisis del núcleo.
     assert!(text.contains("Archivos que cambiarían:"));
-    assert!(text.contains("skills/pr-check (claude)"));
+    // Ruta nativa: con `\` en Windows.
+    let sep = std::path::MAIN_SEPARATOR;
+    assert!(
+        text.contains(&format!("skills{sep}pr-check (claude)")),
+        "{text}"
+    );
     assert!(
         text.contains("Conflictos que resuelve:\n  ⚠ fmt-on-save"),
         "{text}"

@@ -244,8 +244,15 @@ fn adoption_takes_ownership_without_rewriting() {
             || o.label.starts_with("skill")
             || o.label.contains("instrucciones")
     }) {
+        // En Windows (sin enlaces de archivo) el enlace adoptado de `CLAUDE.md` se sustituye
+        // por el archivo de Reins: su entrada se retira y el archivo se escribe (spec 21).
+        let replaced = op.op == OpKind::Remove
+            && plan
+                .ops
+                .iter()
+                .any(|o| o.path == op.path && o.op == OpKind::Update);
         assert!(
-            matches!(op.op, OpKind::Unchanged | OpKind::Update),
+            matches!(op.op, OpKind::Unchanged | OpKind::Update) || replaced,
             "{op:#?}"
         );
     }
