@@ -967,6 +967,7 @@ mod tests {
             line,
             excerpt: String::new(),
             message: "llama a la red".into(),
+            accepted: false,
         }
     }
 

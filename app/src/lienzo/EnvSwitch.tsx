@@ -44,7 +44,7 @@ export function EnvSwitch({ environments, current, onChoose }: Props) {
         aria-label={`Entorno: ${env.label}`}
         onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}
       >
-        {env.label}
+        <span className="lz-name">{env.label}</span>
         <Icon name="chev" />
       </button>
       {anchor && <Menu anchor={anchor} items={items} label="Entorno" onClose={() => setAnchor(null)} />}

@@ -26,6 +26,7 @@ pub mod bundle;
 pub mod canvas;
 pub mod catalog;
 pub mod changes;
+pub mod commands;
 pub mod compose;
 pub mod conflicts;
 pub mod corporate;
@@ -35,11 +36,13 @@ pub mod env;
 pub mod error;
 pub mod frontmatter;
 pub mod fsutil;
+pub mod github;
 pub mod graph;
 pub mod history;
 pub mod inventory;
 pub mod layer;
 pub mod library;
+pub mod license;
 pub mod media;
 pub mod merge;
 pub mod migrate;
@@ -48,6 +51,7 @@ pub mod overlap;
 pub mod paths;
 pub mod piece;
 pub mod plan;
+pub mod plugin;
 pub mod profile;
 pub mod render;
 pub mod resolve;
@@ -57,6 +61,7 @@ pub mod settings;
 pub mod state;
 pub mod subagent;
 pub mod terminal;
+pub mod updates;
 pub mod validate;
 pub mod verify;
 
@@ -257,6 +262,18 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
             provider: None,
             subject: format!("env.{}", requirement.name),
             message: format!("no está definida ni en el almacén ni en el entorno; la usa {users}"),
+        });
+    }
+    for command in env_status
+        .commands
+        .iter()
+        .filter(|c| c.required && c.path.is_none())
+    {
+        findings.push(Finding {
+            level: validate::Level::Warning,
+            provider: None,
+            subject: format!("commands.{}", command.name),
+            message: format!("no está instalado; lo usa {}", command.used_by.join(", ")),
         });
     }
     let conflicts = conflicts::detect(&effective, &providers, paths);
@@ -751,7 +768,51 @@ pub fn import_skills(
         None => Err(Error::Refused("no hay agente disponible".into())),
     };
     let reviewer: Option<library::Reviewer> = if agent.is_some() { Some(&review) } else { None };
-    library::import(paths, source, options, &security, reviewer)
+    let fetch = |url: &str| fetch_unless_cancelled(url, cancel);
+    library::import_with(paths, source, options, &security, reviewer, &fetch)
+}
+
+/// Descarga `url` salvo que se haya cancelado: una carpeta son muchas descargas seguidas.
+fn fetch_unless_cancelled(url: &str, cancel: &Cancel) -> Result<Vec<u8>> {
+    if cancel.is_cancelled() {
+        return Err(Error::Refused("descarga cancelada".into()));
+    }
+    github::download(url)
+}
+
+/// Comprueba en GitHub si hay versiones nuevas (ver [`updates::outdated`]).
+///
+/// # Errors
+/// Devuelve error si el índice de la biblioteca no se puede leer.
+pub fn outdated_skills(paths: &Paths) -> Result<Vec<updates::UpdateStatus>> {
+    updates::outdated(paths, &github::download)
+}
+
+/// Trae la versión actual de una skill importada de GitHub (ver [`updates::update`]), con las
+/// mismas capas de validación que una importación. `commit` es la versión que se enseñó en la
+/// vista previa.
+///
+/// # Errors
+/// Devuelve error si no viene de GitHub, no se puede descargar o tiene cambios propios.
+pub fn update_skill(
+    paths: &Paths,
+    scope: library::Scope,
+    name: &str,
+    mode: updates::Mode,
+    commit: Option<&str>,
+    cancel: &Cancel,
+) -> Result<updates::UpdateReport> {
+    let security = security(paths)?;
+    let agent = reviewer_agent(&security, paths);
+    let review = |dir: &std::path::Path, findings: &[scan::ScanFinding]| match &agent {
+        Some(agent) => ai::review_skill(agent, dir, findings, paths, cancel),
+        None => Err(Error::Refused("no hay agente disponible".into())),
+    };
+    let reviewer: Option<library::Reviewer> = if agent.is_some() { Some(&review) } else { None };
+    let fetch = |url: &str| fetch_unless_cancelled(url, cancel);
+    updates::update(
+        paths, scope, name, mode, commit, &security, reviewer, &fetch,
+    )
 }
 
 /// Importa un paquete `.reins` con las mismas capas de validación.

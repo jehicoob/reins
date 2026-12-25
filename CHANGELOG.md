@@ -2,6 +2,68 @@
 
 ## Sin publicar
 
+### Biblioteca (spec 23)
+
+- La importación recorre todo el árbol: encuentra las skills y los plugins a cualquier
+  profundidad y lee los componentes que declara `plugin.json`. Antes, en un paquete con varios
+  plugins, solo detectaba una parte sin decirlo.
+- Vista previa (`--dry-run` y «Ver qué trae») y selección de skills (`--only`, `--exclude`,
+  `--skills-only` y casillas en la app).
+- Los subagentes importados conservan todos los campos de su cabecera, como `tools`: perderlo
+  daba todas las herramientas a uno de solo lectura.
+- Se avisa de los hooks, comandos y demás componentes de un plugin que Reins no instala, y de las
+  skills que usan archivos de fuera de su carpeta.
+- Cada skill guarda su licencia, su plugin y, desde GitHub, el commit exacto. Una lista de
+  archivos recortada por GitHub se rechaza.
+- `reins library outdated` y `update`, y «Buscar versiones nuevas» en la app: enseñan los
+  cambios, no pisan los tuyos sin pedirlo y pasan por el mismo análisis.
+- Las aprobaciones se recuerdan por contenido, con un motivo opcional, y se aprueban varias
+  skills a la vez.
+- Reglas nuevas: código remoto que se ejecuta al descargarlo y texto oculto. Los hallazgos se
+  agrupan por archivo.
+
+### Seguridad (revisión del 2026-12-25)
+
+- Un byte que no es UTF-8 ya no desactiva el análisis de un script. Lo que no es texto ni una
+  imagen, fuente, audio o vídeo reconocido pide revisión.
+- Los MCP de un plugin pasan por las reglas, y se enseña qué ejecutan, a dónde se conectan y qué
+  variables reciben.
+- Los subagentes de un plugin se importan sin `permissionMode`, `mcpServers` ni `hooks`, igual que
+  hace Claude Code.
+- La manipulación del agente se busca en todos los archivos, y las reglas reconocen órdenes
+  partidas en líneas, intérpretes con ruta, descargas en dos pasos y más formas de texto oculto.
+- Se instala exactamente lo que se enseñó en la vista previa, al importar y al actualizar.
+- Las descargas exigen `https` también al redirigir, tienen tiempo máximo y se pueden cancelar.
+- El CLI escribe a la vista los caracteres de control de los textos ajenos.
+- Los hallazgos dicen qué los causa (el dominio, el comando), y el asistente ya no elige entre
+  varias skills en cuarentena con el mismo nombre.
+
+### Perfiles
+
+- Sección `[privacy]`: apaga la telemetría, los informes y el tráfico no esencial de los
+  clientes. Lo que apaga la política no se puede volver a encender desde el perfil.
+- «Programas necesarios» en Variables y en `reins env list`: qué usan los MCP, los hooks y las
+  skills, y qué falta por instalar.
+
+### Interfaz
+
+- Icono nuevo: una rienda cosida que se dobla en R, en bronce sobre negro.
+- «Biblioteca» se divide en Cuarentena, Aprobadas e Importar, y se abre en lo que espera una
+  decisión. Las opciones menos usadas quedan plegadas.
+- Quitar una variable del almacén y eliminar una skill piden confirmación en el mismo sitio. Antes
+  se borraban con un clic.
+- Al abrir «Aplicar», el zoom y la barra del asistente se apartan en vez de quedar debajo.
+- En ventanas estrechas, el filtro de cliente ya no tapa el menú corporativo; los nombres largos se
+  recortan.
+- Casillas de 16 px que se distinguen en oscuro, y textos de ejemplo con contraste suficiente.
+- Las cargas enseñan el tiempo transcurrido a partir de 2 s, sin indicador giratorio, y campos,
+  avisos y botones siguen los valores de `DESIGN.md`.
+
+### Prueba visual
+
+- El generador de datos y el sustituto de Tauri vuelven a funcionar con las composiciones y los
+  entornos, y `wksteps.swift` usa un almacén propio por ejecución.
+
 ### Seguridad (revisión del 2026-12-11)
 
 - `serde_json` 1.0.157: corrige RUSTSEC-2026-0649, RUSTSEC-2026-0650 (desbordamiento de pila al

@@ -21,7 +21,6 @@ import type { GraphNode } from "./graph";
 import type { MenuItem } from "./Menus";
 import {
   client,
-  Elapsed,
   ExitConfirm,
   layerName,
   MarkNotes,
@@ -30,9 +29,9 @@ import {
   PieceHead,
   ProbeBlock,
   Row,
-  tildePath,
   useInstructionBlocks,
 } from "./pieceParts";
+import { Elapsed, tildePath } from "../components";
 import type { PieceEnv, PieceIncoming } from "./pieceParts";
 import { entryState, entryView, usePieceFiles } from "./usePieceFiles";
 

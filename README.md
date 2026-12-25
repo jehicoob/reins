@@ -26,12 +26,16 @@ abrirla a mano ([cómo](docs/DISTRIBUCION.md#primera-instalación-sin-firma-de-p
 - **Versiones de la política**: cada cambio queda archivado con sus skills; se comparan,
   restauran y exportan, y Reins avisa antes de importar una versión más antigua.
 - **Biblioteca de skills**: importa desde una carpeta, un `.zip`, una URL o un repositorio
-  de GitHub, y también plugins de Claude Code. Reins copia el contenido; nadie mueve
-  carpetas internas.
+  de GitHub, y también plugins de Claude Code, uno o varios a la vez. Una vista previa dice
+  qué trae antes de escribir nada, y cada skill guarda su licencia y su procedencia. Reins
+  copia el contenido; nadie mueve carpetas internas.
+- **Versiones nuevas**: comprueba en GitHub si hay una versión más reciente de tus skills,
+  enseña los cambios y protege los que hayas hecho tú.
 - **Validación por capas**: estructura, reglas automáticas (scripts, red, telemetría,
   credenciales, ofuscación, comandos destructivos, manipulación del agente) y revisión
   opcional con un agente. Lo dudoso queda en **cuarentena** hasta que decidas, y el agente
-  puede proponer una versión limpia.
+  puede proponer una versión limpia. Reins recuerda lo que aceptaste, y por qué, mientras los
+  archivos no cambien.
 - **Edición visual**: formularios para todo; el TOML queda como vista avanzada. Los
   subagentes adoptados se leen de sus archivos nativos y los MCP muestran lo que se
   escribirá en cada cliente.
@@ -53,6 +57,9 @@ abrirla a mano ([cómo](docs/DISTRIBUCION.md#primera-instalación-sin-firma-de-p
   personal y política corporativa y toma el control sin reescribir nada.
 - **Variables de entorno**: detecta las que necesitan MCP y skills, avisa de las que faltan y
   guarda los valores en un archivo privado (por ejemplo, el `.env` que ya carga tu shell).
+- **Programas**: avisa de los que necesitan tus MCP y hooks y no están instalados.
+- **Privacidad de los clientes**: apaga la telemetría y los informes de Claude Code y Codex
+  desde el perfil o la política.
 - **Hooks**: gestiona los suyos en ambos clientes sin tocar los de otras herramientas.
 - **Plan, aplicar y revertir**: traduce el perfil al formato de cada cliente, nunca pisa lo
   que no es suyo, detecta la deriva y guarda un respaldo antes de escribir.
@@ -66,7 +73,9 @@ reins status | plan | apply | rollback        # estado, cambios, aplicar, revert
 reins profile list | create <nombre> | activate <id> | export <id> <archivo> | import <archivo>
 reins policy show | save <archivo.toml> | import <archivo> [--allow-downgrade] | export <archivo> | inspect <archivo>
 reins policy history | diff <id> [<id>] | restore <id> | export-version <id> <archivo>
-reins library list | add <carpeta|zip|url> [--profile <id>] | approve <id> | reject <id>
+reins library list | add <carpeta|zip|url> [--profile <id>] | approve <id>… [--reason <motivo>] | reject <id>
+reins library add <origen> --dry-run          # vista previa; --only, --exclude y --skills-only eligen
+reins library outdated | update <nombre>      # versiones nuevas en GitHub, con sus cambios
 reins library review <id> --agent claude      # opinión del agente sobre algo en cuarentena
 reins library clean <id> --agent codex        # propuesta de limpieza, con confirmación
 reins settings show | set <ajuste> <valor>

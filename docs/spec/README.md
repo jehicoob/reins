@@ -19,10 +19,14 @@ la parte correspondiente.
 | `12-versionado.md` | ¿Cómo se versiona la política, se recupera una versión anterior y se evita importar una más antigua? | implementado (0.4) |
 | `13-explorador-y-subagentes.md` | ¿Cómo se ve el contenido de cada pieza y se editan subagentes y MCP sin conocer los formatos nativos? | implementado (0.5) |
 | `14-mapa-y-pruebas.md` | ¿Cómo se ve de un vistazo qué recibe cada cliente y cómo se comprueba que lo cargó? | implementado (0.6); el mapa lo sustituye el lienzo (16) |
-| `16-lienzo.md` | ¿Cómo se ve, se recorre y se ordena la estructura del harness sin saturar la pantalla? | en implementación (rediseño 2026-12) |
-| `17-conflictos.md` | ¿Cómo se detectan las piezas que se pisan o interfieren antes de aplicar? | en implementación (rediseño 2026-12) |
-| `18-reglas-asistente.md` | ¿Cómo se personaliza lo que el asistente comprueba y cómo propone? | en implementación (rediseño 2026-12) |
+| `16-lienzo.md` | ¿Cómo se ve, se recorre y se ordena la estructura del harness sin saturar la pantalla? | implementado (0.7) |
+| `17-conflictos.md` | ¿Cómo se detectan las piezas que se pisan o interfieren antes de aplicar? | implementado (0.7) |
+| `18-reglas-asistente.md` | ¿Cómo se personaliza lo que el asistente comprueba y cómo propone? | implementado (0.7) |
 | `19-perfiles-modulares.md` | ¿Cómo se arma una configuración eligiendo y conectando piezas de un catálogo, con varios perfiles personales y corporativos, sin depender de carpetas externas? | implementado (2026-12-02) |
+| `20-vista-pieza.md` | ¿Cómo se ve y se edita una pieza desde un solo sitio? | implementado (0.7) |
+| `21-windows-y-wsl.md` | ¿Cómo funciona Reins en Windows y con cada distribución de WSL2? | implementado (0.7) |
+| `22-distribucion-y-actualizaciones.md` | ¿Cómo se publica Reins y cómo se actualiza la app? | implementado (0.7) |
+| `23-importacion-segura.md` | ¿Cómo se importa sin perder nada en silencio, se recuerdan las decisiones y se actualiza lo importado? | implementado (0.8) |
 
 ## Plan de versiones
 

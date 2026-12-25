@@ -5,9 +5,9 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { api, providerName } from "../api";
+import { tildePath } from "../components";
 import { FileBrowser } from "../views/LazyFileBrowser";
 import type { FileImpact, Op, Plan, Provider } from "../types";
-import { tilde } from "./ApplyPanel";
 import { Code, compact, lineDiff } from "./Code";
 import { Icon } from "./Icon";
 import { TAG, entryView, usePieceFiles } from "./usePieceFiles";
@@ -72,7 +72,7 @@ export function FilesDrawer({ mode, plan, onClose, onTakeOver }: Props) {
             <b ref={title as RefObject<HTMLElement>} tabIndex={-1}>
               {mode.title}
             </b>
-            <span className="lz-mono">{tilde(mode.root)}</span>
+            <span className="lz-mono">{tildePath(mode.root)}</span>
           </div>
           <button type="button" className="lz-btn icon" aria-label="Cerrar archivos" onClick={onClose}>
             <Icon name="x" />
@@ -111,7 +111,7 @@ export function FilesDrawer({ mode, plan, onClose, onTakeOver }: Props) {
           <b ref={title as RefObject<HTMLElement>} tabIndex={-1}>
             {mode.kind === "proposal" ? "Archivos que cambiarían" : mode.kind === "compare" ? "Comparar con el disco" : entry ? entry.label : "Archivos que escribe Reins"}
           </b>
-          {entry && <span className="lz-mono" title={entry.path}>{tilde(entry.path)}</span>}
+          {entry && <span className="lz-mono" title={entry.path}>{tildePath(entry.path)}</span>}
         </div>
         {entry && (
           <button type="button" className="lz-btn" onClick={() => api.revealPath(entry.path).catch(() => undefined)}>

@@ -10,7 +10,7 @@ import { ProviderChecks, shortPath } from "../pickers";
 import { Alert, Badge, Busy, Empty, Section, Tabs, TextField } from "../components";
 import { POLICY_ID } from "../types";
 import { FileBrowser } from "./LazyFileBrowser";
-import type { EnvVar, LibraryIndex, Layer, Meta, InstructionsPreview, ProfileDetail, ProfileSummary, Provider } from "../types";
+import type { EnvVar, LibraryIndex, Layer, Meta, InstructionsPreview, Privacy, ProfileDetail, ProfileSummary, Provider } from "../types";
 
 export type EditorTab = "general" | "instructions" | "agents" | "mcp" | "skills" | "hooks" | "env" | "advanced";
 type Tab = EditorTab;
@@ -417,6 +417,8 @@ function GeneralTab({ draft, update, onOpen }: { draft: Layer; update: (f: (l: L
         <ProviderChecks legend="Este perfil se instala en" value={draft.providers ?? []} onChange={(providers) => update((l) => ({ ...l, providers: providers.length ? providers : null }))} />
       </Section>
 
+      <PrivacySection draft={draft} update={update} />
+
       <Section title="Agente principal">
         <p className="lead">Su modelo, su esfuerzo y la delegación se ajustan en su propia vista.</p>
         <ul className="lz-list">
@@ -429,6 +431,52 @@ function GeneralTab({ draft, update, onOpen }: { draft: Layer; update: (f: (l: L
         </ul>
       </Section>
     </>
+  );
+}
+
+const PRIVACY: { field: keyof Privacy; label: string; hint: string }[] = [
+  {
+    field: "disable_telemetry",
+    label: "No enviar métricas de uso",
+    hint: "Claude Code y Codex. En Claude Code también deja de recibir funciones en pruebas.",
+  },
+  {
+    field: "disable_reports",
+    label: "No enviar errores ni comentarios",
+    hint: "Claude Code deja de enviar errores; Codex, el comando de comentarios.",
+  },
+  {
+    field: "disable_nonessential_traffic",
+    label: "Cortar todo el tráfico no esencial de Claude Code",
+    hint: "También apaga sus actualizaciones automáticas y el control remoto: tendrás que actualizarlo tú. Codex no tiene equivalente.",
+  },
+];
+
+/** Qué envían los clientes a sus fabricantes. Desmarcar equivale a no decir nada. */
+function PrivacySection({ draft, update }: { draft: Layer; update: (f: (l: Layer) => Layer) => void }) {
+  return (
+    <Section title="Privacidad de los clientes">
+      <p className="lead">
+        Reins no envía nada. Esto ajusta lo que Claude Code y Codex mandan a sus fabricantes. Si la política corporativa ya apaga
+        algo, sigue apagado aunque aquí no lo marques.
+      </p>
+      {PRIVACY.map(({ field, label, hint }) => (
+        <label key={field} className="check">
+          <input
+            type="checkbox"
+            checked={draft.privacy?.[field] === true}
+            onChange={(e) => {
+              const on = e.target.checked;
+              update((l) => ({ ...l, privacy: { ...l.privacy, [field]: on ? true : null } }));
+            }}
+          />
+          <span>
+            {label}
+            <small className="field-hint">{hint}</small>
+          </span>
+        </label>
+      ))}
+    </Section>
   );
 }
 

@@ -563,6 +563,7 @@ fn import_in(
             },
             rename: None,
             source_label: Some(format!("paquete {file_label}")),
+            ..Default::default()
         };
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(&skills_dir)
             .map_err(|e| Error::io(&skills_dir, e))?
@@ -638,6 +639,7 @@ fn import_skill_dirs(
         },
         rename: None,
         source_label: Some(format!("paquete {label}")),
+        ..Default::default()
     };
     for dir in dirs {
         let one = library::import(
@@ -692,11 +694,13 @@ pub fn missing_env(layer: &Layer) -> Vec<String> {
 }
 
 fn merge_reports(into: &mut ImportReport, from: ImportReport) {
+    into.items.extend(from.items);
     into.installed.extend(from.installed);
     into.quarantined.extend(from.quarantined);
     into.skipped.extend(from.skipped);
     into.agents_added.extend(from.agents_added);
     into.mcp_added.extend(from.mcp_added);
+    into.details.extend(from.details);
     into.notes.extend(from.notes);
 }
 

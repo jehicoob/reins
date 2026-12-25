@@ -409,6 +409,29 @@ impl SecurityPolicy {
     }
 }
 
+/// Qué envíos de los clientes se apagan (`docs/spec/23-importacion-segura.md`, apartado 8).
+///
+/// Solo cuenta `true`: `false` equivale a no decir nada. Basta con que una capa lo pida, así que
+/// un perfil puede ser más privado que la política, nunca menos.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Privacy {
+    /// Apaga las métricas de uso.
+    pub disable_telemetry: Option<bool>,
+    /// Apaga el envío de errores (Claude Code) y de comentarios (Codex).
+    pub disable_reports: Option<bool>,
+    /// Apaga todo el tráfico no esencial de Claude Code, incluidas sus actualizaciones
+    /// automáticas. Codex no tiene equivalente.
+    pub disable_nonessential_traffic: Option<bool>,
+}
+
+impl Privacy {
+    /// `true` si no define ningún campo.
+    pub fn is_empty(&self) -> bool {
+        self == &Privacy::default()
+    }
+}
+
 impl Delegation {
     /// `true` si no define ningún campo (para no escribir una tabla vacía).
     pub fn is_empty(&self) -> bool {
@@ -606,6 +629,9 @@ pub struct Layer {
     /// Ajustes y reglas del asistente de Reins.
     #[serde(default, skip_serializing_if = "AssistantSettings::is_empty")]
     pub assistant: AssistantSettings,
+    /// Datos que los clientes envían a sus fabricantes.
+    #[serde(default, skip_serializing_if = "Privacy::is_empty")]
+    pub privacy: Privacy,
     /// Archivos de instrucciones adicionales, en orden, tras `instructions_file`. Solo los
     /// rellena la resolución de una composición (esquema 2); no se escribe en TOML.
     #[serde(skip)]

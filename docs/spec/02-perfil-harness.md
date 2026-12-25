@@ -141,6 +141,13 @@ allowed_domains = ["api.github.com"]
 agent_review = false
 reviewer = "claude"
 
+# Lo que los clientes envían a sus fabricantes. Solo cuenta `true` y basta con que una capa lo
+# pida. Ver 23-importacion-segura.md.
+[privacy]
+disable_telemetry = true
+disable_reports = true
+disable_nonessential_traffic = true   # solo Claude Code; también corta sus actualizaciones
+
 # Reglas del asistente de Reins (no se traducen a los clientes). Ver 18-reglas-asistente.md.
 [assistant]
 check_security = true
@@ -200,7 +207,7 @@ claude_to_codex = false
 
 - Una pieza que solo aparece en un subagente es exclusiva de él. `codex = "global" | "skip"`
   dice qué hacer en Codex con un MCP exclusivo, porque Codex no lo admite.
-- `[security]`, `[[env]]` y `[assistant]` son iguales que en el esquema 1.
+- `[security]`, `[privacy]`, `[[env]]` y `[assistant]` son iguales que en el esquema 1.
 - Piezas del catálogo:
   - subagente: `agents/<n>/agent.toml`, con description, instructions, `[models.*]`,
     `[extra.*]` y `[contract]`; si tiene archivos nativos, también `claude.md` y

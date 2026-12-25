@@ -331,6 +331,14 @@ export interface Layer {
   env?: EnvVar[];
   instructions_file?: string | null;
   assistant?: AssistantSettings;
+  privacy?: Privacy;
+}
+
+/** Envíos de los clientes que se apagan. Solo cuenta `true`. */
+export interface Privacy {
+  disable_telemetry?: boolean | null;
+  disable_reports?: boolean | null;
+  disable_nonessential_traffic?: boolean | null;
 }
 
 export interface ProfileSummary {
@@ -364,6 +372,37 @@ export interface ScanFinding {
   line: number | null;
   excerpt: string;
   message: string;
+  /** La persona ya aceptó este hallazgo con este mismo contenido. */
+  accepted?: boolean;
+}
+
+/** Hallazgos de una regla en un archivo. */
+export interface FindingGroup {
+  rule: string;
+  severity: Severity;
+  file: string;
+  message: string;
+  accepted: boolean;
+  lines: number[];
+  count: number;
+  /** Fragmentos distintos que lo causan: un dominio, un comando… */
+  excerpts: string[];
+}
+
+export interface GithubOrigin {
+  owner: string;
+  repo: string;
+  reference: string;
+  commit?: string;
+  path: string;
+}
+
+/** Procedencia de una skill; lo que no se sabe no aparece. */
+export interface Provenance {
+  license?: string;
+  plugin?: string;
+  origin?: GithubOrigin;
+  upstream_sha256?: string;
 }
 
 export interface Risk {
@@ -399,7 +438,7 @@ export interface CleanupProposal {
   changes: FileChange[];
 }
 
-export interface LibrarySkill {
+export interface LibrarySkill extends Provenance {
   name: string;
   description: string;
   scope: Scope;
@@ -409,7 +448,7 @@ export interface LibrarySkill {
   modified: boolean;
 }
 
-export interface QuarantineItem {
+export interface QuarantineItem extends Provenance {
   id: string;
   name: string;
   description: string;
@@ -422,11 +461,22 @@ export interface QuarantineItem {
   attach_to: string | null;
   modified: boolean;
   created_at: number;
+  /** Al aprobarla sustituye a la instalada con el mismo nombre. */
+  replaces?: boolean;
+}
+
+/** Decisión recordada de aprobar una skill. */
+export interface Approval {
+  findings: { rule: string; file: string; sha256: string; severity: Severity }[];
+  reason: string | null;
+  approved_at: number;
 }
 
 export interface LibraryIndex {
   skills: Record<string, LibrarySkill>;
   quarantine: Record<string, QuarantineItem>;
+  /** Por `ámbito/nombre`. */
+  approvals?: Record<string, Approval>;
 }
 
 export type ImportSource =
@@ -440,9 +490,67 @@ export interface ImportOptions {
   on_conflict?: "keep" | "replace";
   rename?: string | null;
   source_label?: string | null;
+  /** Solo calcula el resultado, sin escribir nada. */
+  dry_run?: boolean;
+  /** Skills por nombre o carpeta; vacío, todas. */
+  only?: string[];
+  exclude?: string[];
+  skills_only?: boolean;
+  /** Huella del contenido visto en la vista previa: si el origen cambió, no se importa. */
+  expected_sha256?: string | null;
+}
+
+/** Lo que ejecuta, recibe o puede hacer una pieza de un plugin. */
+export interface PartDetail {
+  kind: string;
+  name: string;
+  lines: string[];
+}
+
+export type ImportAction = "installed" | "quarantined" | "skipped";
+
+/** Skill encontrada en el origen y lo que se hizo (o se haría) con ella. */
+export interface ImportItem {
+  name: string;
+  description: string;
+  path: string;
+  action: ImportAction;
+  reason: string | null;
+  findings: FindingGroup[];
+  license: string | null;
+  plugin: string | null;
+}
+
+export type UpdateState = "current" | "outdated" | "unknown";
+export type UpdateMode = "preview" | "apply" | "discard";
+
+export interface UpdateStatus {
+  name: string;
+  scope: Scope;
+  origin: GithubOrigin;
+  latest: string | null;
+  state: UpdateState;
+  local_changes: boolean;
+  detail: string | null;
+}
+
+export interface UpdateReport {
+  name: string;
+  from: string | null;
+  to: string;
+  action: ImportAction;
+  applied: boolean;
+  local_changes: boolean;
+  changes: FileChange[];
+  findings: FindingGroup[];
+  notes: string[];
 }
 
 export interface ImportReport {
+  dry_run: boolean;
+  items: ImportItem[];
+  details: PartDetail[];
+  content_sha256: string;
   installed: string[];
   quarantined: string[];
   skipped: { name: string; reason: string }[];
@@ -533,6 +641,15 @@ export interface EnvStatus {
   shell_snippet: string;
   requirements: EnvRequirement[];
   unused: string[];
+  commands: CommandRequirement[];
+}
+
+/** Programa que usa la configuración; `path` ausente, no está instalado. */
+export interface CommandRequirement {
+  name: string;
+  required: boolean;
+  used_by: string[];
+  path: string | null;
 }
 
 export type ItemKind = "mcp" | "agent" | "skill" | "hook" | "instructions" | "orchestrator" | "envfile";

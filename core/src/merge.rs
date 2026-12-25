@@ -11,7 +11,7 @@ use std::path::PathBuf;
 
 use crate::layer::{
     Agent, AssistantRule, Delegation, EnvVar, Guarantee, Hook, Layer, Mcp, ModelChoice, Origin,
-    Permission, Provider, Skill,
+    Permission, Privacy, Provider, Skill,
 };
 
 /// Valor acompañado de la capa de la que procede.
@@ -64,6 +64,8 @@ pub struct Effective {
     pub instructions_files: Vec<Sourced<PathBuf>>,
     /// Ajustes y reglas efectivos del asistente de Reins.
     pub assistant: EffectiveAssistant,
+    /// Envíos de los clientes que alguna capa pide apagar.
+    pub privacy: EffectivePrivacy,
     /// Valores personales anulados.
     pub overrides: Vec<Override>,
 }
@@ -203,6 +205,18 @@ pub fn merge(corporate: Option<&Layer>, personal: Option<&Layer>) -> Effective {
     );
     out.env = merge_named("env", &corp.env, &pers.env, |e| &e.name, &mut out.overrides);
     out.assistant = merge_assistant(corp, pers, &mut out.overrides);
+    let asked = |field: fn(&Privacy) -> Option<bool>| {
+        if field(&corp.privacy) == Some(true) {
+            Some(Origin::Corporate)
+        } else {
+            (field(&pers.privacy) == Some(true)).then_some(Origin::Personal)
+        }
+    };
+    out.privacy = EffectivePrivacy {
+        disable_telemetry: asked(|p| p.disable_telemetry),
+        disable_reports: asked(|p| p.disable_reports),
+        disable_nonessential_traffic: asked(|p| p.disable_nonessential_traffic),
+    };
     for (layer, origin) in [(corp, Origin::Corporate), (pers, Origin::Personal)] {
         for file in layer
             .instructions_file
@@ -274,6 +288,17 @@ fn merge_assistant(
             overrides,
         ),
     }
+}
+
+/// Envíos que se apagan y la capa que lo pide; `None`, no se toca.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize)]
+pub struct EffectivePrivacy {
+    /// Métricas de uso.
+    pub disable_telemetry: Option<Origin>,
+    /// Errores y comentarios.
+    pub disable_reports: Option<Origin>,
+    /// Todo el tráfico no esencial (solo Claude Code).
+    pub disable_nonessential_traffic: Option<Origin>,
 }
 
 /// Elige el valor corporativo si existe; si ambos difieren, registra la anulación.

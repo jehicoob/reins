@@ -10,11 +10,23 @@ use std::process::ExitCode;
 use clap::{Parser, Subcommand};
 use reins_core::agent::Cancel;
 use reins_core::layer::{Provider, SecurityLevel};
-use reins_core::library::{ImportOptions, ImportSource, OnConflict, Scope};
+use reins_core::library::{ImportAction, ImportOptions, ImportSource, OnConflict, Scope};
 use reins_core::plan::{OpKind, Plan};
+use reins_core::scan::FindingGroup;
+use reins_core::updates::{Mode, UpdateState};
 use reins_core::validate::{Finding, Level};
 use reins_core::{Paths, Result};
 use reins_core::{bundle, history, library, profile, settings};
+
+// Todo lo que se imprime puede citar contenido ajeno (nombres, notas, diferencias): los
+// caracteres con los que un terminal borraría u ocultaría texto salen escritos a la vista.
+macro_rules! println {
+    () => { std::println!() };
+    ($($arg:tt)*) => { std::println!("{}", reins_core::scan::visible(&format!($($arg)*))) };
+}
+macro_rules! eprintln {
+    ($($arg:tt)*) => { std::eprintln!("{}", reins_core::scan::visible(&format!($($arg)*))) };
+}
 
 /// Configura y gobierna los harnesses de agentes (Claude Code, Codex) desde capas
 /// corporativa y personal.
@@ -281,11 +293,43 @@ enum LibraryCmd {
         /// Importa a la biblioteca corporativa y añade a la política.
         #[arg(long)]
         corporate: bool,
+        /// Muestra qué pasaría con cada skill, sin escribir nada.
+        #[arg(long)]
+        dry_run: bool,
+        /// Importa solo estas skills, por nombre o carpeta (separadas por comas o repetido).
+        #[arg(long, value_delimiter = ',')]
+        only: Vec<String>,
+        /// Deja fuera estas skills, por nombre o carpeta.
+        #[arg(long, value_delimiter = ',')]
+        exclude: Vec<String>,
+        /// No añade los subagentes ni los MCP de los plugins.
+        #[arg(long)]
+        skills_only: bool,
     },
-    /// Aprueba un elemento en cuarentena.
+    /// Comprueba qué skills importadas de GitHub tienen una versión nueva.
+    Outdated,
+    /// Muestra los cambios de la versión nueva de una skill y la instala si se confirma.
+    Update {
+        /// Nombre de la skill.
+        name: String,
+        /// La busca en la biblioteca corporativa.
+        #[arg(long)]
+        corporate: bool,
+        /// Instala sin preguntar.
+        #[arg(long)]
+        yes: bool,
+        /// Acepta perder los cambios propios.
+        #[arg(long)]
+        discard_local: bool,
+    },
+    /// Aprueba uno o varios elementos en cuarentena.
     Approve {
-        /// Identificador de la cuarentena.
-        id: String,
+        /// Identificadores de la cuarentena.
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// Motivo, que se guarda con la decisión.
+        #[arg(long)]
+        reason: Option<String>,
         /// Reemplaza una skill existente con el mismo nombre.
         #[arg(long)]
         replace: bool,
@@ -1051,6 +1095,16 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
                     };
                     let modified = if skill.modified { " (modificada)" } else { "" };
                     println!("  {:<24} {scope}{modified} — {}", skill.name, skill.source);
+                    if let Some(details) = provenance_text(&skill.provenance) {
+                        println!("  {:<24} {details}", "");
+                    }
+                    let approval =
+                        index
+                            .approvals
+                            .get(&format!("{}/{}", scope_id(skill.scope), skill.name));
+                    if let Some(reason) = approval.and_then(|a| a.reason.as_ref()) {
+                        println!("  {:<24} aprobada: {reason}", "");
+                    }
                 }
                 println!("\nCuarentena ({}):", index.quarantine.len());
                 for item in index.quarantine.values() {
@@ -1060,12 +1114,10 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
                         item.findings.len(),
                         item.source
                     );
-                    for f in &item.findings {
-                        println!(
-                            "      [{:?}] {} {}: {}",
-                            f.severity, f.rule, f.file, f.message
-                        );
+                    if let Some(details) = provenance_text(&item.provenance) {
+                        println!("      {details}");
                     }
+                    print_scan(&reins_core::scan::group(&item.findings));
                 }
             }
         }
@@ -1075,6 +1127,10 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
             replace,
             rename,
             corporate,
+            dry_run,
+            only,
+            exclude,
+            skills_only,
         } => {
             let source = if source.starts_with("https://") || source.starts_with("http://") {
                 ImportSource::Url {
@@ -1103,6 +1159,11 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
                 },
                 rename: rename.clone(),
                 source_label: None,
+                dry_run: *dry_run,
+                only: only.clone(),
+                exclude: exclude.clone(),
+                skills_only: *skills_only,
+                expected_sha256: None,
             };
             let report = reins_core::import_skills(paths, &source, &options, &Cancel::default())?;
             if cli.json {
@@ -1111,14 +1172,112 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
                 print_import(&report);
             }
         }
-        LibraryCmd::Approve { id, replace } => {
+        LibraryCmd::Outdated => {
+            let list = reins_core::outdated_skills(paths)?;
+            if cli.json {
+                print_json(&list);
+                return Ok(ExitCode::SUCCESS);
+            }
+            if list.is_empty() {
+                println!("Ninguna skill de la biblioteca tiene un origen de GitHub conocido.");
+            }
+            for status in &list {
+                let state = match status.state {
+                    UpdateState::Current => "al día",
+                    UpdateState::Outdated => "NUEVA",
+                    UpdateState::Unknown => "sin comprobar",
+                };
+                let local = if status.local_changes {
+                    " (con cambios propios)"
+                } else {
+                    ""
+                };
+                println!(
+                    "  {state:<14} {}{local} — {}",
+                    status.name,
+                    status
+                        .detail
+                        .clone()
+                        .unwrap_or_else(|| status.origin.repository())
+                );
+            }
+        }
+        LibraryCmd::Update {
+            name,
+            corporate,
+            yes,
+            discard_local,
+        } => {
+            let scope = if *corporate {
+                Scope::Corporate
+            } else {
+                Scope::Personal
+            };
+            let run = |mode, commit: Option<&str>| {
+                reins_core::update_skill(paths, scope, name, mode, commit, &Cancel::default())
+            };
+            let write = if *discard_local {
+                Mode::Discard
+            } else {
+                Mode::Apply
+            };
+            if cli.json {
+                print_json(&run(if *yes { write } else { Mode::Preview }, None)?);
+                return Ok(ExitCode::SUCCESS);
+            }
+            let preview = run(Mode::Preview, None)?;
+            if preview.action == ImportAction::Skipped {
+                println!("{name} ya está al día.");
+                return Ok(ExitCode::SUCCESS);
+            }
+            print_changes(&preview.changes);
+            println!();
+            print_scan(&preview.findings);
+            for note in &preview.notes {
+                println!("nota: {note}");
+            }
+            if preview.local_changes && !discard_local {
+                println!(
+                    "La copia instalada tiene cambios propios. Para perderlos, repite con --discard-local."
+                );
+                return Ok(ExitCode::SUCCESS);
+            }
+            if *yes || confirm("¿Instalar esta versión?")? {
+                let done = run(write, Some(&preview.to))?;
+                for note in &done.notes {
+                    println!("nota: {note}");
+                }
+                if done.action == ImportAction::Quarantined {
+                    println!("La versión nueva está en cuarentena; la instalada sigue en uso.");
+                } else {
+                    println!("Actualizada: {name}");
+                }
+            }
+        }
+        LibraryCmd::Approve {
+            ids,
+            reason,
+            replace,
+        } => {
             let policy = if *replace {
                 OnConflict::Replace
             } else {
                 OnConflict::Keep
             };
-            let name = library::approve(paths, id, policy)?;
-            println!("Aprobada e instalada: {name}");
+            // Un fallo no impide las demás, pero el código de salida lo refleja.
+            let mut failed = false;
+            for id in ids {
+                match library::approve(paths, id, policy, reason.as_deref()) {
+                    Ok(name) => println!("Aprobada e instalada: {name}"),
+                    Err(err) => {
+                        failed = true;
+                        eprintln!("error: {id}: {err}");
+                    }
+                }
+            }
+            if failed {
+                return Ok(ExitCode::FAILURE);
+            }
         }
         LibraryCmd::Reject { id } => {
             library::reject(paths, id)?;
@@ -1155,17 +1314,7 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
                 return Ok(ExitCode::SUCCESS);
             }
             println!("{}", proposal.explanation);
-            for change in &proposal.changes {
-                println!("\n--- {}", change.path);
-                for line in &change.diff {
-                    let mark = match line.kind {
-                        reins_core::diff::LineKind::Added => "+",
-                        reins_core::diff::LineKind::Removed => "-",
-                        reins_core::diff::LineKind::Same => " ",
-                    };
-                    println!("{mark} {}", line.text);
-                }
-            }
+            print_changes(&proposal.changes);
             if *yes || confirm("\n¿Aplicar esta limpieza a la copia en cuarentena?")? {
                 let security = reins_core::security(paths)?;
                 let item = library::accept_cleanup(paths, id, &security)?;
@@ -1302,6 +1451,17 @@ fn run_env(cli: &Cli, paths: &Paths, cmd: &EnvCmd) -> Result<ExitCode> {
                 let kind = if r.pattern { " (patrón)" } else { "" };
                 println!("  {state:<9} {}{kind} — {}", r.name, r.used_by.join(", "));
             }
+            if !status.commands.is_empty() {
+                println!("\nProgramas:");
+            }
+            for c in &status.commands {
+                let state = match (&c.path, c.required) {
+                    (Some(_), _) => "instalado",
+                    (None, true) => "FALTA",
+                    (None, false) => "no está",
+                };
+                println!("  {state:<9} {} — {}", c.name, c.used_by.join(", "));
+            }
             if !status.unused.is_empty() {
                 println!(
                     "\nEn el almacén sin uso declarado: {}",
@@ -1423,7 +1583,105 @@ fn run_adopt(
     Ok(ExitCode::SUCCESS)
 }
 
+/// Hallazgos agrupados, uno por línea.
+fn print_scan(groups: &[FindingGroup]) {
+    for g in groups {
+        let mark = if g.accepted { " (ya aceptado)" } else { "" };
+        let lines = match g.lines.as_slice() {
+            [] => String::new(),
+            [one] => format!(":{one}"),
+            [first, ..] => format!(":{first} y {} más", g.count - 1),
+        };
+        println!(
+            "      [{:?}] {} {}{lines}: {}{mark}",
+            g.severity, g.rule, g.file, g.message
+        );
+        if !g.excerpts.is_empty() {
+            println!("          {}", g.excerpts.join(" · "));
+        }
+    }
+}
+
+/// Diferencias de unos archivos, línea a línea.
+fn print_changes(changes: &[reins_core::ai::FileChange]) {
+    for change in changes {
+        println!("\n--- {}", change.path);
+        if change.diff.is_empty() {
+            println!("(demasiado grande para mostrar la diferencia)");
+        }
+        for line in &change.diff {
+            let mark = match line.kind {
+                reins_core::diff::LineKind::Added => "+",
+                reins_core::diff::LineKind::Removed => "-",
+                reins_core::diff::LineKind::Same => " ",
+            };
+            println!("{mark} {}", line.text);
+        }
+    }
+}
+
+fn scope_id(scope: Scope) -> &'static str {
+    match scope {
+        Scope::Personal => "personal",
+        Scope::Corporate => "corporate",
+    }
+}
+
+/// Licencia, plugin y commit de una skill, si se sabe algo.
+fn provenance_text(p: &library::Provenance) -> Option<String> {
+    let commit = p.origin.as_ref().and_then(|o| {
+        let commit = o.commit.as_deref()?.get(..7)?;
+        Some(format!("{}@{commit}", o.repository()))
+    });
+    let parts: Vec<String> = [
+        p.license.as_ref().map(|l| format!("licencia {l}")),
+        p.plugin.as_ref().map(|n| format!("plugin {n}")),
+        commit,
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    (!parts.is_empty()).then(|| parts.join(" · "))
+}
+
+/// Qué ejecuta, a dónde se conecta y qué puede hacer cada pieza de un plugin.
+fn print_details(details: &[library::PartDetail]) {
+    for part in details {
+        println!("  {} {}:", part.kind, part.name);
+        for line in &part.lines {
+            println!("      {line}");
+        }
+    }
+}
+
 fn print_import(report: &library::ImportReport) {
+    if report.dry_run {
+        println!("Vista previa: no se ha escrito nada.\n");
+        for item in &report.items {
+            let action = match item.action {
+                ImportAction::Installed => "se instalaría",
+                ImportAction::Quarantined => "cuarentena",
+                ImportAction::Skipped => "se omitiría",
+            };
+            let license = item.license.as_deref().unwrap_or("sin licencia");
+            println!("  {action:<14} {} ({license}) — {}", item.name, item.path);
+            if let Some(reason) = &item.reason {
+                println!("      {reason}");
+            }
+            print_scan(&item.findings);
+        }
+        for name in &report.agents_added {
+            println!("  se añadiría    subagente {name}");
+        }
+        for name in &report.mcp_added {
+            println!("  se añadiría    MCP {name}");
+        }
+        print_details(&report.details);
+        for note in &report.notes {
+            println!("nota:          {note}");
+        }
+        return;
+    }
     for name in &report.installed {
         println!("instalada:     {name}");
     }
@@ -1439,6 +1697,7 @@ fn print_import(report: &library::ImportReport) {
     for name in &report.mcp_added {
         println!("MCP:           {name}");
     }
+    print_details(&report.details);
     for note in &report.notes {
         println!("nota:          {note}");
     }
@@ -1486,7 +1745,8 @@ fn print_bundle_import(cli: &Cli, report: &bundle::BundleImport) {
 /// Imprime un valor como JSON legible.
 fn print_json<T: serde::Serialize>(value: &T) {
     match serde_json::to_string_pretty(value) {
-        Ok(text) => println!("{text}"),
+        // JSON ya escapa los de control, y otro formato lo rompería.
+        Ok(text) => std::println!("{text}"),
         Err(err) => eprintln!("error: no se pudo serializar: {err}"),
     }
 }

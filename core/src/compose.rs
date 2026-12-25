@@ -15,7 +15,7 @@ use crate::catalog::Catalog;
 use crate::error::{Error, Result};
 use crate::layer::{
     AssistantSettings, CodexFallback, Contract, Delegation, Effort, EnvVar, Layer, Meta,
-    ModelChoice, Provider, SecurityPolicy, Skill,
+    ModelChoice, Privacy, Provider, SecurityPolicy, Skill,
 };
 
 /// Prefijo de las notas de piezas que faltan (la validación las trata como errores).
@@ -52,6 +52,9 @@ pub struct Composition {
     /// Ajustes y reglas del asistente.
     #[serde(default, skip_serializing_if = "AssistantSettings::is_empty")]
     pub assistant: AssistantSettings,
+    /// Datos que los clientes envían a sus fabricantes.
+    #[serde(default, skip_serializing_if = "Privacy::is_empty")]
+    pub privacy: Privacy,
 }
 
 /// Lo que recibe el orquestador.
@@ -332,6 +335,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
         security: comp.security.clone(),
         env: comp.env.clone(),
         assistant: comp.assistant.clone(),
+        privacy: comp.privacy.clone(),
         ..Default::default()
     };
     let broken = |what: &str, name: &str, notes: &mut Vec<String>| {
@@ -515,6 +519,7 @@ pub fn decompose(
         security: layer.security.clone(),
         env: layer.env.clone(),
         assistant: layer.assistant.clone(),
+        privacy: layer.privacy.clone(),
         ..Default::default()
     };
     comp.orchestrator.models = layer.orchestrator.clone();

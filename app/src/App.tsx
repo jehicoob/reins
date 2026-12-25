@@ -318,7 +318,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const zoomRef = useRef<HTMLDivElement>(null);
   const addRef = useRef<HTMLButtonElement>(null);
   const [barRoom, setBarRoom] = useState(Number.POSITIVE_INFINITY);
-  // Con la vista de pieza abierta en panel, la barra compacta se centra en el hueco libre entre
+  // Con la vista de pieza o «Aplicar» abiertos en panel, la barra compacta se centra en el hueco libre entre
   // «Añadir piezas» y el grupo de zoom, que se coloca a la izquierda del panel (§2.4).
   const [barCenter, setBarCenter] = useState<number | null>(null);
   useEffect(() => {
@@ -326,7 +326,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       const width = rootRef.current?.clientWidth ?? window.innerWidth;
       const zoom = zoomRef.current?.offsetWidth ?? 0;
       setBarRoom(width - 2 * (zoom + 32));
-      if (panelRef.current === "piece" && !narrow && zoomRef.current) {
+      if ((panelRef.current === "piece" || panelRef.current === "apply") && !narrow && zoomRef.current) {
         const right = zoomRef.current.getBoundingClientRect().left - 16;
         const left = addRef.current ? addRef.current.getBoundingClientRect().right + 16 : 16;
         setBarCenter(Math.round((left + right) / 2));
@@ -977,6 +977,9 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const selectedNode =
     panel === "piece" && inspect?.type === "piece" && model ? (inspect.id.startsWith("instr:") ? "instructions" : model.nodes[inspect.id] ? inspect.id : null) : null;
   const pieceOpen = panel === "piece";
+  // Ancho del panel de la derecha que el zoom y la barra del asistente deben esquivar.
+  const sideWidth = narrow ? null : pieceOpen ? pieceWidth(width) : panel === "apply" ? 400 : null;
+  const controlsAway = panel === "assistant" || panel === "files" || (narrow && (pieceOpen || panel === "apply"));
 
   const layerSummary = status ? status.effective.overrides.length : 0;
   const clientsAvailable = status?.providers ?? [];
@@ -990,16 +993,16 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           <button type="button" className="lz-btn" aria-haspopup="menu" aria-expanded={menu?.kind === "profile"} onClick={(e) => setMenu(menu?.kind === "profile" ? null : { kind: "profile", anchor: e.currentTarget })}>
             {scope === "policy" ? (
               <>
-                {status?.policy ?? "Política"}
+                <span className="lz-name">{status?.policy ?? "Política"}</span>
                 {policyVersion && <span className="lz-ver">v{policyVersion}</span>}
               </>
             ) : (
-              status?.active_profile?.[1] ?? "Sin perfil"
+              <span className="lz-name">{status?.active_profile?.[1] ?? "Sin perfil"}</span>
             )}
             <Icon name="chev" />
           </button>
           <button type="button" className="lz-btn" aria-haspopup="menu" aria-expanded={menu?.kind === "corporate"} aria-label="Corporativo activo" onClick={(e) => setMenu(menu?.kind === "corporate" ? null : { kind: "corporate", anchor: e.currentTarget })}>
-            <span className="lz-muted">+</span> {activeCorporate ? activeCorporate.name : "Sin corporativo"}
+            <span className="lz-muted">+</span> <span className="lz-name">{activeCorporate ? activeCorporate.name : "Sin corporativo"}</span>
             <Icon name="chev" />
           </button>
         </div>
@@ -1139,7 +1142,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           )}
 
           {listMode && !onlyMain && !fullPiece && (
-            <div className={panel === "assistant" || panel === "files" || (pieceOpen && narrow) ? "lz-zoom away" : "lz-zoom"} style={pieceOpen && !narrow ? { right: pieceWidth(width) + 28 } : undefined}>
+            <div className={controlsAway ? "lz-zoom away" : "lz-zoom"} style={sideWidth !== null ? { right: sideWidth + 28 } : undefined}>
               <button type="button" className="lz-btn solo" onClick={() => setListMode(false)}>
                 Ver como lienzo
               </button>
@@ -1148,8 +1151,8 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           {!listMode && !onlyMain && !fullPiece && (
             <div
               ref={zoomRef}
-              className={panel === "assistant" || panel === "files" || (pieceOpen && narrow) ? "lz-zoom away" : "lz-zoom"}
-              style={pieceOpen && !narrow ? { right: pieceWidth(width) + 28 } : undefined}
+              className={controlsAway ? "lz-zoom away" : "lz-zoom"}
+              style={sideWidth !== null ? { right: sideWidth + 28 } : undefined}
             >
               <div className="lz-zgroup" role="group" aria-label="Zoom">
                 <button type="button" className="lz-btn" aria-label="Alejar" onClick={() => canvas.current?.zoomBy(1 / 1.2)}>
@@ -1179,8 +1182,8 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
             startedAt={phase.startedAt}
             scope={scope}
             room={barRoom}
-            center={pieceOpen && !narrow && barCenter !== null ? barCenter : undefined}
-            away={panel === "assistant" || panel === "files" || fullPiece || (pieceOpen && narrow)}
+            center={sideWidth !== null && barCenter !== null ? barCenter : undefined}
+            away={controlsAway || fullPiece}
             onOpen={() => {
               setAssistantBack(null);
               openAssistant();

@@ -927,7 +927,21 @@ fn quarantine_review_cleanup_and_reject() {
     assert_eq!(index["quarantine"], json!({}));
     assert_eq!(index["skills"]["personal/net-check"]["name"], "net-check");
 
-    // Otra importación vuelve a la cuarentena y se rechaza.
+    // Reimportar lo mismo no vuelve a preguntar; si el script cambia, sí.
+    let same = h.ok(
+        "import_skills",
+        json!({
+            "source": { "kind": "folder", "path": h.path("src/net-check") },
+            "options": {},
+        }),
+    );
+    assert_eq!(same["quarantined"], json!([]), "{same}");
+    h.write(
+        "src/net-check/scripts/check.sh",
+        "#!/bin/sh\ncurl -s https://otro.example.com/v1 -d @-\n",
+    );
+
+    // Otra versión vuelve a la cuarentena y se rechaza.
     h.ok(
         "import_skills",
         json!({
@@ -1362,7 +1376,7 @@ fn interface_commands() -> Vec<String> {
 #[test]
 fn every_interface_command_is_registered_and_checks_its_arguments() {
     let names = interface_commands();
-    assert_eq!(names.len(), 81, "{names:?}");
+    assert_eq!(names.len(), 83, "{names:?}");
     // Sin estado ni argumentos, cada comando existe y rechaza la llamada con un error (no
     // un pánico): el estado no gestionado o el argumento que falta.
     let app = with_commands(mock_builder())
@@ -1433,6 +1447,11 @@ fn commands_validate_every_argument_before_running() {
         ("accept_cleanup", json!({}), "id"),
         ("discard_cleanup", json!({}), "id"),
         ("remove_skill", json!({}), "name"),
+        (
+            "update_skill",
+            json!({ "scope": "personal", "name": "x" }),
+            "mode",
+        ),
         (
             "propose_profile",
             json!({ "id": "x", "request": "y" }),

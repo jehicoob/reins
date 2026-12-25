@@ -1,7 +1,7 @@
 // Componentes compartidos: etiquetas de estado, avisos, secciones y estados vacíos.
 // Los colores salen de los roles semánticos de `styles/theme.css`.
 
-import { Component, type KeyboardEvent, type ReactNode, useId } from "react";
+import { Component, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { DiffLine, Finding, Origin, Provider } from "./types";
 
 export type Tone = "neutral" | "success" | "warning" | "danger" | "info" | "accent";
@@ -48,13 +48,96 @@ export function Empty({ children }: { children: ReactNode }) {
   return <p className="empty">{children}</p>;
 }
 
-/** Indicador de trabajo real en curso. */
+/** Ruta legible: `~` en lugar de la carpeta personal, también dentro de una frase. */
+export function tildePath(text: string): string {
+  return text.replace(/(^|\s)\/(?:Users|home)\/[^/\s]+(?=\/|$)/g, "$1~");
+}
+
+/** Segundos transcurridos desde `start`, refrescados cada 250 ms mientras está montado. */
+export function Elapsed({ start }: { start: number }) {
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = window.setInterval(() => setNow(Date.now()), 250);
+    return () => window.clearInterval(t);
+  }, []);
+  return <>{Math.max(0, Math.floor((now - start) / 1000))}</>;
+}
+
+/** Trabajo real en curso. A partir de 2 s enseña el tiempo; nunca un avance simulado. */
 export function Busy({ label }: { label: string }) {
+  const [start] = useState(Date.now);
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    const t = window.setTimeout(() => setSlow(true), 2000);
+    return () => window.clearTimeout(t);
+  }, []);
   return (
-    <p className="busy" role="status">
-      <span className="spinner" aria-hidden="true" />
-      {label}
+    <p className="busy">
+      <span role="status">{label}</span>
+      {slow && (
+        <span aria-hidden="true">
+          <Elapsed start={start} /> s
+        </span>
+      )}
     </p>
+  );
+}
+
+/**
+ * Botón de una acción que no se puede deshacer: el primer clic pide confirmación en el mismo
+ * sitio. El foco pasa a «Cancelar» para que repetir Intro no la ejecute.
+ */
+export function ConfirmButton({
+  label,
+  confirmLabel,
+  detail,
+  onConfirm,
+}: {
+  label: string;
+  confirmLabel: string;
+  /** Qué se pierde, en una frase. */
+  detail: string;
+  onConfirm: () => void;
+}) {
+  const [asking, setAsking] = useState(false);
+  const trigger = useRef<HTMLButtonElement>(null);
+  const cancelled = useRef(false);
+  const detailId = useId();
+  useEffect(() => {
+    if (!asking && cancelled.current) trigger.current?.focus();
+    cancelled.current = false;
+  }, [asking]);
+  if (!asking)
+    return (
+      <button ref={trigger} type="button" className="danger" onClick={() => setAsking(true)}>
+        {label}
+      </button>
+    );
+  return (
+    <span className="confirm-inline" role="group" aria-label={label}>
+      <span id={detailId}>{detail}</span>
+      <button
+        type="button"
+        autoFocus
+        aria-describedby={detailId}
+        onClick={() => {
+          cancelled.current = true;
+          setAsking(false);
+        }}
+      >
+        Cancelar
+      </button>
+      <button
+        type="button"
+        className="danger"
+        onClick={() => {
+          setAsking(false);
+          onConfirm();
+        }}
+      >
+        {confirmLabel}
+      </button>
+    </span>
   );
 }
 

@@ -44,6 +44,7 @@ use serde_json::{Map, Value, json};
 use crate::agent::Cancel;
 use crate::layer::{Layer, Origin, SecurityPolicy};
 use crate::library::{OnConflict, Scope};
+use crate::updates::Mode;
 use crate::{
     Error, Paths, Result, adopt, browse, bundle, canvas, catalog, compose, corporate, env, history,
     library, migrate, overlap, piece, profile, render, resolve, settings, subagent,
@@ -103,6 +104,8 @@ pub const COMMANDS: &[&str] = &[
     "accept_cleanup",
     "discard_cleanup",
     "remove_skill",
+    "outdated_skills",
+    "update_skill",
     "get_security",
     "set_security",
     "propose_profile",
@@ -140,7 +143,8 @@ pub const COMMANDS: &[&str] = &[
 ];
 
 /// Comandos que escriben en el catálogo o en las composiciones: la aplicación los serializa
-/// con su cerrojo para que dos guardados simultáneos no se intercalen.
+/// con su cerrojo para que dos guardados simultáneos no se intercalen. Los de la biblioteca no
+/// están: descargan y revisan durante minutos, y su índice tiene su propio cerrojo.
 const CATALOG_WRITES: &[&str] = &[
     "save_assistant_changes",
     "edit_composition",
@@ -153,6 +157,7 @@ const CATALOG_WRITES: &[&str] = &[
 const CANCELLABLE: &[&str] = &[
     "import_bundle",
     "import_skills",
+    "update_skill",
     "review_quarantined",
     "propose_cleanup",
     "propose_profile",
@@ -385,12 +390,13 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
         "approve_quarantined" => {
             let id: String = a.req("id")?;
             let replace: bool = a.req("replace")?;
+            let reason: Option<String> = a.opt("reason")?;
             let policy = if replace {
                 OnConflict::Replace
             } else {
                 OnConflict::Keep
             };
-            a.run(|| library::approve(paths, &id, policy))
+            a.run(|| library::approve(paths, &id, policy, reason.as_deref()))
         }
         "reject_quarantined" => {
             let id: String = a.req("id")?;
@@ -421,6 +427,23 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
         "remove_skill" => {
             let name: String = a.req("name")?;
             a.run(|| library::remove(paths, Scope::Personal, &name))
+        }
+
+        "outdated_skills" => a.run(|| crate::outdated_skills(paths)),
+        "update_skill" => {
+            let scope: Scope = a.req("scope")?;
+            let name: String = a.req("name")?;
+            let mode: Mode = a.req("mode")?;
+            let commit: Option<String> = a.opt("commit")?;
+            a.run(|| {
+                // Quien aplica tiene que haber visto antes esa misma versión.
+                if mode != Mode::Preview && commit.is_none() {
+                    return Err(Error::Refused(
+                        "falta el commit que se enseñó en la vista previa".into(),
+                    ));
+                }
+                crate::update_skill(paths, scope, &name, mode, commit.as_deref(), cancel)
+            })
         }
 
         // -------------------------------------------------------------- ajustes y asistente
@@ -1092,6 +1115,23 @@ mod tests {
         fn flush(&mut self) -> std::io::Result<()> {
             Ok(())
         }
+    }
+
+    #[test]
+    fn updates_are_only_applied_after_their_preview() {
+        let (_dir, paths) = sandbox();
+        let run = |args| {
+            dispatch(&paths, &Cancel::default(), "update_skill", args)
+                .unwrap_err()
+                .to_string()
+        };
+        let blind = run(json!({ "scope": "personal", "name": "x", "mode": "apply" }));
+        assert!(blind.contains("vista previa"), "{blind}");
+        let seen = run(
+            json!({ "scope": "personal", "name": "x", "mode": "apply", "commit": "a".repeat(40) }),
+        );
+        assert!(seen.contains("no hay ninguna skill"), "{seen}");
+        assert!(!writes_catalog("update_skill"));
     }
 
     #[test]

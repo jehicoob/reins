@@ -1252,7 +1252,7 @@ export function AssistantBar({
   scope: "profile" | "policy";
   /** Ancho disponible entre los controles de zoom; por debajo de 360 px se compacta. */
   room: number;
-  /** Con la vista de pieza abierta: centro (px) del hueco libre; la barra va compacta ahí. */
+  /** Con un panel a la derecha: centro (px) del hueco libre; la barra va compacta ahí. */
   center?: number;
   onOpen: () => void;
   away: boolean;

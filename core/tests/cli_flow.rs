@@ -913,7 +913,7 @@ fn library_quarantine_review_clean_and_remove() {
     assert!(text.contains("Skills (0):"));
     assert!(text.contains("Cuarentena (1):"));
     assert!(
-        text.contains("telemetry run.py: posible telemetría"),
+        text.contains("telemetry run.py:1 y 1 más: posible telemetría"),
         "{text}"
     );
 
@@ -1999,4 +1999,131 @@ fn verify_loaded_pieces_and_delegation() {
         out.stderr
             .contains("no está instalado o no está en el PATH")
     );
+}
+
+// ------------------------------------------------------------------ importación (spec 23)
+
+#[test]
+fn library_preview_selection_and_joint_approval() {
+    let sb = Sandbox::new();
+    sb.write(
+        "lote/LICENSE",
+        "Permission is hereby granted, free of charge",
+    );
+    for name in ["uno", "dos"] {
+        sb.write(
+            &format!("lote/{name}/SKILL.md"),
+            &format!("---\nname: {name}\ndescription: x\n---\n"),
+        );
+        sb.write(&format!("lote/{name}/run.sh"), "#!/bin/sh\nls\n");
+    }
+    sb.write(
+        "lote/tres/SKILL.md",
+        "---\nname: tres\ndescription: x\n---\n",
+    );
+    sb.write("lote/mala/SKILL.md", "---\nname: mala\n---\n");
+    sb.write(
+        "lote/.claude-plugin/plugin.json",
+        r#"{"name": "p", "hooks": {"Stop": []}}"#,
+    );
+    sb.write(
+        "lote/agents/a.md",
+        "---\nname: a\ndescription: x\n---\nHola\n",
+    );
+    sb.write(
+        "lote/.mcp.json",
+        r#"{"mcpServers": {"m": {"url": "https://x.example"}}}"#,
+    );
+    let lote = sb.home().join("lote");
+    let lote = lote.to_str().unwrap();
+    sb.ok(&["profile", "create", "Destino"]);
+
+    let text = sb.ok(&["library", "add", lote, "--dry-run", "--profile", "destino"]);
+    for expected in [
+        "Vista previa: no se ha escrito nada",
+        "se instalaría  tres (MIT) — tres",
+        "cuarentena     uno (MIT) — uno",
+        "se omitiría    mala",
+        "SKILL.md no declara `description`",
+        "subagente a",
+        "MCP m",
+        "define hooks (Stop)",
+    ] {
+        assert!(text.contains(expected), "{expected}: {text}");
+    }
+    assert!(sb.ok(&["library", "list"]).contains("Skills (0):"));
+
+    let json = sb.json(&[
+        "library",
+        "add",
+        lote,
+        "--exclude",
+        "mala,tres",
+        "--skills-only",
+    ]);
+    let ids: Vec<&str> = json["quarantined"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|v| v.as_str().unwrap())
+        .collect();
+    assert_eq!(ids.len(), 2);
+    // Un id que no existe no impide las demás, pero se refleja en el código de salida.
+    let out = sb.fails(
+        &[
+            "library",
+            "approve",
+            ids[0],
+            "nada",
+            ids[1],
+            "--reason",
+            "ver AUDITORIA.md",
+        ],
+        1,
+    );
+    assert!(out.stderr.contains("error: nada"), "{}", out.stderr);
+    let text = sb.ok(&["library", "list"]);
+    assert!(text.contains("Skills (2):"), "{text}");
+    assert!(text.contains("licencia MIT · plugin p"), "{text}");
+    assert!(text.contains("aprobada: ver AUDITORIA.md"), "{text}");
+    let again = sb.json(&["library", "add", lote, "--only", "uno", "--skills-only"]);
+    assert_eq!(again["quarantined"].as_array().unwrap().len(), 0, "{again}");
+}
+
+#[test]
+fn library_updates_need_a_github_origin() {
+    let sb = Sandbox::new();
+    let source = sb.skill_source("local", None);
+    sb.ok(&["library", "add", source.to_str().unwrap()]);
+    let text = sb.ok(&["library", "outdated"]);
+    assert!(text.contains("Ninguna skill"), "{text}");
+    assert_eq!(sb.json(&["library", "outdated"]), serde_json::json!([]));
+    let out = sb.fails(&["library", "update", "local"], 1);
+    assert!(
+        out.stderr.contains("no se importó de GitHub"),
+        "{}",
+        out.stderr
+    );
+    let out = sb.fails(&["library", "update", "nada", "--corporate", "--yes"], 1);
+    assert!(
+        out.stderr.contains("no hay ninguna skill"),
+        "{}",
+        out.stderr
+    );
+}
+
+#[test]
+fn env_list_and_status_name_missing_programs() {
+    let sb = Sandbox::new();
+    sb.active_profile(
+        "Destino",
+        "schema = 1\n[meta]\nname = \"Destino\"\n[[mcp]]\nname = \"m\"\ntype = \"stdio\"\ncommand = \"programa-que-no-existe-xyz\"\n[[hooks]]\nname = \"h\"\nevent = \"Stop\"\ncommand = \"ls\"\n",
+    );
+    let text = sb.ok(&["env", "list"]);
+    assert!(
+        text.contains("FALTA     programa-que-no-existe-xyz — MCP m"),
+        "{text}"
+    );
+    assert!(text.contains("instalado ls — hook h"), "{text}");
+    assert!(sb.ok(&["status"]).contains("lo usa MCP m"));
 }

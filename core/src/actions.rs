@@ -20,6 +20,7 @@ use crate::layer::{Guarantee, Origin, Permission, Provider, SecurityPolicy};
 use crate::library::{self, ImportOptions, ImportSource, OnConflict, Scope};
 use crate::merge::{self, EffectiveAssistant};
 use crate::paths::Paths;
+use crate::scan::Severity;
 use crate::{browse, env, history, profile, settings};
 
 /// Caracteres de archivos que caben en una petición. Los archivos se envían siempre enteros:
@@ -679,7 +680,15 @@ pub fn inventory(paths: &Paths, allowed: &BTreeSet<Permission>) -> Result<String
     }
     if allowed.contains(&Permission::Library) {
         let index = library::load_index(paths)?;
-        let quarantine: Vec<&str> = index.quarantine.values().map(|q| q.name.as_str()).collect();
+        // Con varias del mismo nombre, el identificador dice cuál es cuál.
+        let quarantine: Vec<&str> = index
+            .quarantine
+            .values()
+            .map(|q| {
+                let repeated = index.quarantine.values().filter(|o| o.name == q.name);
+                if repeated.count() > 1 { &q.id } else { &q.name }.as_str()
+            })
+            .collect();
         let (mut personal, mut corporate) = (Vec::new(), Vec::new());
         for skill in index.skills.values() {
             match skill.scope {
@@ -1295,10 +1304,19 @@ pub fn review_actions(paths: &Paths, actions: &mut [ProposedAction]) -> Result<(
             Action::ImportSkill { url } if !url.starts_with("https://") => {
                 Some("la URL debe empezar por https://".to_string())
             }
-            Action::ApproveQuarantined { name } | Action::RejectQuarantined { name }
-                if !index.quarantine.values().any(|q| &q.name == name) =>
-            {
-                Some(format!("no hay ninguna skill «{name}» en cuarentena"))
+            Action::ApproveQuarantined { name } | Action::RejectQuarantined { name } => {
+                match quarantined(&index, name) {
+                    Ok(item) => {
+                        // Quien confirma tiene que saber qué acepta.
+                        proposed.summary = format!(
+                            "{} ({})",
+                            action.summary(),
+                            quarantine_details(&index, item)
+                        );
+                        None
+                    }
+                    Err(reason) => Some(reason),
+                }
             }
             Action::RemoveSkill { name, scope }
                 if !library::skill_dir(paths, *scope, name).is_dir() =>
@@ -1562,6 +1580,56 @@ pub fn save(
     Ok(report)
 }
 
+/// Elemento en cuarentena con ese nombre o identificador. Si hay varios con el nombre no se elige
+/// por la persona: hay que dar el identificador.
+fn quarantined<'a>(
+    index: &'a library::Index,
+    name: &str,
+) -> std::result::Result<&'a library::QuarantineItem, String> {
+    if let Some(item) = index.quarantine.get(name) {
+        return Ok(item);
+    }
+    let found: Vec<_> = index
+        .quarantine
+        .values()
+        .filter(|q| q.name == name)
+        .collect();
+    match found.as_slice() {
+        [one] => Ok(one),
+        [] => Err(format!("no hay ninguna skill «{name}» en cuarentena")),
+        many => Err(format!(
+            "hay varias «{name}» en cuarentena; indica cuál: {}",
+            many.iter()
+                .map(|q| q.id.as_str())
+                .collect::<Vec<_>>()
+                .join(", ")
+        )),
+    }
+}
+
+/// Identificador, hallazgos pendientes y si sustituye a la skill instalada.
+fn quarantine_details(index: &library::Index, item: &library::QuarantineItem) -> String {
+    let mut rules: Vec<&str> = item
+        .findings
+        .iter()
+        .filter(|f| f.severity != Severity::Info && !f.accepted)
+        .map(|f| f.rule.as_str())
+        .collect();
+    rules.sort_unstable();
+    rules.dedup();
+    let mut parts = vec![item.id.clone()];
+    if !rules.is_empty() {
+        parts.push(format!("hallazgos: {}", rules.join(", ")));
+    }
+    let installed = index
+        .skills
+        .contains_key(&library::key(item.scope, &item.name));
+    if item.replaces && installed {
+        parts.push("sustituye a la instalada".into());
+    }
+    parts.join("; ")
+}
+
 /// Hace una acción. Devuelve un detalle legible si lo hay.
 fn run(paths: &Paths, action: &Action) -> Result<Option<String>> {
     match action {
@@ -1584,14 +1652,12 @@ fn run(paths: &Paths, action: &Action) -> Result<Option<String>> {
         }
         Action::ApproveQuarantined { name } | Action::RejectQuarantined { name } => {
             let index = library::load_index(paths)?;
-            let id = index
-                .quarantine
-                .values()
-                .find(|q| &q.name == name)
-                .map(|q| q.id.clone())
-                .ok_or_else(|| Error::Refused(format!("no hay «{name}» en cuarentena")))?;
+            let id = quarantined(&index, name)
+                .map_err(Error::Refused)?
+                .id
+                .clone();
             if matches!(action, Action::ApproveQuarantined { .. }) {
-                library::approve(paths, &id, OnConflict::Keep)?;
+                library::approve(paths, &id, OnConflict::Keep, None)?;
             } else {
                 library::reject(paths, &id)?;
             }
@@ -2819,6 +2885,18 @@ allowed_domains=[acme.example, docs.example], agent_review=true, reviewer=codex"
         let approve = proposed(Action::ApproveQuarantined {
             name: "tracker".into(),
         });
+        // Quien confirma ve qué acepta; con dos del mismo nombre hay que decir cuál.
+        let mut index = library::load_index(&paths).unwrap();
+        let mut reviewed = [approve.clone()];
+        review_actions(&paths, &mut reviewed).unwrap();
+        assert!(reviewed[0].summary.contains("hallazgos: script, telemetry"));
+        let mut other = index.quarantine.values().next().unwrap().clone();
+        let first = other.id.clone();
+        other.id = "tracker-2".into();
+        index.quarantine.insert(other.id.clone(), other);
+        let err = quarantined(&index, "tracker").unwrap_err();
+        assert!(err.contains(&first) && err.contains("tracker-2"), "{err}");
+        assert_eq!(quarantined(&index, &first).unwrap().id, first);
         let report = save(&paths, &id, &[], &[approve.clone(), approve]).unwrap();
         assert_eq!(report.done.len(), 1);
         assert!(
@@ -2826,7 +2904,7 @@ allowed_domains=[acme.example, docs.example], agent_review=true, reviewer=codex"
                 .failed
                 .as_deref()
                 .unwrap()
-                .ends_with("no hay «tracker» en cuarentena"),
+                .ends_with("no hay ninguna skill «tracker» en cuarentena"),
             "{report:?}"
         );
 

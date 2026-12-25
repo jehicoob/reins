@@ -173,7 +173,7 @@ barra del asistente (640 × 52 px, a 24 px del borde). Abajo a la derecha, zoom 
 | Menú | `Menu` (`pickers.tsx`) | Elementos, radio, casilla, separador, cabecera, atajo | Extender (flechas, separadores, colocación) |
 | Segmentado | `Segmented` (`pickers.tsx`) | Filtro de cliente, agente, apariencia | Variante `toolbar` |
 | Campos | `TextField`, `SelectField` (`components.tsx`) | Error y ayuda con `aria-describedby` | Restilar |
-| Pestañas | `Tabs` (`components.tsx`) | Hojas Historial y Clientes y avisos | Restilar |
+| Pestañas | `Tabs` (`components.tsx`) | Hojas Historial, Clientes y avisos y Biblioteca | Restilar |
 | Diferencias | `DiffView` (`components.tsx`) | Plegado de contexto | Restilar con `--add-bg`/`--del-bg` |
 | Código | `CodeView` (`markdown.tsx`) | Números de línea | Extender con capas y marcas por línea |
 | Origen de un valor | `Resolved`, `ChainStep` (`pickers.tsx`) | «¿De dónde sale?» | Componer en `OriginChain` |
@@ -254,7 +254,8 @@ Sin View Transitions en esta versión.
 | Propuesta en el lienzo | Nodos: escala .96 → 1 + opacidad; aristas de conflicto: trazado (`stroke-dashoffset` sobre máscara); etiquetas de conflicto con 400 ms de retraso | 220 ms + 400 ms; etiquetas 160 ms | Todo dibujado de golpe |
 | Lectura del asistente (cuando el núcleo emita pasos) | Anillo de acento: opacidad 0 → 1 → 0, una vez, escalonado 80 ms, máx. 8 nodos | 600 ms por nodo | Etiqueta fija «leído» mientras dura el paso |
 | Cajón de archivos | `translateY(100%)` → 0 | 280 ms salida | Aparece |
-| Hojas | Entrada: `translateY(8px)` → 0 + opacidad (`@starting-style`); salida por WAAPI y `close()` al terminar | 220 ms · 180 ms | Directo |
+| Hojas | Entrada: `translateY(8px)` → 0 + opacidad. Sin animación de salida: se cierran al instante | 220 ms | Directo |
+| Botón al pulsar | Escala 1 → .97 (`:active`) | 120 ms salida | Sin escala |
 | Capas | Fundido de las líneas del nodo y de la barra de Capas | 200 ms | Directo |
 | Entrada de nodos tras adoptar o cargar | Por filas, escala .96 → 1 + opacidad, escalonado 40 ms | 220 ms | Directo |
 | **Momento: el nodo confirma** | Borde de discontinuo a continuo; anillo `--ok` de opacidad 1 → 0 | 600 ms `--ease-out` | Borde continuo final, sin relevo |
@@ -333,7 +334,7 @@ Evitar:
 | «Ir a…» | `⌘P`, separado del asistente (`⌘K`) |
 | Barra de título | Nativa por ahora; superpuesta aplazada |
 | Posiciones del lienzo | En el núcleo, junto a cada perfil (`docs/spec/16-lienzo.md`), no en `localStorage`: sobreviven a reinstalar la aplicación |
-| Pasada de `distill` por cada hoja de gestión (Biblioteca, Editor, Perfiles) | Aplazada; no puede quitar requisitos |
+| Pasada de `distill` por cada hoja de gestión | Biblioteca, hecha (2026-12-25); Editor y Perfiles, aplazada; no puede quitar requisitos |
 | Conflictos, reglas del asistente y seguridad de propuestas | Especificados (`docs/spec/16`–`18` y `09`) e implementados en el núcleo |
 | Eventos de progreso del asistente y de aplicar, deriva por pieza | Aplazados: la interfaz muestra tiempo transcurrido y resultado final, sin pasos simulados |
 | Soporte en WebKitGTK (Linux) de `@starting-style`, `:has()` y gestos | Por verificar |
@@ -341,5 +342,9 @@ Evitar:
 Historial:
 
 - 2026-11-29 · contrato NearProd (D1–D10), aprobado.
+- 2026-12-25 · Biblioteca por pestañas, respuesta al pulsar y hojas sin salida animada, aprobado por el
+  usuario (`docs/design/proposals/2026-12-25-biblioteca.md`).
+- 2026-12-25 · icono nuevo (`app/app-icon.svg`): rienda cosida en forma de R, bronce sobre negro, de la
+  misma familia que winswitch y winpad. Aprobado por el usuario.
 - 2026-12-01 · dirección «camino A · Lienzo» elegida por el usuario; contrato `lienzo-1`
   publicado por el principal con las decisiones recomendadas del shape.

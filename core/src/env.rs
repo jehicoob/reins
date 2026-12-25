@@ -14,6 +14,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Serialize;
 
+use crate::commands::{self, CommandRequirement};
 use crate::error::{Error, Result};
 use crate::fsutil::{is_symlink, list_files, read_optional, write_atomic};
 use crate::layer::{Origin, is_env_name};
@@ -65,6 +66,8 @@ pub struct EnvStatus {
     pub requirements: Vec<EnvRequirement>,
     /// Variables del almacén que nada declara ni usa.
     pub unused: Vec<String>,
+    /// Programas que usa la configuración y si están instalados.
+    pub commands: Vec<CommandRequirement>,
 }
 
 /// Archivo de valores en uso.
@@ -359,6 +362,7 @@ pub fn status(paths: &Paths, effective: &Effective) -> Result<EnvStatus> {
         store,
         requirements,
         unused,
+        commands: commands::requirements(effective, paths),
     })
 }
 

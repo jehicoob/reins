@@ -101,6 +101,7 @@ pub fn render(
     for &provider in providers {
         render_instructions(effective, provider, paths, &mut targets, &mut findings);
         render_orchestrator(effective, provider, paths, &mut targets, &mut findings);
+        render_privacy(effective, provider, paths, &mut targets);
 
         if let Some(enabled) = &effective.delegation_enabled {
             match provider {
@@ -615,6 +616,61 @@ fn render_orchestrator(
                     "esfuerzo del orquestador",
                 ));
             }
+        }
+    }
+}
+
+/// Apaga los envíos que pide la configuración. Lo que nadie pide no se escribe: en Claude Code
+/// cualquier valor no vacío apaga el envío, incluso `0`.
+fn render_privacy(
+    effective: &Effective,
+    provider: Provider,
+    paths: &Paths,
+    targets: &mut Vec<Target>,
+) {
+    let privacy = &effective.privacy;
+    let settings = [
+        (
+            privacy.disable_telemetry,
+            "DISABLE_TELEMETRY",
+            Some("analytics"),
+            "sin métricas de uso",
+        ),
+        (
+            privacy.disable_reports,
+            "DISABLE_ERROR_REPORTING",
+            Some("feedback"),
+            "sin envío de errores ni comentarios",
+        ),
+        (
+            privacy.disable_nonessential_traffic,
+            "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
+            None,
+            "sin tráfico no esencial",
+        ),
+    ];
+    for (asked, variable, table, label) in settings {
+        if asked.is_none() {
+            continue;
+        }
+        match (provider, table) {
+            (Provider::Claude, _) => targets.push(Target {
+                provider,
+                path: paths.claude_dir.join("settings.json"),
+                key: vec!["env".into(), variable.into()],
+                desired: Desired::Json(json!("1")),
+                takeover: true,
+                label: label.into(),
+            }),
+            (Provider::Codex, Some(table)) => targets.push(toml_target(
+                provider,
+                paths.codex_dir.join("config.toml"),
+                &[table, "enabled"],
+                json!(false),
+                true,
+                label,
+            )),
+            (Provider::Codex, None) => {}
         }
     }
 }
@@ -1836,5 +1892,42 @@ instructions = "i"
         assert_eq!(import_text("/home/ana/b.md", false), "/home/ana/b.md");
         let line = import_line(Path::new("b.md"));
         assert_eq!(line, "@b.md");
+    }
+
+    #[test]
+    fn privacy_is_written_only_when_some_layer_asks_for_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let paths = Paths::for_home(dir.path());
+        let layer = |text: &str| {
+            crate::layer::parse(&format!("schema = 1\n[privacy]\n{text}"), Path::new("t")).unwrap()
+        };
+        let corp = layer("disable_telemetry = true\ndisable_reports = false\n");
+        let pers = layer(
+            "disable_telemetry = false\ndisable_reports = true\ndisable_nonessential_traffic = true\n",
+        );
+        let keys = |effective: &Effective| {
+            let (targets, _) = render(effective, &Provider::ALL, &paths);
+            targets
+                .iter()
+                .map(|t| format!("{}={}", t.key.join("."), t.desired.canonical()))
+                .collect::<Vec<_>>()
+        };
+        let effective = crate::merge::merge(Some(&corp), Some(&pers));
+        assert_eq!(
+            effective.privacy.disable_telemetry,
+            Some(crate::layer::Origin::Corporate)
+        );
+        assert_eq!(
+            keys(&effective),
+            [
+                "env.DISABLE_TELEMETRY=\"1\"",
+                "env.DISABLE_ERROR_REPORTING=\"1\"",
+                "env.CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC=\"1\"",
+                "analytics.enabled=false",
+                "feedback.enabled=false",
+            ]
+        );
+        let off = layer("disable_telemetry = false\n");
+        assert!(keys(&crate::merge::merge(None, Some(&off))).is_empty());
     }
 }

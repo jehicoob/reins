@@ -333,7 +333,7 @@
   // Escenario del actualizador: `?update=available|error|badsig|installfail` en la URL o
   // `window.__UPDATE__` desde un paso. Sin nada, la app está al día. `window.__UPDATE_HOLD__`
   // detiene la descarga al 40 % para capturar el estado «descargando».
-  const scenario = () => window.__UPDATE__ ?? new URLSearchParams(location.search).get("update") ?? "current";
+  const updateScenario = () => window.__UPDATE__ ?? new URLSearchParams(location.search).get("update") ?? "current";
   const updateMeta = () => ({
     rid: 41,
     currentVersion: "0.6.0",
@@ -344,7 +344,7 @@
   });
   const channelSend = (channel, index, message) => callbacks.get(channel.id)?.({ index, message });
   const download = async (channel) => {
-    if (scenario() === "badsig") {
+    if (updateScenario() === "badsig") {
       await sleep(400);
       throw "the signature of the update could not be verified: invalid base64";
     }
@@ -376,13 +376,13 @@
     switch (cmd) {
       case "plugin:updater|check":
         await sleep(500);
-        if (scenario() === "error") throw "error sending request for url (https://github.com/jehicoob/reins/releases/latest/download/latest.json): dns error";
-        return scenario() === "current" ? null : updateMeta();
+        if (updateScenario() === "error") throw "error sending request for url (https://github.com/jehicoob/reins/releases/latest/download/latest.json): dns error";
+        return updateScenario() === "current" ? null : updateMeta();
       case "plugin:updater|download":
         return download(args.onEvent);
       case "plugin:updater|install":
         await sleep(300);
-        if (scenario() === "installfail") throw "failed to move the new app into place";
+        if (updateScenario() === "installfail") throw "failed to move the new app into place";
         window.__INSTALLED__ = true;
         return null;
       case "plugin:process|restart":
@@ -602,10 +602,46 @@
         return { file: args.file, skills: [], warnings: [] };
       case "get_policy":
         return load("policy");
-      case "library_index":
-        return library();
+      case "library_index": {
+        // Un origen de GitHub para poder buscar versiones nuevas en la prueba visual.
+        const lib = await library();
+        const first = Object.values(lib.skills)[0];
+        if (first) first.origin ??= { owner: "acme", repo: "skills", reference: "main", commit: "a".repeat(40), path: "x" };
+        return lib;
+      }
       case "import_skills":
-        return load("import-report");
+        return load(args.options.dry_run ? "import-preview" : "import-report");
+      case "outdated_skills": {
+        // Las dos primeras skills: una con versión nueva y otra que GitHub no deja comprobar.
+        const [a, b] = Object.values((await library()).skills);
+        const origin = { owner: "acme", repo: "skills", reference: "main", commit: "a".repeat(40), path: "x" };
+        return [
+          { name: a.name, scope: a.scope, origin, latest: "b".repeat(40), state: "outdated", local_changes: true, detail: null },
+          { name: b.name, scope: b.scope, origin, latest: null, state: "unknown", local_changes: false, detail: "GitHub no respondió" },
+        ];
+      }
+      case "update_skill":
+        return {
+          name: args.name,
+          from: "a".repeat(40),
+          to: "b".repeat(40),
+          action: "installed",
+          applied: args.mode !== "preview",
+          local_changes: true,
+          changes: [
+            {
+              path: "SKILL.md",
+              before: "Antes",
+              after: "Después",
+              diff: [
+                { kind: "removed", text: "Antes" },
+                { kind: "added", text: "Después" },
+              ],
+            },
+          ],
+          findings: [],
+          notes: [],
+        };
       case "approve_quarantined": {
         const lib = await library();
         const item = lib.quarantine[args.id];

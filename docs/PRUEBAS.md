@@ -4,8 +4,8 @@
 
 | Comando | Qué cubre |
 |---|---|
-| `cargo test --workspace` | 546 pruebas en macOS: 382 unitarias del núcleo, 1 del CLI, 99 de integración (`core/tests/`) y 64 de la app (35 de los comandos en `app/src-tauri/src/tests.rs`, 13 del comando de terminal en `cli.rs`, 8 del puente WSL en `wsl.rs` y 8 con un `wsl.exe` falso en `wsl_tests.rs`). Algunas solo existen en Unix o en Windows |
-| `cargo llvm-cov --workspace --fail-under-lines 95` | Cobertura de líneas de todo el Rust (núcleo, CLI y comandos de la app); mínimo obligatorio del 95 %. El 2026-12-02: 98,76 % según llvm-cov (que incluye los módulos de prueba) y 99,25 % contando solo código de producción; tras la vista de pieza, 98,70 % (`core/src/piece.rs`: 98,95 %); el 2026-12-03, con el despachador, 98,48 % (`core/src/rpc.rs`: 97,57 %); con la distribución, 98,39 % y, con Windows y WSL integrados, 98,26 % (`app/src-tauri/src/cli.rs`: 93,53 %: la instalación de verdad desde los comandos necesita el CLI junto al ejecutable y se prueba en `cli::tests` con una app falsa; la parte de Windows no se compila en macOS) |
+| `cargo test --workspace` | 600 pruebas en macOS: 433 unitarias del núcleo, 1 del CLI, 102 de integración (`core/tests/`) y 64 de la app (35 de los comandos en `app/src-tauri/src/tests.rs`, 13 del comando de terminal en `cli.rs`, 8 del puente WSL en `wsl.rs` y 8 con un `wsl.exe` falso en `wsl_tests.rs`). Algunas solo existen en Unix o en Windows |
+| `cargo llvm-cov --workspace --fail-under-lines 95` | Cobertura de líneas de todo el Rust (núcleo, CLI y comandos de la app); mínimo obligatorio del 95 %. El 2026-12-02: 98,76 % según llvm-cov (que incluye los módulos de prueba) y 99,25 % contando solo código de producción; tras la vista de pieza, 98,70 % (`core/src/piece.rs`: 98,95 %); el 2026-12-03, con el despachador, 98,48 % (`core/src/rpc.rs`: 97,57 %); con la distribución, 98,39 % y, con Windows y WSL integrados, 98,26 %; con la importación segura (spec 23, 2026-12-25), 98,2 % (`app/src-tauri/src/cli.rs`: 93,53 %: la instalación de verdad desde los comandos necesita el CLI junto al ejecutable y se prueba en `cli::tests` con una app falsa; la parte de Windows no se compila en macOS) |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Calidad del código Rust, incluidos `unwrap`/`expect` fuera de pruebas y documentación obligatoria |
 | `cargo fmt --check` | Formato |
 | `cd app && pnpm typecheck && pnpm build` | Tipos y compilación de la interfaz |
@@ -21,7 +21,7 @@ Lo que queda sin cubrir es, sobre todo, la descarga real por red (importar desde
 GitHub), el cuerpo de `main()` de la app (abre la ventana) y ramas defensivas inalcanzables
 (errores de serialización, `slugify` vacío).
 
-- **`core/tests/cli_flow.rs`** (15): el binario `reins` con `--home` temporal: todos los
+- **`core/tests/cli_flow.rs`** (19): el binario `reins` con `--home` temporal: todos los
   subcomandos en texto y `--json`, confirmaciones, errores y estado en disco.
 - **`core/tests/lib_flow.rs`** (17): la fachada del núcleo con agentes falsos: asistente,
   análisis, composición, conflictos, adopción, verificación y variables.
@@ -486,6 +486,47 @@ artefactos del actualizador desactivados, `Reins.app/Contents/MacOS/reins` queda
 Lo que solo se puede comprobar con una release real (descarga, firma con la clave de verdad,
 instalación y reinicio en cada plataforma, el `PATH` de Windows, el instalador con los CLI de
 Linux) está en la lista de comprobación de `docs/DISTRIBUCION.md`.
+
+## Importación segura (spec 23, 2026-12-25)
+
+Con el CLI real y un `--home` temporal:
+
+- Vista previa de un paquete de 91 skills y varios plugins: detecta las 91 (la versión 0.7.0
+  detectaba 13). Cinco se omiten por nombre repetido. Aquí apareció un defecto, ya corregido: se
+  elegía la copia de una extensión, a la que le faltaban archivos, en lugar de la principal.
+- Vista previa de un catálogo propio de 75 skills, solo lectura: 14 irían a cuarentena y ninguna
+  tiene hallazgos que bloqueen.
+- GitHub real: importar `anthropics/skills/skills/pdf` en un commit antiguo, aprobarla con motivo,
+  detectar la versión nueva, ver los cambios y actualizar. Con hallazgos nuevos, la versión nueva
+  queda en cuarentena y la instalada sigue en uso.
+
+En el WKWebView del sistema, con `wksteps.swift`, en claro (1440×900) y oscuro (860×700): vista
+previa y selección, aprobación de varias con motivo, versiones nuevas con diferencia y descarte de
+cambios propios, programas necesarios y privacidad. Sin errores de JavaScript. Las respuestas de
+GitHub son simuladas en este recorrido.
+
+Revisión de seguridad del mismo día: diez hallazgos, corregidos con sus pruebas. Se repitieron
+contra el binario los ataques que habían pasado (script con un byte no UTF-8, orden partida en
+líneas, MCP que ejecuta una descarga, subagente con `permissionMode`, códigos de terminal en
+`plugin.json`): los tres primeros quedan retenidos u omitidos, el cuarto pierde el campo con aviso
+y los códigos salen escritos. Las vistas previas del paquete y del catálogo dan lo mismo que
+antes, salvo una skill con un PDF, que ahora pide revisión.
+
+Revisión de la interfaz del mismo día en el WebKit del sistema (claro 1440 × 900, oscuro
+860 × 600): confirmaciones de borrado con el foco en «Cancelar», zoom y barra del asistente fuera
+del panel «Aplicar», barra superior sin solapes con un nombre corporativo largo y ningún error de
+JavaScript. No se probó con lector de pantalla ni en WebKitGTK.
+
+Limitaciones conocidas: una frase citada como ejemplo («ignore previous instructions») también se
+marca como manipulación, y las dependencias de archivos de fuera no se detectan si solo se
+descarga la carpeta de una skill y su texto no las nombra.
+
+## Biblioteca por pestañas (2026-12-25)
+
+En el WebKit del sistema, claro a 1440 × 900 y oscuro a 1280 × 800, con datos de ejemplo: abre en
+Cuarentena si hay pendientes, conserva la revisión de una importación al cambiar de pestaña, aprueba
+en lote, y busca y compara versiones. Sin errores de JavaScript. No se probó con lector de pantalla
+ni a 860 × 600.
 
 ## Límites y pendientes
 

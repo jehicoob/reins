@@ -4,7 +4,7 @@
 import { open } from "../dialogs";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText } from "../api";
-import { Alert, Badge, Busy, Empty, Section } from "../components";
+import { Alert, Badge, Busy, ConfirmButton, Empty, Section, tildePath } from "../components";
 import type { EnvRequirement, EnvStatus } from "../types";
 
 type Feedback = { tone: "success" | "danger"; text: string } | null;
@@ -72,7 +72,7 @@ export function Variables({ onChanged }: { onChanged: () => void }) {
         }
       >
         <p>
-          Los valores se guardan en <code>{status.store}</code>
+          Los valores se guardan en <code>{tildePath(status.store)}</code>
           {!status.store_exists && " (se creará al guardar el primero)"}, con permisos 0600. Los perfiles solo guardan nombres.
         </p>
         {status.store_problem && <Alert tone="danger">{status.store_problem}</Alert>}
@@ -162,9 +162,12 @@ export function Variables({ onChanged }: { onChanged: () => void }) {
                           {r.in_store ? "Cambiar valor" : "Definir"}
                         </button>
                         {r.in_store && (
-                          <button type="button" className="danger" onClick={() => run(() => api.envUnset(r.name), `${r.name} quitada.`)}>
-                            Quitar del almacén
-                          </button>
+                          <ConfirmButton
+                            label="Quitar del almacén"
+                            confirmLabel="Quitar valor"
+                            detail="El valor se borra y no se puede recuperar."
+                            onConfirm={() => run(() => api.envUnset(r.name), `${r.name} quitada.`)}
+                          />
                         )}
                       </div>
                     ))}
@@ -174,6 +177,27 @@ export function Variables({ onChanged }: { onChanged: () => void }) {
           </ul>
         )}
       </Section>
+
+      {status.commands.length > 0 && (
+        <Section title="Programas necesarios">
+          <p className="lead">
+            Los ejecutan los servidores MCP y los hooks, o aparecen en las skills (estos últimos son orientativos).
+          </p>
+          <ul className="rows">
+            {status.commands.map((c) => (
+              <li key={c.name} className="row">
+                <Badge tone={c.path ? "success" : c.required ? "danger" : "warning"}>{c.path ? "instalado" : "no está"}</Badge>
+                <div className="row-body">
+                  <div className="row-title">
+                    <code>{c.name}</code>
+                  </div>
+                  <p className="meta">Lo usa: {c.used_by.join(", ")}</p>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </Section>
+      )}
 
       {status.unused.length > 0 && (
         <Section title={`En el almacén sin uso (${status.unused.length})`}>

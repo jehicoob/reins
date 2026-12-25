@@ -21,7 +21,8 @@ import { childrenAsNodes } from "./graph";
 import type { GraphNode } from "./graph";
 import type { MenuItem } from "./Menus";
 import { OutTab, PieceEditor } from "./PieceEditor";
-import { client, Elapsed, ExitConfirm, layerName, MarkNotes, modelText, OriginBlock, originText, PieceHead, ProbeBlock, Row, tildePath, useInstructionBlocks } from "./pieceParts";
+import { client, ExitConfirm, layerName, MarkNotes, modelText, OriginBlock, originText, PieceHead, ProbeBlock, Row, useInstructionBlocks } from "./pieceParts";
+import { Elapsed, tildePath } from "../components";
 import type { InspectTarget, PieceEnv } from "./pieceParts";
 import { usePieceFiles } from "./usePieceFiles";
 

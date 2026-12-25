@@ -12,7 +12,7 @@ use serde::Serialize;
 
 use crate::error::{Error, Result};
 use crate::frontmatter::{self, Value};
-use crate::layer::{Agent, Effort, Layer, ModelChoice, Provider};
+use crate::layer::{Agent, Effort, Layer, ModelChoice, Provider, is_kebab_case};
 use crate::paths::Paths;
 use crate::profile;
 
@@ -195,10 +195,87 @@ pub(crate) fn native_problem(provider: Provider, name: &str, text: &str) -> Opti
     }
 }
 
+/// Convierte el texto de un subagente de Claude Code (de un plugin) en un [`Agent`] que
+/// conserva **todos** sus campos: lo que el formulario no edita (`tools`, `maxTurns`…) va a
+/// `extra`. Perder uno podría ampliar lo que el subagente puede hacer.
+///
+/// La excepción son los campos de `ignored`, que se descartan aunque tengan una estructura que
+/// no se podría conservar. Devuelve también los que se descartaron.
+///
+/// # Errors
+/// Devuelve un motivo legible si falta `name` o `description`, o si un campo tiene una
+/// estructura que no se puede conservar.
+pub fn from_claude_text(
+    text: &str,
+    ignored: &[&str],
+) -> std::result::Result<(Agent, Vec<String>), String> {
+    let mut front = frontmatter::parse(text).ok_or("no tiene frontmatter `---`")?;
+    let name = front
+        .get("name")
+        .map(Value::display)
+        .filter(|n| is_kebab_case(n))
+        .ok_or("falta `name` o no es kebab-case")?;
+    let mut dropped = Vec::new();
+    front.entries.retain(|(key, _)| {
+        let drop = ignored.contains(&key.as_str());
+        if drop {
+            dropped.push(key.clone());
+        }
+        !drop
+    });
+    let native =
+        claude_native(front).map_err(|key| format!("Reins no puede conservar su campo `{key}`"))?;
+    let description = native
+        .description
+        .filter(|d| !d.trim().is_empty())
+        .ok_or("falta `description`")?;
+    let mut extra = native.extra;
+    let effort = native.effort.and_then(|text| {
+        let effort = parse_effort(&text);
+        if effort.is_none() {
+            extra.insert("effort".into(), toml::Value::String(text));
+        }
+        effort
+    });
+    let mut agent = Agent {
+        name,
+        description,
+        instructions: if native.instructions.is_empty() {
+            "Sigue la descripción del subagente.".into()
+        } else {
+            native.instructions
+        },
+        providers: vec![Provider::Claude],
+        ..Default::default()
+    };
+    if native.model.is_some() || effort.is_some() {
+        let choice = ModelChoice {
+            model: native.model,
+            effort,
+        };
+        agent.models.insert(Provider::Claude, choice);
+    }
+    if !extra.is_empty() {
+        agent.extra.insert(Provider::Claude, extra);
+    }
+    Ok((agent, dropped))
+}
+
 fn read_claude(file: &Path) -> Result<Native> {
     let text = read_text(file)?;
     let front = frontmatter::parse(&text)
         .ok_or_else(|| Error::parse(file, "no tiene frontmatter `---`"))?;
+    claude_native(front).map_err(|key| {
+        Error::parse(
+            file,
+            format!("el campo `{key}` tiene una estructura que el formulario no puede representar"),
+        )
+    })
+}
+
+/// Reparte el frontmatter de Claude Code entre los campos del formulario y `extra`. El error
+/// es el nombre del campo que no se puede representar.
+fn claude_native(front: frontmatter::Frontmatter) -> std::result::Result<Native, String> {
     let mut native = Native {
         description: None,
         instructions: front.body.trim().to_string(),
@@ -220,14 +297,7 @@ fn read_claude(file: &Path) -> Result<Native> {
                     Value::List(items) => {
                         toml::Value::Array(items.into_iter().map(toml::Value::String).collect())
                     }
-                    Value::Nested => {
-                        return Err(Error::parse(
-                            file,
-                            format!(
-                                "el campo `{key}` tiene una estructura que el formulario no puede representar"
-                            ),
-                        ));
-                    }
+                    Value::Nested => return Err(key),
                 };
                 native.extra.insert(key, value);
             }
@@ -714,5 +784,41 @@ mod tests {
         );
         assert!(!claude.iter().any(|m| m == "no-cuenta"));
         assert_eq!(claude[5..], ["inherit", "opus", "haiku"]);
+    }
+
+    #[test]
+    fn plugin_agents_become_agents_with_every_field() {
+        let (agent, dropped) = from_claude_text(
+            "---\nname: reviewer\ndescription: Revisa\nmodel: sonnet\neffort: rarisimo\ntools: Read\nhooks:\n  a: 1\n---\nInstrucciones.\n",
+            &["hooks", "permissionMode"],
+        )
+        .unwrap();
+        assert_eq!(dropped, ["hooks"]);
+        assert_eq!(
+            agent.extra[&Provider::Claude]["tools"].as_str(),
+            Some("Read")
+        );
+        assert_eq!(agent.name, "reviewer");
+        assert_eq!(
+            agent.models[&Provider::Claude].model.as_deref(),
+            Some("sonnet")
+        );
+        assert_eq!(agent.instructions, "Instrucciones.");
+        assert_eq!(
+            agent.extra[&Provider::Claude]["effort"].as_str(),
+            Some("rarisimo")
+        );
+        for (text, reason) in [
+            ("hola", "frontmatter"),
+            ("---\nname: Mal\ndescription: x\n---\n", "kebab-case"),
+            ("---\nname: ok\ndescription:\n---\n", "description"),
+            (
+                "---\nname: ok\ndescription: x\nhooks:\n  a: 1\n---\n",
+                "hooks",
+            ),
+        ] {
+            let err = from_claude_text(text, &[]).unwrap_err();
+            assert!(err.contains(reason), "{err}");
+        }
     }
 }

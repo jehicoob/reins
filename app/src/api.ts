@@ -50,6 +50,10 @@ import type {
   ImportOptions,
   ImportReport,
   ImportSource,
+  Scope,
+  UpdateMode,
+  UpdateReport,
+  UpdateStatus,
   Layer,
   LibraryIndex,
   Mcp,
@@ -123,7 +127,8 @@ export const api = {
   libraryIndex: () => invoke<LibraryIndex>("library_index"),
   importSkills: (source: ImportSource, options: ImportOptions) =>
     invoke<ImportReport>("import_skills", { source, options }),
-  approve: (id: string, replace: boolean) => invoke<string>("approve_quarantined", { id, replace }),
+  approve: (id: string, replace: boolean, reason: string | null = null) =>
+    invoke<string>("approve_quarantined", { id, replace, reason }),
   reject: (id: string) => invoke<void>("reject_quarantined", { id }),
   review: (id: string, agent: Provider) => invoke<AgentReview>("review_quarantined", { id, agent }),
   proposeCleanup: (id: string, agent: Provider, goal: string) =>
@@ -131,6 +136,9 @@ export const api = {
   acceptCleanup: (id: string) => invoke<QuarantineItem>("accept_cleanup", { id }),
   discardCleanup: (id: string) => invoke<void>("discard_cleanup", { id }),
   removeSkill: (name: string) => invoke<void>("remove_skill", { name }),
+  outdatedSkills: () => invoke<UpdateStatus[]>("outdated_skills"),
+  updateSkill: (scope: Scope, name: string, mode: UpdateMode, commit: string | null = null) =>
+    invoke<UpdateReport>("update_skill", { scope, name, mode, commit }),
 
   getSecurity: () => invoke<SecurityDetail>("get_security"),
   setSecurity: (policy: SecurityPolicy) => invoke<void>("set_security", { policy }),

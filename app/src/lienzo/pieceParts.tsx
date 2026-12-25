@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { api, errorText } from "../api";
+import { Elapsed, tildePath } from "../components";
 import type { CatalogListing, Conflict, Layer, Op, Override, PieceDoc, Plan, Provider, Status, VerifyReport } from "../types";
 import type { EditorTab } from "../views/Editor";
 import { Icon, MARK_ICON } from "./Icon";
@@ -125,22 +126,6 @@ export function originText(node: GraphNode, status: Status): string[] {
     if (!own.claude && !own.codex && !Object.keys(node.data.agent.files ?? {}).length) out.push("Sin modelo propio: hereda el del agente principal en cada cliente.");
   }
   return out;
-}
-
-/** Ruta legible: `~` en lugar de la carpeta personal. */
-export function tildePath(path: string): string {
-  const home = path.match(/^\/Users\/[^/]+|^\/home\/[^/]+/)?.[0];
-  return home ? `~${path.slice(home.length)}` : path;
-}
-
-/** Segundos transcurridos desde `start`, refrescados cada 250 ms mientras está montado. */
-export function Elapsed({ start }: { start: number }) {
-  const [now, setNow] = useState(Date.now());
-  useEffect(() => {
-    const t = window.setInterval(() => setNow(Date.now()), 250);
-    return () => window.clearInterval(t);
-  }, []);
-  return <>{Math.max(0, Math.floor((now - start) / 1000))}</>;
 }
 
 /** Cabecera de la vista: enlace de vuelta, título (foco al abrir), meta y botones. */

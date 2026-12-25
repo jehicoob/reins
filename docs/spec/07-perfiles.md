@@ -54,7 +54,8 @@ Orígenes admitidos: **carpeta**, **archivo `.zip`** y **URL `https://`** (un `.
 `SKILL.md` o un repositorio de GitHub, incluida una subcarpeta con `/tree/<rama>/<ruta>`).
 Si el origen es un **plugin de Claude Code** (`.claude-plugin/plugin.json`), se importan
 sus skills y, si se elige un perfil, sus subagentes y servidores MCP; los hooks y comandos
-no se instalan. Reins:
+no se instalan. El detalle (varios plugins, vista previa, decisiones recordadas, procedencia y
+actualizaciones) está en `23-importacion-segura.md`. Reins:
 
 1. Valida que exista `SKILL.md` con `name` y `description` (capa de estructura).
 2. Aplica las reglas automáticas de `scan` (capa de reglas) y, si los ajustes lo activan,

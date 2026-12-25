@@ -139,7 +139,7 @@ fn suspicious_skill_goes_to_quarantine_until_approved() {
         "no se añade hasta aprobar"
     );
 
-    let name = library::approve(&sb.paths, &qid, OnConflict::Keep).unwrap();
+    let name = library::approve(&sb.paths, &qid, OnConflict::Keep, None).unwrap();
     assert_eq!(name, "tracker");
     let index = library::load_index(&sb.paths).unwrap();
     assert!(index.quarantine.is_empty());

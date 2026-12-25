@@ -220,6 +220,12 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
             text: "Ajustes del asistente".into(),
         });
     }
+    if old.privacy != new.privacy {
+        out.push(Change {
+            op: Op::Changed,
+            text: "Privacidad de los clientes".into(),
+        });
+    }
     out
 }
 

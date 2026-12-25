@@ -6,7 +6,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { api, errorText, providerName } from "../api";
-import { count } from "../components";
+import { count, tildePath } from "../components";
 import type { Op, OpKind, Plan } from "../types";
 import { Code, compact, lineDiff } from "./Code";
 import { Icon } from "./Icon";
@@ -27,12 +27,6 @@ interface Props {
   /** Avisa de que empieza o termina una aplicación (por ejemplo, para no actualizar la app). */
   onRunningChange?: (running: boolean) => void;
   onClose: () => void;
-}
-
-/** Ruta legible: `~` en lugar de la carpeta personal. */
-export function tilde(path: string): string {
-  const home = path.match(/^\/Users\/[^/]+|^\/home\/[^/]+/)?.[0];
-  return home ? `~${path.slice(home.length)}` : path;
 }
 
 export function ApplyPanel({ plan, scopeLabel, onApplied, onCompare, onHistory, onOpenPiece, onRunningChange, onClose }: Props) {
@@ -156,7 +150,7 @@ export function ApplyPanel({ plan, scopeLabel, onApplied, onCompare, onHistory, 
                 <li key={op.id}>
                   <button type="button" className="rbtn" aria-expanded={isOpen} onClick={() => (op.op === "conflict" ? onCompare(op) : toggle(op))}>
                     <span className={op.op === "conflict" ? "verb drift" : "verb"}>{VERB[op.op]}</span>
-                    <span className="path">{tilde(op.path)}</span>
+                    <span className="path">{tildePath(op.path)}</span>
                     <span className="st">
                       {op.label} · {providerName[op.provider]}
                     </span>

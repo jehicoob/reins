@@ -22,7 +22,10 @@ final class Probe: NSObject, WKNavigationDelegate {
     var reloaded = false
     override init() {
         let frame = NSRect(x: 0, y: 0, width: width, height: height)
-        web = WKWebView(frame: frame, configuration: WKWebViewConfiguration())
+        // Almacén propio: dos sondas a la vez no se pisan el tema ni el resto de `localStorage`.
+        let config = WKWebViewConfiguration()
+        config.websiteDataStore = .nonPersistent()
+        web = WKWebView(frame: frame, configuration: config)
         window = NSWindow(contentRect: frame, styleMask: [.titled], backing: .buffered, defer: false)
         super.init()
         window.contentView = web

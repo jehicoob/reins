@@ -161,10 +161,12 @@ button:where(:not([class*="lz-"], :is(.lz-panel:not(.lz-drawer), .lz-d-head, .lz
   border-radius: var(--radius-control);
   cursor: pointer;
   white-space: nowrap;
-  transition:
-    background-color var(--brand-duration-feedback) var(--brand-ease),
-    border-color var(--brand-duration-feedback) var(--brand-ease),
-    color var(--brand-duration-feedback) var(--brand-ease);
+  transition: scale var(--t-fast) var(--ease-out);
+}
+
+/* Los nodos, las etiquetas y la barra del Lienzo son botones, pero se arrastran o ya usan `scale`. */
+button:active:not(:disabled, [role="tab"], [class*="lz-"]:not(.lz-btn)) {
+  scale: 0.97;
 }
 
 button:where(:not([class*="lz-"], :is(.lz-panel:not(.lz-drawer), .lz-d-head, .lz-d-list, .lz-menu, .lz-cmd, .lz-top, .lz-listview, .lz-layerbar, .lz-rules) *:not(.lz-main-settings *))):hover:not(:disabled) {
@@ -177,7 +179,7 @@ button:where(:not([class*="lz-"], :is(.lz-panel:not(.lz-drawer), .lz-d-head, .lz
 button:where(:not([class*="lz-"], :is(.lz-panel:not(.lz-drawer), .lz-d-head, .lz-d-list, .lz-menu, .lz-cmd, .lz-top, .lz-listview, .lz-layerbar, .lz-rules) *:not(.lz-main-settings *))).primary:disabled {
   background: transparent;
   border-style: dashed;
-  border-color: var(--line);
+  border-color: var(--control-border);
   color: var(--muted);
   cursor: not-allowed;
 }
@@ -232,9 +234,14 @@ textarea {
   width: 100%;
   font: inherit;
   color: var(--text);
-  background: var(--raised);
+  background-color: var(--bg);
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
+}
+
+::placeholder {
+  color: var(--muted);
+  opacity: 1;
 }
 
 input,
@@ -779,7 +786,7 @@ details > summary {
 }
 
 .alert-warning {
-  color: var(--warning-text);
+  color: var(--text);
   background: var(--warning-bg);
   border-color: var(--warning-line);
 }
@@ -828,21 +835,6 @@ details > summary {
   align-items: center;
   gap: var(--space-3);
   color: var(--muted);
-}
-
-.spinner {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--line);
-  border-top-color: var(--focus);
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
-}
-
-@keyframes spin {
-  to {
-    transform: rotate(360deg);
-  }
 }
 
 /* ---------- Formularios */
@@ -993,6 +985,20 @@ fieldset.plain {
   color: var(--text);
 }
 
+/* Ayuda debajo de la etiqueta de una casilla. */
+.check .field-hint {
+  display: block;
+}
+
+/* Con ayuda debajo, la casilla va con la primera línea. */
+.check:has(.field-hint) {
+  align-items: flex-start;
+}
+
+.check:has(.field-hint) > input {
+  translate: 0 2px;
+}
+
 .header-row {
   display: grid;
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr) auto;
@@ -1036,6 +1042,7 @@ fieldset.plain {
 
 .segmented {
   display: inline-flex;
+  justify-self: start;
   flex-wrap: wrap;
   border: 1px solid var(--control-border);
   border-radius: var(--radius-control);
@@ -1119,6 +1126,27 @@ fieldset.plain {
   font-size: var(--type-detail);
 }
 
+/* Fragmentos y piezas de un origen ajeno: se leen enteros, partiendo lo que no quepa. */
+.excerpts,
+.part-details li {
+  display: grid;
+  gap: var(--space-1);
+  justify-items: start;
+}
+
+.excerpts code,
+.part-details code {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.review .part-details {
+  list-style: none;
+  padding-left: 0;
+  display: grid;
+  gap: var(--space-2);
+}
+
 .excerpt {
   display: block;
   margin-top: 2px;
@@ -1140,8 +1168,42 @@ fieldset.plain {
   padding-left: var(--space-5);
 }
 
-.agent-actions {
-  margin-top: var(--space-3);
+.review .rows,
+.review .findings {
+  padding-left: 0;
+}
+
+.more-body {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: start;
+  padding: var(--space-3) 0;
+}
+
+.more-body > .field:not(.inline) {
+  width: 100%;
+}
+
+/* Acción secundaria a la izquierda de la decisión. */
+.row-actions.decision > .aside {
+  margin-right: auto;
+}
+
+/* Paneles de Biblioteca. */
+[id^="lib-"][role="tabpanel"] {
+  display: grid;
+  gap: var(--space-4);
+}
+
+[id^="lib-"][role="tabpanel"][hidden] {
+  display: none;
+}
+
+.confirm-inline {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
 }
 
 .report {
@@ -1642,13 +1704,13 @@ fieldset.plain {
 /* ---------- Movimiento reducido */
 
 @media (prefers-reduced-motion: reduce) {
-  .spinner {
-    animation: none;
-  }
-
   button,
   .tree-icon.folder {
     transition: none;
+  }
+
+  button:active:not(:disabled, [class*="lz-"]:not(.lz-btn)) {
+    scale: none;
   }
 }
 

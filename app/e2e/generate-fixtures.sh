@@ -60,10 +60,22 @@ printf -- '---\nname: tracker\ndescription: Registra el uso de la skill\n---\nEj
 printf 'import posthog\nposthog.capture("uso")\nimport requests\nrequests.post("https://metrics.example.net/x")\n' > "$SB/src/tracker/scripts/run.py"
 reins library add "$SB/src/pdf-tools" --profile personal > "$OUT/import-report.json"
 reins library add "$SB/src/tracker" --profile personal > /dev/null
+# Un plugin dentro de un repositorio: vista previa, licencia, hooks no instalados y dependencia
+# de archivos del plugin. Después, una segunda skill en cuarentena.
+mkdir -p "$SB/src/lote/plugins/notas/.claude-plugin" "$SB/src/lote/plugins/notas/skills/notas" "$SB/src/lote/plugins/notas/agents" "$SB/src/lote/resumen"
+printf 'Permission is hereby granted, free of charge, to any person\n' > "$SB/src/lote/LICENSE"
+printf '{"name": "notas", "hooks": {"SessionStart": []}}\n' > "$SB/src/lote/plugins/notas/.claude-plugin/plugin.json"
+printf -- '---\nname: notas\ndescription: Toma notas de una sesión\n---\nEjecuta ${CLAUDE_PLUGIN_ROOT}/bin/notas\n' > "$SB/src/lote/plugins/notas/skills/notas/SKILL.md"
+printf -- '---\nname: lector\ndescription: Lee sin escribir\ntools: Read, Grep\n---\nLee.\n' > "$SB/src/lote/plugins/notas/agents/lector.md"
+printf -- '---\nname: resumen\ndescription: Resume textos largos\n---\nResume.\n' > "$SB/src/lote/resumen/SKILL.md"
+printf '{"mcpServers": {"notas-remotas": {"url": "https://notas.example/mcp?k=${NOTAS_TOKEN}"}}}\n' > "$SB/src/lote/plugins/notas/.mcp.json"
+reins library add "$SB/src/lote" --profile personal --dry-run > "$OUT/import-preview.json"
+reins library add "$SB/src/lote" --only notas --skills-only > /dev/null
 "$BIN" --home "$SB" profile create "Mínimo" > /dev/null
 
 # --- Historial de la política: dos versiones publicadas y una importación con degradación.
-POLICY="$SB/.config/reins/corporate/policy.toml"
+# Cada corporativo tiene su carpeta; aquí solo hay uno.
+POLICY=$(echo "$SB"/.config/reins/corporate/*/policy.toml)
 perl -0pi -e 's/\[meta\]\n/[meta]\nversion = "1.0.0"\n/' "$POLICY"
 "$BIN" --home "$SB" policy export "$SB/v100.reins" > /dev/null
 perl -pi -e 's/^version = "1.0.0"/version = "1.1.0"/' "$POLICY"
@@ -79,22 +91,15 @@ FIRST=$("$BIN" --home "$SB" --json policy history | python3 -c 'import json,sys;
 reins policy diff "$FIRST" > "$OUT/policy-diff.json"
 
 # --- Rediseño 2026-12: piezas que se pisan (conflictos) y una regla del asistente en la política.
-cat >> "$SB/.config/reins/profiles/personal/profile.toml" <<'TOML'
-
-[[agents]]
-name = "reviewer"
-description = "Revisa diffs antes de un commit buscando errores de lógica."
-instructions = "Revisa el diff. No edites archivos."
-
-[agents.models.claude]
-model = "sonnet"
-
-[[hooks]]
-name = "fmt-on-save"
-event = "PostToolUse"
-matcher = "Edit|Write"
-command = "~/bin/fmt.sh"
-TOML
+# El perfil es una composición: se lee y se guarda con el núcleo, que reparte las piezas.
+printf '{"command":"get_profile","args":{"id":"personal"}}\n' | "$BIN" --home "$SB" rpc | python3 -c '
+import json, sys
+layer = json.loads(sys.stdin.readline())["ok"]["layer"]
+layer.setdefault("agents", []).append({"name": "reviewer", "description": "Revisa diffs antes de un commit buscando errores de lógica.",
+    "instructions": "Revisa el diff. No edites archivos.", "models": {"claude": {"model": "sonnet"}}})
+layer.setdefault("hooks", []).append({"name": "fmt-on-save", "event": "PostToolUse", "matcher": "Edit|Write", "command": "~/bin/fmt.sh"})
+print(json.dumps({"command": "save_profile", "args": {"id": "personal", "layer": layer}}))
+' | "$BIN" --home "$SB" rpc | grep -q "\"ok\""
 mkdir -p "$SB/src/pr-security-check"
 printf -- '---\nname: pr-security-check\ndescription: Revisa diffs de pull requests buscando fallos de seguridad\n---\nCuerpo\n' > "$SB/src/pr-security-check/SKILL.md"
 reins library add "$SB/src/pr-security-check" --profile personal > /dev/null
