@@ -93,6 +93,21 @@ semánticos cuando `check_security` o `check_conflicts` están activos. La inter
 el análisis del núcleo sobre el lienzo (piezas nuevas o cambiadas, aristas de conflicto) y
 no deja guardar sin que la persona decida sobre los hallazgos de red o scripts.
 
+## Problemas adjuntos (spec 24)
+
+- Todo mensaje incluye una **lista breve** de los problemas actuales (tipo, pieza y mensaje), sin
+  contenidos.
+- Al abrir el asistente desde un problema, este queda adjunto como ficha y la petición escrita **sin
+  enviar**. El núcleo reúne la evidencia en el momento del envío; si el problema ya no existe, no
+  llama al agente.
+- Lo leído de los clientes viaja con los **secretos ocultos** (`‹oculto›`), nunca con el archivo
+  compartido entero, y se enseña antes en «Ver lo que se envía». Una propuesta con esa marca no se
+  puede guardar.
+- El agente responde en este orden: causa, propuesta mínima y qué queda por hacer a mano.
+- Una propuesta inválida se devuelve con «Corregir», siempre a mano, junto con sus errores. Si la
+  impide un permiso, se ofrecen las reglas del asistente.
+- Tras guardar, Reins vuelve a detectar y dice si quedó resuelto.
+
 ## Acciones sobre todo lo que gestiona Reins (2026-12)
 
 Además del perfil, el asistente puede proponer cambios en archivos y acciones de Reins.

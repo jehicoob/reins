@@ -34,6 +34,7 @@ pub mod detect;
 pub mod diff;
 pub mod env;
 pub mod error;
+pub mod evidence;
 pub mod frontmatter;
 pub mod fsutil;
 pub mod github;
@@ -52,7 +53,9 @@ pub mod paths;
 pub mod piece;
 pub mod plan;
 pub mod plugin;
+pub mod problems;
 pub mod profile;
+pub mod redact;
 pub mod render;
 pub mod resolve;
 pub mod rpc;
@@ -190,7 +193,23 @@ struct Context {
     layers: Layers,
     library: LibrarySummary,
     env: EnvSummary,
+    /// Variables y programas que usa la configuración, con quién los usa.
+    requirements: Vec<env::EnvRequirement>,
+    commands: Vec<commands::CommandRequirement>,
     conflicts: Vec<conflicts::Conflict>,
+}
+
+impl Context {
+    /// Plan de esta configuración, sin consumirla.
+    fn plan(&self, paths: &Paths) -> Result<plan::Plan> {
+        plan::build(
+            self.effective.clone(),
+            self.providers.clone(),
+            paths,
+            &self.state,
+            self.findings.clone(),
+        )
+    }
 }
 
 /// Reúne capas, detección, inventario y validación.
@@ -234,11 +253,14 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
         &inventories,
         &quarantined,
     );
-    let notes: Vec<String> = [layers.corporate.as_ref(), layers.personal.as_ref()]
-        .into_iter()
-        .flatten()
-        .flat_map(|l| l.notes.iter().cloned())
-        .collect();
+    let notes: Vec<(compose::Note, Origin)> = [
+        (layers.corporate.as_ref(), Origin::Corporate),
+        (layers.personal.as_ref(), Origin::Personal),
+    ]
+    .into_iter()
+    .filter_map(|(layer, origin)| layer.map(|l| (l, origin)))
+    .flat_map(|(l, origin)| l.notes.iter().map(move |n| (n.clone(), origin)))
+    .collect();
     findings.extend(graph::findings(&effective, &providers, &notes));
     let env_status = env::status(paths, &effective)?;
     let missing: Vec<String> = env_status
@@ -262,6 +284,7 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
             provider: None,
             subject: format!("env.{}", requirement.name),
             message: format!("no está definida ni en el almacén ni en el entorno; la usa {users}"),
+            cause: validate::Cause::MissingEnv,
         });
     }
     for command in env_status
@@ -274,6 +297,7 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
             provider: None,
             subject: format!("commands.{}", command.name),
             message: format!("no está instalado; lo usa {}", command.used_by.join(", ")),
+            cause: validate::Cause::MissingCommand,
         });
     }
     let conflicts = conflicts::detect(&effective, &providers, paths);
@@ -294,6 +318,8 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
             missing,
             loaded_by_shell: env_status.loaded_by_shell,
         },
+        requirements: env_status.requirements,
+        commands: env_status.commands,
         conflicts,
     })
 }
@@ -425,13 +451,124 @@ pub fn apply_from_assistant(paths: &Paths, backup: bool) -> Result<apply::ApplyR
     apply::apply_with_backup(plan, paths, state, backup)
 }
 
-/// Resuelve una deriva tomando el contenido actual como punto de partida (ver
-/// [`apply::take_over`]).
+/// Resuelve un archivo de Reins que cambió fuera tomando su contenido actual como punto de
+/// partida (ver [`apply::take_over`]).
 ///
 /// # Errors
 /// Igual que [`apply::take_over`].
-pub fn take_over(paths: &Paths, id: &str) -> Result<()> {
-    apply::take_over(paths, id)
+pub fn take_over(paths: &Paths, id: &str, expected_sha256: &str) -> Result<()> {
+    apply::take_over(paths, id, expected_sha256)
+}
+
+/// Usa la versión de Reins en un destino que ya existía y no gestionaba (ver [`apply::claim`]).
+///
+/// # Errors
+/// Igual que [`apply::claim`] y [`plan`].
+pub fn claim_unmanaged(paths: &Paths, id: &str, expected_sha256: &str) -> Result<()> {
+    apply::claim(paths, &planned_op(paths, id)?, expected_sha256)
+}
+
+/// Deja de gestionar un destino que ya no se declara, sin tocarlo (ver [`apply::forget`]).
+///
+/// # Errors
+/// Igual que [`apply::forget`] y [`plan`].
+pub fn forget_managed(paths: &Paths, id: &str) -> Result<()> {
+    apply::forget(paths, &planned_op(paths, id)?)
+}
+
+/// Problemas de la configuración activa, con lo que se puede hacer ahora con cada uno
+/// (`docs/spec/24-resolucion-de-problemas.md`). `target` es lo que se edita (un perfil o
+/// `@policy`): desde un perfil no se ofrece cambiar lo que fija la política. `probes` son los
+/// últimos informes de «Probar».
+///
+/// # Errors
+/// Devuelve error si una capa o el estado no son válidos. Que el plan no se pueda calcular no es
+/// un error: es uno de los problemas.
+pub fn problems(
+    paths: &Paths,
+    target: Option<&str>,
+    probes: &[verify::Report],
+) -> Result<Vec<problems::Problem>> {
+    problems_with(paths, target, probes, detect::detect(paths))
+}
+
+/// Igual que [`problems()`] con una detección ya hecha (útil en pruebas).
+///
+/// # Errors
+/// Igual que [`problems()`].
+pub fn problems_with(
+    paths: &Paths,
+    target: Option<&str>,
+    probes: &[verify::Report],
+    detections: Vec<Detection>,
+) -> Result<Vec<problems::Problem>> {
+    let ctx = context(paths, detections)?;
+    let plan = ctx.plan(paths);
+    Ok(problems::from_context(paths, &ctx, &plan, target, probes))
+}
+
+/// Vuelve a detectar y dice cómo quedaron los problemas `ids` después de guardar.
+///
+/// # Errors
+/// Igual que [`problems()`].
+pub fn check_problems(
+    paths: &Paths,
+    target: Option<&str>,
+    ids: &[String],
+) -> Result<Vec<problems::Check>> {
+    let ctx = context(paths, detect::detect(paths))?;
+    let plan = ctx.plan(paths);
+    let now = problems::from_context(paths, &ctx, &plan, target, &[]);
+    Ok(problems::check(ids, &now, plan.as_ref().ok()))
+}
+
+/// Compara un destino del plan con lo que hay en el disco (ver [`problems::Comparison`]).
+///
+/// # Errors
+/// Se niega si el destino ya no está en el plan o no se puede comparar.
+pub fn compare_target(paths: &Paths, id: &str) -> Result<problems::Comparison> {
+    let ctx = context(paths, detect::detect(paths))?;
+    let plan = ctx.plan(paths)?;
+    problems::compare(find_op(&plan.ops, id)?, &ctx)
+}
+
+/// Cambia o quita el archivo base de instrucciones de `target` (un perfil o `@policy`).
+///
+/// # Errors
+/// Se niega si `file` no existe; devuelve error si la capa no se puede leer o guardar.
+pub fn set_instructions_file(
+    paths: &Paths,
+    target: &str,
+    file: Option<&std::path::Path>,
+) -> Result<()> {
+    if let Some(file) = file.filter(|f| !f.is_file()) {
+        return Err(Error::Refused(format!("no existe {}", file.display())));
+    }
+    let policy = target == profile::POLICY_TARGET;
+    let mut layer = if policy {
+        profile::load_policy(paths)?
+            .ok_or_else(|| Error::Refused("no hay política corporativa".into()))?
+    } else {
+        profile::load(paths, target)?
+    };
+    layer.instructions_file = file.map(std::path::Path::to_path_buf);
+    if policy {
+        profile::save_policy(paths, &layer)
+    } else {
+        profile::save(paths, target, &layer)
+    }
+}
+
+/// Operación con ese identificador.
+fn find_op<'a>(ops: &'a [plan::Op], id: &str) -> Result<&'a plan::Op> {
+    ops.iter()
+        .find(|op| op.id == id)
+        .ok_or_else(|| Error::Refused(format!("«{id}» ya no está en el plan")))
+}
+
+/// Operación del plan actual con ese identificador.
+fn planned_op(paths: &Paths, id: &str) -> Result<plan::Op> {
+    find_op(&plan(paths)?.ops, id).cloned()
 }
 
 /// Deshace la última aplicación.
@@ -704,7 +841,8 @@ fn missing_pieces(paths: &Paths, policy: bool, comp: &compose::Composition) -> R
     Ok(layer
         .notes
         .into_iter()
-        .filter(|n| n.starts_with(compose::MISSING))
+        .filter(|n| n.missing.is_some())
+        .map(|n| n.text)
         .collect())
 }
 
@@ -739,14 +877,57 @@ pub fn parse_target_text(paths: &Paths, target: &str, text: &str) -> Result<laye
     }
 }
 
+/// Agente que se propone para revisar una skill (spec 24, 4.8).
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize)]
+pub struct ReviewerChoice {
+    /// Agente instalado que se usaría, si hay alguno.
+    pub agent: Option<Provider>,
+    /// Si lo fija la política.
+    pub locked: bool,
+    /// Revisor fijado por la política que no está instalado: no se cambia por otro.
+    pub missing: Option<Provider>,
+}
+
+/// Elige el agente que revisa skills. El primero que exista de: el revisor de «Ajustes», el
+/// agente por defecto del asistente, el último usado y el primero instalado. Es el mismo orden
+/// en la cuarentena y en la revisión automática al importar.
+///
+/// # Errors
+/// Devuelve error si los ajustes o alguna capa no se pueden leer.
+pub fn reviewer_choice(paths: &Paths) -> Result<ReviewerChoice> {
+    let security = security(paths)?;
+    let installed = |provider: &Provider| AgentCommand::locate(*provider, paths).is_ok();
+    let locked = security.locked.iter().any(|field| field == "reviewer");
+    if locked && let Some(fixed) = security.reviewer {
+        let present = installed(&fixed);
+        return Ok(ReviewerChoice {
+            agent: present.then_some(fixed),
+            locked,
+            missing: (!present).then_some(fixed),
+        });
+    }
+    let layers = load_layers(paths)?;
+    let assistant = merge::merge(layers.corporate.as_ref(), layers.personal.as_ref()).assistant;
+    let agent = security
+        .reviewer
+        .into_iter()
+        .chain(assistant.agent.map(|a| a.value))
+        .chain(Settings::load(paths)?.last_agent)
+        .chain(Provider::ALL)
+        .find(installed);
+    Ok(ReviewerChoice {
+        agent,
+        locked,
+        missing: None,
+    })
+}
+
 /// Agente que revisa las importaciones según la seguridad efectiva, si está activado.
 fn reviewer_agent(security: &EffectiveSecurity, paths: &Paths) -> Option<AgentCommand> {
     if !security.agent_review {
         return None;
     }
-    let provider = security
-        .reviewer
-        .or_else(|| Settings::load(paths).ok().and_then(|s| s.last_agent))?;
+    let provider = reviewer_choice(paths).ok()?.agent?;
     AgentCommand::locate(provider, paths).ok()
 }
 
@@ -813,6 +994,35 @@ pub fn update_skill(
     updates::update(
         paths, scope, name, mode, commit, &security, reviewer, &fetch,
     )
+}
+
+/// Pide a un agente que resuma los riesgos de actualizar una skill (spec 24, 4.9). Solo es un
+/// informe: no instala nada. `commit` es la versión que se enseñó en la vista previa.
+///
+/// # Errors
+/// Devuelve error si la versión no se puede descargar o el agente falla.
+pub fn explain_update(
+    paths: &Paths,
+    scope: library::Scope,
+    name: &str,
+    commit: &str,
+    provider: Provider,
+    cancel: &Cancel,
+) -> Result<ai::AgentReview> {
+    let agent = AgentCommand::locate(provider, paths)?;
+    let fetch = |url: &str| fetch_unless_cancelled(url, cancel);
+    let report = updates::update(
+        paths,
+        scope,
+        name,
+        updates::Mode::Preview,
+        Some(commit),
+        &security(paths)?,
+        None,
+        &fetch,
+    )?;
+    remember_agent(paths, provider);
+    ai::explain_update(&agent, &report, paths, cancel)
 }
 
 /// Importa un paquete `.reins` con las mismas capas de validación.
@@ -937,25 +1147,42 @@ pub fn chat_profile(
         ));
     }
     let saved = editable_text(paths, profile_id)?;
-    let agent = AgentCommand::locate(provider, paths)?;
-    remember_agent(paths, provider);
     let base = base.unwrap_or(&saved);
     let recent: Vec<&str> = std::iter::once(message)
         .chain(history.iter().rev().take(4).map(|t| t.text.as_str()))
         .collect();
     let editables = actions::editables(paths, profile_id)?;
-    let (harness, conflicts) = assistant_context(paths, profile_id, &editables)?;
-    // Si se habla de conflictos, el agente recibe el contenido de las piezas implicadas: sin
-    // él no puede proponer el cambio exacto y tiende a suponer que no son de Reins.
-    let priority: Vec<String> = if talks_about_conflicts(&recent) {
-        conflicts
+    let AssistantInput {
+        harness,
+        conflicts,
+        evidence,
+        gone,
+    } = assistant_input(paths, profile_id, &editables, attachments)?;
+    if gone && attachments.rejected.is_none() {
+        // Lo que se pidió resolver ya no existe: no se gasta una llamada.
+        return Ok(ai::ChatReply::resolved(provider));
+    }
+    let agent = AgentCommand::locate(provider, paths)?;
+    remember_agent(paths, provider);
+    // El agente recibe el contenido de las piezas de los problemas adjuntos y, si se habla de
+    // conflictos, el de las implicadas: sin él no puede proponer el cambio exacto y tiende a
+    // suponer que no son de Reins.
+    let mut priority = evidence.subjects.clone();
+    if talks_about_conflicts(&recent) {
+        priority.extend(conflicts.iter().flat_map(|c| c.subjects.iter().cloned()));
+    }
+    let foreign = !evidence.sources.is_empty();
+    let mut evidence_text = evidence.text;
+    if let Some(rejected) = &attachments.rejected {
+        let mut rejected = rejected.clone();
+        evidence::recheck_files(&mut rejected.files, &editables);
+        let problems: Vec<String> = rejected
+            .text
             .iter()
-            .flat_map(|c| c.subjects.iter())
-            .filter_map(|s| s.split_once(':').map(|(_, name)| name.to_string()))
-            .collect()
-    } else {
-        Vec::new()
-    };
+            .filter_map(|text| proposal_problem(paths, profile_id, &saved, text))
+            .collect();
+        evidence_text.push_str(&evidence::rejected_text(&rejected, &problems));
+    }
     let actions_context = actions::context(paths, profile_id, editables, &recent, &priority)?;
     let assistant = actions::assistant_for(paths, profile_id)?;
     let context = ai::ChatContext {
@@ -967,6 +1194,7 @@ pub fn chat_profile(
         web: attachments.web,
         images: attachments.images.clone(),
         harness: Some(harness),
+        evidence: evidence_text,
         actions: actions_context,
     };
     let mut reply = ai::chat_profile(
@@ -992,6 +1220,9 @@ pub fn chat_profile(
             }
             Err(err) => proposal.problems = vec![err.to_string()],
         }
+        if let Some(why) = redact::mark_problem(Some(&saved), &proposal.text) {
+            proposal.problems.push(format!("el perfil {why}"));
+        }
     }
     // Los permisos y la existencia de lo que nombran las acciones los comprueba el núcleo.
     if let Some(proposal) = reply.proposal.as_mut()
@@ -1002,7 +1233,13 @@ pub fn chat_profile(
             .push("el permiso «profile» está desactivado".into());
     }
     actions::review_actions(paths, &mut reply.actions)?;
-    reply.confirm = assistant.keeps(layer::Guarantee::Confirm);
+    reply.denied = denied(&assistant, &reply);
+    // El contenido ajeno puede intentar dar órdenes al agente: lo que salga de él, y sacar algo
+    // de la cuarentena, siempre lo confirma una persona (spec 24, 7).
+    let approves = (reply.actions.iter())
+        .any(|a| matches!(a.action, Some(actions::Action::ApproveQuarantined { .. })));
+    reply.foreign = foreign;
+    reply.confirm = assistant.keeps(layer::Guarantee::Confirm) || foreign || approves;
     // El análisis lo hace el núcleo, no el agente: es determinista y no depende del modelo.
     if let Some(proposal) = reply.proposal.as_ref().filter(|p| p.problems.is_empty()) {
         match analyze_proposal(paths, profile_id, &proposal.text) {
@@ -1011,6 +1248,63 @@ pub fn chat_profile(
         }
     }
     Ok(reply)
+}
+
+/// Problema del texto propuesto para `target`, si lo tiene.
+fn proposal_problem(paths: &Paths, target: &str, saved: &str, text: &str) -> Option<String> {
+    match parse_target_text(paths, target, text) {
+        Err(err) => Some(err.to_string()),
+        Ok(_) => redact::mark_problem(Some(saved), text),
+    }
+}
+
+/// Permisos y garantías que impiden guardar lo que propone `reply`.
+fn denied(assistant: &merge::EffectiveAssistant, reply: &ai::ChatReply) -> Vec<ai::Denied> {
+    let mut needed: std::collections::BTreeSet<layer::Permission> =
+        reply.files.iter().map(|f| f.area.permission()).collect();
+    if reply.proposal.is_some() {
+        needed.insert(layer::Permission::Profile);
+    }
+    let mut out = Vec::new();
+    for action in reply.actions.iter().filter_map(|a| a.action.as_ref()) {
+        match action.permission() {
+            Some(permission) => {
+                needed.insert(permission);
+            }
+            None if assistant.keeps(layer::Guarantee::HideSecrets) && out.is_empty() => {
+                out.push(ai::Denied {
+                    id: "hide_secrets".into(),
+                    locked: (assistant.guarantees.get(&layer::Guarantee::HideSecrets))
+                        .is_some_and(|s| s.origin == Origin::Corporate),
+                });
+            }
+            None => {}
+        }
+    }
+    out.extend(
+        (needed.into_iter())
+            .filter(|p| !assistant.allows(*p))
+            .map(|p| ai::Denied {
+                id: p.id().into(),
+                locked: (assistant.permissions.get(&p))
+                    .is_some_and(|s| s.origin == Origin::Corporate),
+            }),
+    );
+    out
+}
+
+/// Lo que se enviaría al agente para los problemas adjuntos, para enseñarlo antes («Ver lo que
+/// se envía»).
+///
+/// # Errors
+/// Devuelve error si alguna capa, el estado o el almacén no se pueden leer.
+pub fn assistant_evidence(
+    paths: &Paths,
+    target: &str,
+    attachments: &ChatAttachments,
+) -> Result<evidence::Evidence> {
+    let editables = actions::editables(paths, target)?;
+    Ok(assistant_input(paths, target, &editables, attachments)?.evidence)
 }
 
 /// Analiza una propuesta para `target` (un perfil o `@policy`) sin escribir nada: archivos
@@ -1145,15 +1439,40 @@ pub fn conflicts(paths: &Paths) -> Result<Vec<conflicts::Conflict>> {
     Ok(context(paths, detect::detect(paths))?.conflicts)
 }
 
+/// Lo que el núcleo reúne para un mensaje del asistente.
+struct AssistantInput {
+    harness: ai::HarnessContext,
+    conflicts: Vec<conflicts::Conflict>,
+    evidence: evidence::Evidence,
+    /// Se pidió resolver algún problema y ya no existe ninguno.
+    gone: bool,
+}
+
 /// Contexto del harness que acompaña a cada mensaje del asistente: política en vigor,
-/// valores anulados, reglas activas, conflictos, instrucciones combinadas y lo ajeno que
-/// ya existe en cada cliente (`docs/spec/09-asistente.md`, «Contexto que recibe el agente»).
-fn assistant_context(
+/// valores anulados, reglas activas, conflictos y demás problemas, instrucciones combinadas y
+/// lo ajeno que ya existe en cada cliente (`docs/spec/09-asistente.md`, «Contexto que recibe el
+/// agente»), más la evidencia de los problemas adjuntos.
+fn assistant_input(
     paths: &Paths,
     target: &str,
     editables: &[actions::Editable],
-) -> Result<(ai::HarnessContext, Vec<conflicts::Conflict>)> {
+    attachments: &ChatAttachments,
+) -> Result<AssistantInput> {
     let ctx = context(paths, detect::detect(paths))?;
+    let plan = ctx.plan(paths);
+    let all = problems::from_context(paths, &ctx, &plan, Some(target), &attachments.probes);
+    let requested: Vec<&problems::Problem> = (all.iter())
+        .filter(|p| attachments.problems.contains(&p.id))
+        .collect();
+    let gone = !attachments.problems.is_empty() && requested.is_empty();
+    let evidence = evidence::collect(
+        paths,
+        &ctx,
+        plan.as_ref().ok(),
+        &all,
+        &requested,
+        &attachments.probes,
+    )?;
     let assistant = &ctx.effective.assistant;
     let mut text = String::new();
     if target == profile::POLICY_TARGET {
@@ -1216,6 +1535,7 @@ de Reins se pueden cambiar con reins-actions):\n",
             ));
         }
     }
+    text.push_str(&evidence::summary(paths, &all)?);
     for preview in render::instructions_preview(&ctx.effective, &ctx.providers, paths) {
         if preview.text.trim().is_empty() {
             continue;
@@ -1253,14 +1573,16 @@ de Reins se pueden cambiar con reins-actions):\n",
             inv.hooks.join(", ")
         ));
     }
-    Ok((
-        ai::HarnessContext {
+    Ok(AssistantInput {
+        harness: ai::HarnessContext {
             text,
             check_security: assistant.checks_security(),
             check_conflicts: assistant.checks_conflicts(),
         },
-        ctx.conflicts.clone(),
-    ))
+        conflicts: ctx.conflicts.clone(),
+        evidence,
+        gone,
+    })
 }
 
 /// `true` si la conversación reciente pregunta por conflictos o solapes.
@@ -1284,6 +1606,16 @@ pub struct ChatAttachments {
     /// Imágenes adjuntas.
     #[serde(default)]
     pub images: Vec<media::Image>,
+    /// Problemas que hay que resolver ([`problems::Problem::id`]). Su contenido lo reúne el
+    /// núcleo en ese momento.
+    #[serde(default)]
+    pub problems: Vec<String>,
+    /// Últimos informes de «Probar», que solo viven en quien los pidió.
+    #[serde(default)]
+    pub probes: Vec<verify::Report>,
+    /// Propuesta anterior que no era válida, para que el agente la corrija.
+    #[serde(default)]
+    pub rejected: Option<evidence::Rejected>,
 }
 
 /// Carpeta y estado de una skill por nombre: primero la cuarentena (lo recién importado

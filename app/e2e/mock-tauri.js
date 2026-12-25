@@ -23,6 +23,31 @@
   const emit = (event, payload) => {
     for (const [handler, name] of listeners) if (name === event) callbacks.get(handler)?.({ event, id: handler, payload });
   };
+  // `?problems=1` (spec 24): estados reales con problemas. Lo decidido deja de salir y queda por
+  // aplicar, como en el núcleo (core/src/problems.rs).
+  const trouble = new URLSearchParams(location.search).has("problems");
+  const solved = new Set();
+  const opOf = (id) => id.slice(id.indexOf(":") + 1);
+  const problemList = async (probes = []) => {
+    // `?problems=plan`: la configuración de un cliente no se puede leer.
+    if (new URLSearchParams(location.search).get("problems") === "plan")
+      return [{ id: "operation:plan", kind: "operation", level: "error", subjects: [], provider: null, message: "/Users/demo/.claude.json: no se pudo interpretar: línea 3", note: "Reins no lo repara ni lo envía al agente: puede contener credenciales.", request: null, corporate: false, actions: [{ label: "Mostrar en Finder", do: "reveal", path: "/Users/demo/.claude.json" }, { label: "Volver a comprobar", do: "check_again" }] }];
+    const list = (await load(trouble ? "problems-problems" : "problems")).filter((p) => !solved.has(p.id));
+    for (const r of probes)
+      for (const i of r.items.filter((x) => x.outcome === "missing"))
+        list.push({ id: `not_loaded:${r.provider}:${i.kind}:${i.name}`, kind: "not_loaded", level: "warning", subjects: [`${i.kind}:${i.name}`], provider: r.provider, message: `Claude Code no ve «${i.name}».`, note: i.detail ?? null, request: null, corporate: false, actions: [{ label: `Abrir «${i.name}»`, do: "open", subject: `${i.kind}:${i.name}` }, { label: "Probar de nuevo", do: "probe", provider: r.provider }] });
+    return list;
+  };
+  const decide = async (kind, args) => {
+    (window.__DECISIONS__ ??= []).push(`${kind} ${args.id}`);
+    // `window.__CHANGED__`: el archivo cambió mientras se comparaba.
+    if (window.__CHANGED__) {
+      window.__CHANGED__ = false;
+      throw "el archivo cambió desde que lo comparaste: vuelve a compararlo";
+    }
+    for (const p of await problemList()) if (opOf(p.id) === args.id) solved.add(p.id);
+    return null;
+  };
   const envStatus = async () => (state.env ??= await load("env"));
   // Análisis de la propuesta de ejemplo: resuelve el choque de hooks y mantiene el solapamiento.
   const mockAnalysis = async () => {
@@ -440,7 +465,9 @@
         return { saved: true, changed: [], backup: args.writes.length ? "/Users/demo/.config/reins/backups/piece-1" : null, policy_archived: false, live, warnings: [] };
       }
       case "get_status": {
-        const status = await load("status");
+        const status = await load(trouble && new URLSearchParams(location.search).get("problems") !== "plan" ? "problems-status" : "status");
+        // `?agents=none`: sin Claude Code ni Codex instalados.
+        if (location.search.includes("agents=none")) for (const d of status.detections) d.binary = null;
         // Pieza corporativa de solo lectura en el perfil personal (spec 20, §4.7).
         status.effective.agents.push({ origin: "corporate", value: { name: "security", description: "Revisión de seguridad bajo petición expresa y con alcance acotado.", instructions: "", models: { claude: { model: "opus", effort: null } } } });
         // Composición (spec 19): ui-designer delega en reviewer y usa un MCP exclusivo.
@@ -514,7 +541,9 @@
         return null;
       }
       case "get_plan": {
-        const plan = await load("plan");
+        if (new URLSearchParams(location.search).get("problems") === "plan") throw "/Users/demo/.claude.json: no se pudo interpretar: línea 3";
+        const plan = await load(trouble ? "problems-plan" : "plan");
+        for (const op of plan.ops) if (op.op === "conflict" && [...solved].some((id) => opOf(id) === op.id)) op.op = "update";
         // Lo guardado desde la vista de pieza queda pendiente de aplicar.
         for (const op of plan.ops) if (state.savedPieces?.has(opNode(op.label)) && op.op === "unchanged") op.op = "update";
         // `?drift=ui`: el archivo instalado de ui-designer cambió fuera de Reins (D11).
@@ -535,7 +564,36 @@
         return { backup: "1795990000000", applied: 3, plan: await load("plan") };
       case "take_over_drift":
         (window.__TAKEOVERS__ ??= []).push(args.id);
+        return decide("take_over", args);
+      case "claim_unmanaged":
+        return decide("claim", args);
+      case "forget_managed":
+        return decide("forget", args);
+      case "compare_target":
+        return (await load("problems-compare"))[args.id] ?? { id: args.id, label: "subagente", provider: "claude", path: args.id.split("#")[0], current: "Lo del disco\n", reins: "Lo de Reins\n", sha256: "x" };
+      case "get_problems":
+        return problemList(args.probes);
+      case "check_problems": {
+        const now = await problemList();
+        return args.ids.map((id) => {
+          const p = now.find((x) => x.id === id);
+          return p ? { id, outcome: "pending", message: p.message, actions: p.actions } : { id, outcome: id.startsWith("not_loaded") ? "needs_probe" : "needs_apply", message: null, actions: [{ label: "Revisar y aplicar", do: "apply" }] };
+        });
+      }
+      case "set_instructions_file":
         return null;
+      case "open_docs":
+        window.__DOCS__ = args.url;
+        return null;
+      case "reviewer_choice":
+        // `?reviewer=missing`: la política fija un revisor que no está instalado.
+        return location.search.includes("reviewer=missing") ? { agent: null, locked: true, missing: "codex" } : { agent: "codex", locked: false, missing: null };
+      case "explain_update":
+        await sleep(400);
+        window.__EXPLAINED__ = args;
+        return { agent: args.agent, summary: "Cambia la guía de instalación y añade un script.", telemetry: false, network: true, risks: [{ severity: "media", file: "scripts/run.py", description: "Descarga un archivo." }], recommendation: "review" };
+      case "assistant_evidence":
+        return (trouble && (await load("problems-evidence"))[args.attachments.problems[0]]) || { text: "", sources: [], subjects: [] };
       case "rollback_last":
         throw "no hay respaldos que revertir";
       case "list_profiles":
@@ -733,7 +791,7 @@
       case "env_use_file":
         return null;
       case "discover":
-        return load("discovery");
+        return load(trouble ? "problems-discovery" : "discovery");
       case "adopt_config":
         return load("adopt-report");
       // Explorador y ayudas del editor: datos de ejemplo con la misma forma que el núcleo
@@ -824,6 +882,16 @@
         return /\//.test(args.command) ? "/Users/demo/bin/hook.sh" : null;
       case "chat_profile": {
         await sleep(600);
+        (window.__CHATS__ ??= []).push(args);
+        // `window.__INVALID__`: la propuesta no es válida (y `"denied"`, por un permiso).
+        if (window.__INVALID__) {
+          const detail = await load(`profile-${args.id}`);
+          return {
+            agent: args.agent, reply: "Propongo este cambio.", files: [], actions: [], confirm: true, analysis: null, analysis_error: null, foreign: false,
+            proposal: { agent: args.agent, text: detail.text + "\nx = 1\n", diff: [{ kind: "added", text: "x = 1" }], problems: ["clave desconocida `x`"], changes: [] },
+            denied: window.__INVALID__ === "denied" ? [{ id: "profile", locked: false }] : [],
+          };
+        }
         if (/descripci[oó]n/i.test(args.message)) {
           const before = "---\nname: pr-security-check\ndescription: Revisa seguridad.\n---\nCuerpo\n";
           const after = before.replace("Revisa seguridad.", "Revisa la seguridad de un PR antes de fusionarlo; no para diffs locales.");

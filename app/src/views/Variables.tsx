@@ -15,11 +15,11 @@ function stateOf(r: EnvRequirement) {
   return <Badge>opcional</Badge>;
 }
 
-export function Variables({ onChanged }: { onChanged: () => void }) {
+export function Variables({ focus = null, onChanged }: { /** Variable que se va a definir. */ focus?: string | null; onChanged: () => void }) {
   const [status, setStatus] = useState<EnvStatus | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<Feedback>(null);
-  const [editing, setEditing] = useState<string | null>(null);
+  const [editing, setEditing] = useState<string | null>(focus);
   const [value, setValue] = useState("");
   const [showOptional, setShowOptional] = useState(false);
 
@@ -51,7 +51,7 @@ export function Variables({ onChanged }: { onChanged: () => void }) {
   if (error) return <Alert tone="danger">No se pudieron leer las variables: {error}</Alert>;
   if (!status) return <Busy label="Leyendo variables…" />;
 
-  const important = status.requirements.filter((r) => r.required || r.in_store || r.in_environment);
+  const important = status.requirements.filter((r) => r.name === focus || r.required || r.in_store || r.in_environment);
   const optional = status.requirements.filter((r) => !important.includes(r));
   const visible = showOptional ? status.requirements : important;
 

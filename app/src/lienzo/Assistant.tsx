@@ -8,13 +8,16 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { envMemory, setEnvMemory } from "../env";
 import { api, errorText, providerName } from "../api";
-import { DiffView } from "../components";
+import { DiffView, tildePath } from "../components";
 import { imagesFromPaste, MAX_IMAGES, pickImages, Thumbnails, useImageDrop } from "../attachments";
 import { Markdown } from "../views/LazyMarkdown";
-import type { AssistantSaveReport, Overlap, PieceKind, ChatTurn, Conflict, FileArea, FileProposal, ImageInput, ProfileProposal, ProposalAnalysis, ProposedAction, Provider } from "../types";
+import type { AssistantSaveReport, Overlap, PieceKind, ChatTurn, Conflict, Evidence, FileArea, FileProposal, ImageInput, Problem, ProfileProposal, ProposalAnalysis, ProposedAction, Provider, RejectedProposal, VerifyReport } from "../types";
 import { POLICY_ID } from "../types";
 import { Icon } from "./Icon";
 import type { GraphNode } from "./graph";
+import { ProblemOutcome } from "./Problems";
+import type { RunAction } from "./Problems";
+import { ruleLabel } from "./RulesSheet";
 
 type ProposalState = "pending" | "saved" | "discarded";
 
@@ -41,6 +44,16 @@ interface Message {
   autoSaved?: boolean;
   images?: ImageInput[];
   skills?: string[];
+  /** Problema al que responde (spec 24): se vuelve a comprobar al guardar. */
+  problem?: Problem;
+  /** La petición llevó contenido leído de los clientes: ya no se guarda nada sin confirmar. */
+  foreign?: boolean;
+  /** Permisos que impiden guardar lo propuesto. */
+  denied?: { id: string; locked: boolean }[];
+  /** Cuántas correcciones seguidas lleva la propuesta. */
+  corrections?: number;
+  /** El error salió al guardar, no al pedir. */
+  saving?: boolean;
   /** Pieza que se puede abrir desde el mensaje («Abrir ‹pieza›»). */
   open?: { id: string; label: string };
 }
@@ -56,6 +69,8 @@ export interface LiveProposal {
 export interface AskRequest {
   node?: GraphNode | null;
   conflict?: Conflict;
+  /** Problema que se quiere resolver; su evidencia la reúne el núcleo. */
+  problem?: Problem;
   /** Pieza que se conecta con diálogo (spec 19, «Cuándo pregunta y cuándo no»). `agent` es el
    * subagente de destino o `null` para el agente principal. */
   connect?: { kind: PieceKind; name: string; corporate: boolean; agent: string | null };
@@ -92,6 +107,17 @@ interface Props {
   targetName: string;
   agents: Provider[];
   defaultAgent: Provider | null;
+  /** Agente que fija la política: no se puede cambiar. */
+  lockedAgent: Provider | null;
+  /** Por qué no se puede pedir nada, si no se puede. */
+  askBlocked: string | null;
+  /** Problemas detectados ahora; `null` mientras se leen. */
+  problems: Problem[] | null;
+  /** Últimos informes de «Probar». */
+  probes: VerifyReport[];
+  onResolve: RunAction;
+  /** Volver a detectar los problemas. */
+  onRecheck: () => void;
   defaultWeb: boolean;
   ask: AskRequest | null;
   narrow: boolean;
@@ -116,8 +142,11 @@ interface Props {
 }
 
 export function Assistant(props: Props) {
-  const { open, target, targetName, agents, defaultAgent, defaultWeb, ask, narrow, back, onClose, onPhase, onProposal, onSaved, onAdjust, onFiles, onReview, pendingChanges, onOpenPiece, hasPiece, onRules, onOpenLibrary } = props;
-  const [agent, setAgent] = useState<Provider | null>(defaultAgent ?? agents[0] ?? null);
+  const { open, target, targetName, agents, defaultAgent, lockedAgent, askBlocked, problems, probes, onResolve, onRecheck, defaultWeb, ask, narrow, back, onClose, onPhase, onProposal, onSaved, onAdjust, onFiles, onReview, pendingChanges, onOpenPiece, hasPiece, onRules, onOpenLibrary } = props;
+  const [picked, setAgent] = useState<Provider | null>(null);
+  const preferred = picked ?? defaultAgent;
+  // El fijado por la política no se cambia por otro; uno elegido que ya no está, sí.
+  const agent: Provider | null = lockedAgent ?? (preferred && agents.includes(preferred) ? preferred : agents[0] ?? null);
   // Conversaciones por entorno (spec 21): sobreviven al cambio de entorno, que vuelve a montar
   // la interfaz, mientras dure la ventana.
   const [threads, setThreads] = useState<Record<string, Message[]>>(() => envMemory("assistant.threads", {}));
@@ -135,6 +164,12 @@ export function Assistant(props: Props) {
   const [web, setWeb] = useState(defaultWeb);
   const [attached, setAttached] = useState<Record<string, string[]>>({});
   const [about, setAbout] = useState<string | null>(null);
+  const [problem, setProblem] = useState<Problem | null>(null);
+  const [evidence, setEvidence] = useState<Evidence | null>(null);
+  const [evidenceError, setEvidenceError] = useState<string | null>(null);
+  // Última petición que escribió Reins: al llegar otra se sustituye, pero no lo que escribió la
+  // persona.
+  const written = useRef("");
   const [importing, setImporting] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [importedLinks, setImportedLinks] = useState<Set<string>>(new Set());
@@ -164,9 +199,6 @@ export function Assistant(props: Props) {
   const showError = useCallback((text: string) => setNotice(text), []);
   useImageDrop(open, addImages, showError);
 
-  useEffect(() => {
-    if (!agent && (defaultAgent || agents[0])) setAgent(defaultAgent ?? agents[0]);
-  }, [agents, agent, defaultAgent]);
   useEffect(() => setWeb(defaultWeb), [defaultWeb]);
 
   useEffect(() => {
@@ -177,7 +209,7 @@ export function Assistant(props: Props) {
 
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" });
-  }, [messages.length, running]);
+  }, [messages.length, running, evidence]);
 
   useEffect(() => {
     if (open) input.current?.focus({ preventScroll: true });
@@ -192,7 +224,14 @@ export function Assistant(props: Props) {
       setDraft("");
       return;
     }
-    if (ask.draft) {
+    if (ask.problem) {
+      const request = ask.problem.request ?? "";
+      const previous = written.current;
+      written.current = request;
+      setAbout(null);
+      setProblem(ask.problem);
+      setDraft((own) => (own.trim() && own !== previous ? `${request}\n\n${own}` : request));
+    } else if (ask.draft) {
       setAbout(null);
       setDraft(ask.draft);
     } else if (ask.conflict) {
@@ -204,6 +243,32 @@ export function Assistant(props: Props) {
     }
     window.setTimeout(() => input.current?.focus(), 0);
   }, [ask]);
+
+  // El problema adjunto es del ámbito en el que se pidió.
+  useEffect(() => setProblem(null), [target]);
+
+  // Antes de enviar se enseña qué contenido de los clientes viaja y a qué proveedor (spec 24, 6).
+  useEffect(() => {
+    setEvidence(null);
+    setEvidenceError(null);
+    if (!problem || !target) return;
+    let live = true;
+    api
+      .assistantEvidence(target, { skills: [], web: false, images: [], problems: [problem.id], probes })
+      .then((e) => live && setEvidence(e))
+      .catch((err) => live && setEvidenceError(errorText(err)));
+    return () => {
+      live = false;
+    };
+  }, [problem, target, probes, problems]);
+
+  // Si se resolvió por otra vía, deja de estar adjunto.
+  useEffect(() => {
+    if (!problem || !problems || problems.some((p) => p.id === problem.id)) return;
+    setProblem(null);
+    setDraft((own) => (own === written.current ? "" : own));
+    setNotice("El problema adjunto ya no se detecta.");
+  }, [problem, problems]);
 
   // Propuesta pendiente más reciente → el lienzo la dibuja.
   const pendingIndex = (() => {
@@ -245,8 +310,15 @@ export function Assistant(props: Props) {
     setImporting(false);
   }
 
-  async function send(text: string) {
-    if (!agent || !target || !text.trim() || running !== null) return;
+  async function send(text: string, extra: { problem?: Problem; fix?: number } = {}) {
+    if (!agent || askBlocked || !target || !text.trim() || running !== null) return;
+    const asked = extra.problem ?? problem ?? undefined;
+    // «Corregir» devuelve la propuesta rechazada; el núcleo recalcula sus errores.
+    const wrong = extra.fix !== undefined ? messages[extra.fix] : undefined;
+    const rejected: RejectedProposal | null = wrong
+      ? { text: wrong.proposal && wrong.proposal.problems.length > 0 ? wrong.proposal.text : null, files: wrong.changes?.files ?? [], actions: wrong.changes?.actions ?? [] }
+      : null;
+    const corrections = wrong ? (wrong.corrections ?? 0) + 1 : 0;
     const message = about ? `[Sobre la pieza «${about}»] ${text}` : text;
     const sentImages = images;
     const sentSkills = skills;
@@ -264,7 +336,7 @@ export function Assistant(props: Props) {
       }));
     const thread = target;
     const push = (m: Message) => setThreads((all) => ({ ...all, [thread]: [...(all[thread] ?? []), m] }));
-    push({ role: "user", text: message, images: sentImages, skills: sentSkills });
+    push({ role: "user", text: message, images: sentImages, skills: sentSkills, problem: asked });
     setDraft("");
     setImages([]);
     setAbout(null);
@@ -272,7 +344,8 @@ export function Assistant(props: Props) {
     setNow(startedAt);
     setRunning(startedAt);
     try {
-      const reply = await api.chatProfile(thread, base, history, message, { skills: sentSkills, web, images: sentImages }, agent);
+      const attachments = { skills: sentSkills, web, images: sentImages, problems: asked ? [asked.id] : [], probes, rejected };
+      const reply = await api.chatProfile(thread, rejected?.text ? null : base, history, message, attachments, agent);
       // Una propuesta nueva sustituye a la anterior sin guardar.
       const files = reply.files ?? [];
       const actions = reply.actions ?? [];
@@ -282,7 +355,8 @@ export function Assistant(props: Props) {
         [thread]: (all[thread] ?? []).map((m) => ({
           ...m,
           state: reply.proposal && m.state === "pending" ? ("discarded" as const) : m.state,
-          changesState: hasChanges && m.changesState === "pending" ? ("discarded" as const) : m.changesState,
+          // Resolver un problema no descarta los archivos que ya estaban por guardar.
+          changesState: hasChanges && m.changesState === "pending" && (!asked || m.problem?.id === asked.id) ? ("discarded" as const) : m.changesState,
         })),
       }));
       // Lo que no cupo entero no se envió: se dice, para que nadie crea que el agente lo leyó.
@@ -297,10 +371,17 @@ export function Assistant(props: Props) {
         state: reply.proposal ? "pending" : undefined,
         changes: hasChanges ? { files, actions } : undefined,
         changesState: hasChanges ? "pending" : undefined,
+        problem: asked,
+        foreign: reply.foreign,
+        denied: reply.denied,
+        corrections,
       });
+      if (asked) onRecheck();
       // Garantía «confirm» desactivada: se guarda solo lo que no tiene problemas ni decisiones
       // de seguridad pendientes, con el mismo respaldo.
-      if (reply.confirm === false) {
+      // Con contenido ajeno en la conversación se confirma siempre: podría haber influido en el
+      // agente (spec 24, 7).
+      if (reply.confirm === false && !messages.some((m) => m.foreign)) {
         const index = messages.length + 1;
         const blocking = reply.analysis?.security.some((x) => x.needs_decision) ?? false;
         if (reply.proposal && reply.proposal.problems.length === 0 && !blocking) await save(index, reply.proposal, thread, true);
@@ -321,7 +402,7 @@ export function Assistant(props: Props) {
 
   const patch = (thread: string, index: number, change: Partial<Message>) =>
     setThreads((all) => ({ ...all, [thread]: (all[thread] ?? []).map((m, i) => (i === index ? { ...m, ...change } : m)) }));
-  const fail = (thread: string, err: unknown) => setThreads((all) => ({ ...all, [thread]: [...(all[thread] ?? []), { role: "error", text: errorText(err) }] }));
+  const fail = (thread: string, err: unknown) => setThreads((all) => ({ ...all, [thread]: [...(all[thread] ?? []), { role: "error", text: errorText(err), saving: true }] }));
 
   async function save(index: number, proposal: ProfileProposal, thread = target, auto = false) {
     if (!thread) return;
@@ -372,7 +453,7 @@ export function Assistant(props: Props) {
 
   const elapsed = running !== null ? Math.max(0, Math.floor((now - running) / 1000)) : 0;
   const agentName = agent ? providerName[agent] : "el agente";
-  const noAgent = agents.length === 0;
+  const noAgent = askBlocked !== null;
 
   return (
     <section
@@ -396,11 +477,12 @@ export function Assistant(props: Props) {
         <h2 id="lz-asst-title" ref={title} tabIndex={-1}>
           Asistente <span className="lz-muted" style={{ fontWeight: 400 }}>· {targetName}</span>
         </h2>
-        {agents.length > 1 && (
-          <select aria-label="Agente" value={agent ?? ""} onChange={(e) => setAgent(e.target.value as Provider)}>
-            {agents.map((p) => (
+        {(agents.length > 1 || lockedAgent) && (
+          <select aria-label="Agente" value={agent ?? ""} disabled={!!lockedAgent} title={lockedAgent ? "Lo fija la política" : undefined} onChange={(e) => setAgent(e.target.value as Provider)}>
+            {(lockedAgent ? [lockedAgent] : agents).map((p) => (
               <option key={p} value={p}>
                 {providerName[p]}
+                {lockedAgent ? " · política" : ""}
               </option>
             ))}
           </select>
@@ -437,7 +519,7 @@ export function Assistant(props: Props) {
             </div>
           </div>
         )}
-        {noAgent && <div className="lz-note warn"><Icon name="tri" /><div className="grow">El asistente necesita Claude Code o Codex instalado.</div></div>}
+        {noAgent && <div className="lz-note warn"><Icon name="tri" /><div className="grow">{askBlocked}</div></div>}
         {connect && target && (
           <ConnectCard
             key={`${connect.kind}:${connect.name}:${connect.agent ?? "main"}`}
@@ -494,6 +576,7 @@ export function Assistant(props: Props) {
             <div key={index} className="lz-umsg">
               {m.text}
               <Thumbnails images={m.images ?? []} />
+              {m.problem && <div className="lz-hint">Sobre: {m.problem.message}</div>}
               {m.skills && m.skills.length > 0 && <div className="lz-hint">Con: {m.skills.join(", ")}</div>}
             </div>
           ) : m.role === "error" ? (
@@ -504,9 +587,9 @@ export function Assistant(props: Props) {
                 <div className="lz-actions" style={{ marginTop: 6 }}>
                   <button type="button" className="lz-link" onClick={() => {
                     const lastUser = [...messages].reverse().find((x) => x.role === "user");
-                    if (lastUser) send(lastUser.text);
+                    if (lastUser) send(lastUser.text, { problem: lastUser.problem });
                   }}>
-                    Reintentar
+                    {m.saving ? "Volver a pedir con el contenido actual" : "Reintentar"}
                   </button>
                 </div>
               </div>
@@ -519,6 +602,15 @@ export function Assistant(props: Props) {
                   Abrir {m.open.label}
                 </button>
               )}
+              <InvalidNote
+                message={m}
+                busy={running !== null || noAgent}
+                onFix={() => void send("Corrige tu propuesta anterior: no se puede guardar por los errores que te indico.", { problem: m.problem, fix: index })}
+                onRestart={() => {
+                  if (target) setThreads((all) => ({ ...all, [target]: [] }));
+                }}
+                onRules={onRules}
+              />
               {m.proposal && (
                 <ProposalCard
                   index={index}
@@ -556,6 +648,9 @@ export function Assistant(props: Props) {
                   pendingChanges={pendingChanges}
                 />
               )}
+              {m.problem && target && (m.state === "saved" || m.changesState === "saved") && (
+                <ProblemOutcome problem={m.problem} target={target} problems={problems} probes={probes} run={onResolve} askBlocked={askBlocked} />
+              )}
             </div>
           ),
         )}
@@ -591,8 +686,26 @@ export function Assistant(props: Props) {
           </div>
         )}
         {notice && <p className="lz-hint" style={{ marginTop: 0, marginBottom: 8 }}>{notice}</p>}
-        {(about || skills.length > 0) && (
+        {problem && (
+          <EvidenceNote evidence={evidence} error={evidenceError} agentName={agentName} />
+        )}
+        {(about || problem || skills.length > 0) && (
           <div className="lz-chips">
+            {problem && (
+              <span className="lz-chip lz-chip-problem" title={problem.message}>
+                <span className="tx">Problema: {problem.message}</span>
+                <button
+                  type="button"
+                  aria-label="Quitar el problema"
+                  onClick={() => {
+                    setProblem(null);
+                    setDraft((own) => (own === written.current ? "" : own));
+                  }}
+                >
+                  <Icon name="x" />
+                </button>
+              </span>
+            )}
             {about && (
               <span className="lz-chip">
                 Sobre {about}
@@ -634,7 +747,7 @@ export function Assistant(props: Props) {
               }
             }}
           />
-          <button type="submit" className="lz-btn primary" disabled={running !== null || !agent || !target || !draft.trim()}>
+          <button type="submit" className="lz-btn primary" disabled={running !== null || noAgent || !agent || !target || !draft.trim()}>
             Enviar
           </button>
         </div>
@@ -656,6 +769,77 @@ export function Assistant(props: Props) {
         </div>
       </form>
     </section>
+  );
+}
+
+/** Qué contenido de los clientes acompaña a la petición, a quién va y el texto exacto. */
+function EvidenceNote({ evidence, error, agentName }: { evidence: Evidence | null; error: string | null; agentName: string }) {
+  if (error) return <p className="lz-hint" style={{ margin: "0 0 8px" }}>No se pudo preparar la evidencia: {error}</p>;
+  if (!evidence) return null;
+  const file = (path: string) => path.split(/[\\/]/).pop();
+  const what = evidence.sources.map((s) => `${s.label} (${file(s.path)})${s.withheld ? ", que no se envía" : s.hidden > 0 ? `, con ${s.hidden} ${s.hidden === 1 ? "valor oculto" : "valores ocultos"}` : ""}`);
+  return (
+    <details className="lz-evidence">
+      <summary>
+        {what.length > 0 ? `Se envía a ${agentName}, leído de tus clientes: ${what.join("; ")}. ` : `Se envía a ${agentName} el problema y sus piezas de Reins; nada leído de los clientes. `}
+        <span className="more">Ver lo que se envía</span>
+      </summary>
+      <div className="in">
+        {evidence.sources.map((s) => (
+          <p key={`${s.path}-${s.label}`}>
+            <span className="lz-mono">{tildePath(s.path)}</span>
+            {s.withheld ? ` · no se envía: ${s.withheld}` : ""}
+          </p>
+        ))}
+        <pre>{evidence.text}</pre>
+      </div>
+    </details>
+  );
+}
+
+/** Por qué no se puede guardar lo propuesto y qué hacer: corregirlo, cambiar un permiso o
+ * empezar de nuevo (spec 24, 4.10). Nunca reintenta solo. */
+function InvalidNote({ message, busy, onFix, onRestart, onRules }: { message: Message; busy: boolean; onFix: () => void; onRestart: () => void; onRules: () => void }) {
+  const pending = message.state === "pending" || message.changesState === "pending";
+  const errors = [
+    ...(message.state === "pending" ? message.proposal?.problems ?? [] : []),
+    ...(message.changesState === "pending" && message.changes
+      ? [
+          ...message.changes.files.flatMap((f) => f.problems.map((p) => `${f.target}: ${p}`)),
+          ...message.changes.actions.flatMap((a) => a.problems.map((p) => `${a.summary}: ${p}`)),
+        ]
+      : []),
+  ];
+  if (!pending || errors.length === 0) return null;
+  const denied = message.denied ?? [];
+  return (
+    <div className="lz-note err" style={{ marginTop: 10 }}>
+      <Icon name="error" />
+      <div className="grow">
+        No se puede guardar: {errors.join("; ")}.
+        {denied.length > 0 && (
+          <p className="lz-hint" style={{ margin: "4px 0 0" }}>
+            {denied.map((d) => `«${ruleLabel(d.id)}» ${d.locked ? "lo fija la política: pídelo a quien la mantiene" : "está desactivado en tus reglas"}`).join("; ")}.
+          </p>
+        )}
+        <div className="lz-actions" style={{ marginTop: 6 }}>
+          {denied.length > 0 ? (
+            <button type="button" className="lz-btn line" onClick={onRules}>
+              Abrir reglas del asistente
+            </button>
+          ) : (
+            <button type="button" className="lz-btn line" disabled={busy} onClick={onFix}>
+              Corregir
+            </button>
+          )}
+          {(message.corrections ?? 0) >= 2 && (
+            <button type="button" className="lz-link" disabled={busy} onClick={onRestart}>
+              Descartar y empezar de nuevo
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -799,12 +983,6 @@ function ProposalCard({
 
   return (
     <div style={{ marginTop: 10 }}>
-      {!valid && (
-        <div className="lz-note err">
-          <Icon name="error" />
-          <div className="grow">No se puede guardar: {p.problems.join("; ")}. Pide al agente que la corrija.</div>
-        </div>
-      )}
       {narrow && decisionBlock}
       {changes.length > 0 && (
         <ul className="lz-changes">
@@ -1173,12 +1351,6 @@ function ChangesCard({
 
   return (
     <div style={{ marginTop: 10 }}>
-      {problems.length > 0 && (
-        <div className="lz-note err">
-          <Icon name="error" />
-          <div className="grow">No se puede guardar: {problems.join("; ")}. Pide al agente que lo corrija o cambia los permisos en «Reglas del asistente».</div>
-        </div>
-      )}
       {files.map((f) =>
         f.changes.map((c) => (
           <details key={`${f.area}/${f.target}/${c.path}`} className="lz-fold" open={count === 1}>

@@ -256,6 +256,8 @@ export interface Op {
   op: OpKind;
   reason: string | null;
   preview: string | null;
+  /** Por qué Reins no puede tocarlo, si `op` es `conflict`. */
+  cause?: "changed" | "removal_changed" | "unmanaged" | "other_manager" | null;
 }
 
 export interface Plan {
@@ -263,6 +265,104 @@ export interface Plan {
   effective: Effective;
   findings: Finding[];
   ops: Op[];
+}
+
+// ---------------------------------------------------------------- problemas (spec 24)
+
+export type ProblemKind =
+  | "operation"
+  | "drift"
+  | "unmanaged"
+  | "invalid"
+  | "prerequisite"
+  | "conflict"
+  | "not_loaded"
+  | "missing_env"
+  | "missing_command"
+  | "quarantine";
+
+/** Lo que se puede hacer con un problema. Lo decide el núcleo: aquí no se añade ninguna. */
+export type ProblemAction = { label: string } & (
+  | { do: "ask"; intent: "resolve" | "diagnose" | "help" }
+  | { do: "open"; subject: string }
+  | { do: "open_profile" | "import" | "open_catalog" | "choose_file" | "remove_reference" | "check_again" | "apply" }
+  | { do: "compare" | "take_over" | "remove_anyway" | "forget" | "claim"; op: string }
+  | { do: "keep_disk"; subject: string; provider: Provider }
+  | { do: "adopt"; item: string }
+  | { do: "exclude_client"; piece: PieceKind; name: string; providers: Provider[] }
+  | { do: "remove_from_profile"; piece: PieceKind; name: string }
+  | { do: "reveal"; path: string }
+  | { do: "review_library"; name: string | null }
+  | { do: "copy_command"; command: string }
+  | { do: "open_docs"; url: string }
+  | { do: "define_variable"; name: string }
+  | { do: "probe"; provider: Provider }
+);
+
+export interface Problem {
+  /** Estable mientras dure el problema. */
+  id: string;
+  kind: ProblemKind;
+  /** `error` impide aplicar. */
+  level: Level;
+  /** Nodos del lienzo a los que afecta. */
+  subjects: string[];
+  provider: Provider | null;
+  message: string;
+  note: string | null;
+  /** Petición que se deja escrita en el asistente; `null` si no ayuda. */
+  request: string | null;
+  /** Lo fija la política. */
+  corporate: boolean;
+  /** Solo las válidas ahora, la principal primero. */
+  actions: ProblemAction[];
+}
+
+/** Cómo quedó un problema al volver a detectarlo. */
+export interface ProblemCheck {
+  id: string;
+  outcome: "resolved" | "needs_apply" | "needs_probe" | "pending";
+  message: string | null;
+  actions: ProblemAction[];
+}
+
+/** Un destino en el cliente frente a lo que escribiría Reins. */
+export interface Comparison {
+  id: string;
+  label: string;
+  provider: Provider;
+  path: string;
+  current: string;
+  /** `null` si Reins ya no lo declara. */
+  reins: string | null;
+  /** Huella de `current`: hay que devolverla al decidir. */
+  sha256: string;
+}
+
+/** Contenido leído de un cliente que se enviaría al agente. */
+export interface EvidenceSource {
+  label: string;
+  path: string;
+  provider: Provider;
+  /** Valores ocultados. */
+  hidden: number;
+  /** Por qué no se envía. */
+  withheld: string | null;
+}
+
+export interface Evidence {
+  text: string;
+  sources: EvidenceSource[];
+  subjects: string[];
+}
+
+/** Agente que revisa skills. */
+export interface ReviewerChoice {
+  agent: Provider | null;
+  /** Lo fija la política. */
+  locked: boolean;
+  /** Revisor de la política que no está instalado: no se cambia por otro. */
+  missing: Provider | null;
 }
 
 export interface ApplyReport {
@@ -766,6 +866,13 @@ export interface AssistantSaveReport {
   applied_backup: string | null;
 }
 
+/** Propuesta inválida que se devuelve al agente con sus errores; el núcleo la valida otra vez. */
+export interface RejectedProposal {
+  text: string | null;
+  files: FileProposal[];
+  actions: ProposedAction[];
+}
+
 export interface ChatReply {
   agent: Provider;
   reply: string;
@@ -779,6 +886,10 @@ export interface ChatReply {
   analysis_error: string | null;
   /** Archivos mencionados que no se enviaron porque no cabían enteros (nunca se recortan). */
   not_sent?: string[];
+  /** La petición llevó contenido leído de los clientes: guardar exige confirmación. */
+  foreign?: boolean;
+  /** Permisos que impiden guardar lo propuesto. */
+  denied?: { id: string; locked: boolean }[];
 }
 
 export type VerifyKind = "skill" | "agent" | "mcp";
@@ -861,6 +972,10 @@ export interface ChatAttachments {
   skills: string[];
   web: boolean;
   images: ImageInput[];
+  /** Problemas a resolver: solo sus identificadores; la evidencia la reúne el núcleo. */
+  problems?: string[];
+  probes?: VerifyReport[];
+  rejected?: RejectedProposal | null;
 }
 
 /** Perfil corporativo (spec 19). */

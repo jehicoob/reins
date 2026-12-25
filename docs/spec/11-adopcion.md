@@ -28,6 +28,11 @@ Tras guardar las capas, Reins calcula los destinos de lo adoptado y registra en
 cambios» (o como actualización con respaldo si el formato difiere), nunca como conflicto.
 La adopción no escribe en los archivos de los clientes.
 
+## Adoptar un solo elemento
+
+Desde un destino ajeno que choca con una pieza del perfil, «Usar la que ya existe» abre la adopción
+con ese elemento y nada más, y enseña la diferencia con la pieza que se reemplaza en el catálogo.
+
 ## Hooks gestionados
 
 Reins escribe sus hooks como **elementos propios dentro de las listas** `hooks.<evento>`

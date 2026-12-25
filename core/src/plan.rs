@@ -34,6 +34,21 @@ pub enum OpKind {
     Conflict,
 }
 
+/// Por qué Reins no puede tocar un destino (`docs/spec/24-resolucion-de-problemas.md`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConflictCause {
+    /// Es de Reins, pero alguien lo cambió fuera.
+    Changed,
+    /// Ya no se declara, pero cambió fuera y por eso no se elimina.
+    RemovalChanged,
+    /// Ya existía y Reins nunca lo gestionó.
+    Unmanaged,
+    /// Hay algo de otra forma (un enlace donde va un archivo, o al revés): puede ser de otro
+    /// gestor y Reins nunca lo sustituye.
+    OtherManager,
+}
+
 /// Acción interna que ejecutará `apply`.
 #[derive(Debug, Clone)]
 pub(crate) enum Action {
@@ -65,10 +80,18 @@ pub struct Op {
     pub op: OpKind,
     /// Motivo, cuando la operación no es evidente.
     pub reason: Option<String>,
-    /// Contenido nuevo, para revisarlo antes de aplicar.
+    /// Contenido que escribe Reins, para revisarlo antes de aplicar o compararlo con el disco.
     pub preview: Option<String>,
+    /// Motivo tipado de un conflicto.
+    pub cause: Option<ConflictCause>,
+    /// Huella de lo que hay en el disco, en un conflicto que se puede resolver sustituyéndolo:
+    /// quien lo resuelve devuelve la del contenido que comparó.
+    pub current_sha256: Option<String>,
     #[serde(skip)]
     pub(crate) action: Action,
+    /// Registro con el que Reins tomaría el control de un destino que no gestiona.
+    #[serde(skip)]
+    pub(crate) claim: Option<Entry>,
 }
 
 /// Plan completo.
@@ -198,11 +221,17 @@ fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -
         Some(&desired),
     )?;
 
+    let mut cause = None;
+    let mut current_sha256 = None;
+    let mut claim = None;
     let (op, reason, previous) = match current {
         Current::Foreign(_) if replaces_link => {
             (OpKind::Update, Some(replaced_reason(&target.path)), None)
         }
-        Current::Foreign(why) => (OpKind::Conflict, Some(why), None),
+        Current::Foreign(why) => {
+            cause = Some(ConflictCause::OtherManager);
+            (OpKind::Conflict, Some(why), None)
+        }
         Current::Absent => (OpKind::Create, None, owned.and_then(|e| e.previous.clone())),
         Current::Value(value, _) if value == desired => {
             let reason = owned
@@ -214,21 +243,41 @@ fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -
             Some(entry) if entry.hash == sha256_hex(value.as_bytes()) => {
                 (OpKind::Update, None, entry.previous.clone())
             }
-            Some(_) => (
-                OpKind::Conflict,
-                Some("modificado fuera de Reins (deriva)".to_string()),
-                None,
-            ),
+            Some(_) => {
+                cause = Some(ConflictCause::Changed);
+                current_sha256 = Some(sha256_hex(value.as_bytes()));
+                (
+                    OpKind::Conflict,
+                    Some("modificado fuera de Reins (deriva)".to_string()),
+                    None,
+                )
+            }
             None if target.takeover => (
                 OpKind::Update,
                 Some("reemplaza un valor existente; se guarda para restaurarlo".to_string()),
                 parsed,
             ),
-            None => (
-                OpKind::Conflict,
-                Some("ya existe y no lo gestiona Reins".to_string()),
-                None,
-            ),
+            None => {
+                let hash = sha256_hex(value.as_bytes());
+                cause = Some(ConflictCause::Unmanaged);
+                current_sha256 = Some(hash.clone());
+                // Un enlace es de otro gestor: Reins nunca lo sustituye. Lo demás se puede tomar,
+                // guardando el valor ajeno para restaurarlo si la pieza se quita algún día.
+                claim = (target.desired.kind() != TargetKind::Symlink).then(|| Entry {
+                    provider: target.provider,
+                    kind: target.desired.kind(),
+                    path: target.path.clone(),
+                    key: target.key.clone(),
+                    hash,
+                    previous: parsed,
+                    label: target.label.clone(),
+                });
+                (
+                    OpKind::Conflict,
+                    Some("ya existe y no lo gestiona Reins".to_string()),
+                    None,
+                )
+            }
         },
     };
 
@@ -243,18 +292,25 @@ fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -
     Ok(Op {
         id,
         provider: target.provider,
-        preview: matches!(op, OpKind::Create | OpKind::Update).then(|| preview(&target.desired)),
+        preview: (op != OpKind::Unchanged).then(|| preview(&target.desired)),
         label: target.label,
         path: target.path,
         op,
         reason,
+        cause,
+        current_sha256,
         action,
+        claim,
     })
 }
 
 /// Decide qué hacer con una entrada que Reins posee y que ya no se declara.
 fn plan_removal(id: &str, entry: &Entry) -> Result<Op> {
     let current = read_current(entry.kind, &entry.path, &entry.key, Some(entry), None)?;
+    let current_sha256 = match &current {
+        Current::Value(value, _) => Some(sha256_hex(value.as_bytes())),
+        _ => None,
+    };
     let (op, reason, action) = match current {
         Current::Absent => (
             OpKind::Remove,
@@ -290,7 +346,10 @@ fn plan_removal(id: &str, entry: &Entry) -> Result<Op> {
         op,
         reason,
         preview: None,
+        cause: (op == OpKind::Conflict).then_some(ConflictCause::RemovalChanged),
+        current_sha256: current_sha256.filter(|_| op == OpKind::Conflict),
         action,
+        claim: None,
     })
 }
 

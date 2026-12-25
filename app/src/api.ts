@@ -70,8 +70,15 @@ import type {
   Status,
   VerifyReport,
   VersionDiff,
+  Problem,
+  ProblemCheck,
+  Comparison,
+  Evidence,
+  ReviewerChoice,
 } from "./types";
 
+/** Comandos que solo existen en la ventana. */
+const WINDOW_ONLY = new Set(["image_from_path", "open_docs"]);
 /** Comandos de la ventana que aceptan el entorno (`env`) para traducir sus rutas. */
 const WINDOW_WITH_ENV = new Set(["reveal_path", "open_terminal"]);
 
@@ -79,7 +86,7 @@ const WINDOW_WITH_ENV = new Set(["reveal_path", "open_terminal"]);
  * llega al entorno como contenido. */
 const invoke = <T>(command: string, args?: Record<string, unknown>): Promise<T> => {
   const env = currentEnv();
-  if (env === "local" || command === "image_from_path") return tauriInvoke<T>(command, args);
+  if (env === "local" || WINDOW_ONLY.has(command)) return tauriInvoke<T>(command, args);
   if (command === "cancel_agent") return tauriInvoke<T>("env_cancel", { env });
   if (WINDOW_WITH_ENV.has(command)) return tauriInvoke<T>(command, { ...args, env });
   return tauriInvoke<T>("env_call", { env, command, args: args ?? {} });
@@ -90,7 +97,17 @@ export const api = {
   plan: () => invoke<Plan>("get_plan"),
   apply: () => invoke<ApplyReport>("apply_plan"),
   rollback: () => invoke<RollbackReport>("rollback_last"),
-  takeOver: (id: string) => invoke<void>("take_over_drift", { id }),
+
+  // Problemas y su solución (docs/spec/24-resolucion-de-problemas.md). Las decisiones sobre un
+  // destino llevan la huella de lo que se comparó.
+  problems: (target: string | null, probes: VerifyReport[]) => invoke<Problem[]>("get_problems", { target, probes }),
+  checkProblems: (target: string | null, ids: string[]) => invoke<ProblemCheck[]>("check_problems", { target, ids }),
+  compareTarget: (id: string) => invoke<Comparison>("compare_target", { id }),
+  takeOver: (id: string, expectedSha256: string) => invoke<void>("take_over_drift", { id, expectedSha256 }),
+  claimUnmanaged: (id: string, expectedSha256: string) => invoke<void>("claim_unmanaged", { id, expectedSha256 }),
+  forgetManaged: (id: string) => invoke<void>("forget_managed", { id }),
+  setInstructionsFile: (id: string, file: string | null) => invoke<void>("set_instructions_file", { id, file }),
+  openDocs: (url: string) => invoke<void>("open_docs", { url }),
 
   listProfiles: () => invoke<ProfileSummary[]>("list_profiles"),
   getProfile: (id: string) => invoke<ProfileDetail>("get_profile", { id }),
@@ -139,6 +156,9 @@ export const api = {
   outdatedSkills: () => invoke<UpdateStatus[]>("outdated_skills"),
   updateSkill: (scope: Scope, name: string, mode: UpdateMode, commit: string | null = null) =>
     invoke<UpdateReport>("update_skill", { scope, name, mode, commit }),
+  explainUpdate: (scope: Scope, name: string, commit: string, agent: Provider) =>
+    invoke<AgentReview>("explain_update", { scope, name, commit, agent }),
+  reviewerChoice: () => invoke<ReviewerChoice>("reviewer_choice"),
 
   getSecurity: () => invoke<SecurityDetail>("get_security"),
   setSecurity: (policy: SecurityPolicy) => invoke<void>("set_security", { policy }),
@@ -164,6 +184,8 @@ export const api = {
   suggestedModels: () => invoke<Partial<Record<Provider, string[]>>>("suggested_models"),
   chatProfile: (id: string, base: string | null, history: ChatTurn[], message: string, attachments: ChatAttachments, agent: Provider) =>
     invoke<ChatReply>("chat_profile", { id, base, history, message, attachments, agent }),
+  /** Lo mismo que recibiría el agente, sin llamarlo. */
+  assistantEvidence: (id: string, attachments: ChatAttachments) => invoke<Evidence>("assistant_evidence", { id, attachments }),
   imageFromPath: (path: string) => invoke<ImageInput>("image_from_path", { path }),
   verifyProvider: (agent: Provider) => invoke<VerifyReport>("verify_provider", { agent }),
   openTerminal: (agent: Provider, dir: string) => invoke<void>("open_terminal", { agent, dir }),

@@ -6,6 +6,7 @@
 
 use serde::Serialize;
 
+use crate::compose::PieceKind;
 use crate::detect::Detection;
 use crate::inventory::Inventory;
 use crate::layer::{Provider, Skill};
@@ -24,6 +25,44 @@ pub enum Level {
     Info,
 }
 
+/// Qué clase de problema es, para ofrecer la acción que lo resuelve
+/// (`docs/spec/24-resolucion-de-problemas.md`, 4.4 a 4.6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum Cause {
+    /// Se corrige cambiando el perfil o una pieza.
+    Invalid,
+    /// Un cliente no está instalado.
+    ClientMissing {
+        /// Cuál; ausente, ninguno de los dos.
+        client: Option<Provider>,
+    },
+    /// Falta el plugin de Codex en Claude Code.
+    PluginMissing,
+    /// La skill espera una decisión en cuarentena.
+    Quarantined,
+    /// La skill no está en la biblioteca o falta su carpeta.
+    SkillMissing,
+    /// La composición nombra una pieza que no está en el catálogo.
+    PieceMissing {
+        /// Tipo de pieza.
+        piece: PieceKind,
+        /// Nombre.
+        name: String,
+        /// Si la nombra la política.
+        corporate: bool,
+    },
+    /// No existe el archivo de instrucciones.
+    FileMissing,
+    /// Falta una variable de entorno.
+    MissingEnv,
+    /// Falta un programa.
+    MissingCommand,
+}
+
+/// Orden con la que se añade a Claude Code el plugin que necesita `delegation.claude_to_codex`.
+pub const CODEX_PLUGIN_COMMAND: &str = "/plugin marketplace add openai/codex-plugin-cc";
+
 /// Resultado de una comprobación.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Finding {
@@ -35,6 +74,8 @@ pub struct Finding {
     pub subject: String,
     /// Explicación.
     pub message: String,
+    /// Clase de problema.
+    pub cause: Cause,
 }
 
 /// Valida la configuración efectiva contra el sistema.
@@ -56,6 +97,7 @@ pub fn validate_system(
             message:
                 "no hay providers de destino: declara `providers` o instala Claude Code o Codex"
                     .into(),
+            cause: Cause::ClientMissing { client: None },
         });
     }
     for &provider in providers {
@@ -71,6 +113,9 @@ pub fn validate_system(
                     "{} no está instalado (sin binario ni carpeta de configuración)",
                     provider.id()
                 ),
+                cause: Cause::ClientMissing {
+                    client: Some(provider),
+                },
             });
         }
     }
@@ -84,15 +129,17 @@ pub fn validate_system(
                 provider: None,
                 subject: format!("skills.{}", skill.value.name),
                 message: "está en cuarentena; revísala y apruébala en la biblioteca".into(),
+                cause: Cause::Quarantined,
             });
             continue;
         }
-        if let Some(message) = check_skill(&skill.value) {
+        if let Some((cause, message)) = check_skill(&skill.value) {
             findings.push(Finding {
                 level: Level::Error,
                 provider: None,
                 subject: format!("skills.{}", skill.value.name),
                 message,
+                cause,
             });
         }
     }
@@ -111,6 +158,7 @@ pub fn validate_system(
                     "existe configuración gestionada del sistema en {}; prevalece sobre la de usuario",
                     managed.display()
                 ),
+                cause: Cause::Invalid,
             });
         }
     }
@@ -119,19 +167,25 @@ pub fn validate_system(
 }
 
 /// Comprueba que la carpeta de la skill exista y que su `SKILL.md` sea coherente.
-fn check_skill(skill: &Skill) -> Option<String> {
+fn check_skill(skill: &Skill) -> Option<(Cause, String)> {
     let Some(path) = &skill.path else {
-        return Some("no está en la biblioteca; impórtala desde «Biblioteca»".into());
+        return Some((
+            Cause::SkillMissing,
+            "no está en la biblioteca; impórtala desde «Biblioteca»".into(),
+        ));
     };
     if !path.is_dir() {
-        return Some(format!(
-            "no se encuentra {}; impórtala de nuevo en la biblioteca",
-            path.display()
+        return Some((
+            Cause::SkillMissing,
+            format!(
+                "no se encuentra {}; impórtala de nuevo en la biblioteca",
+                path.display()
+            ),
         ));
     }
     let manifest = path.join("SKILL.md");
     let Ok(text) = std::fs::read_to_string(&manifest) else {
-        return Some(format!("falta {}", manifest.display()));
+        return Some((Cause::SkillMissing, format!("falta {}", manifest.display())));
     };
     let front = frontmatter(&text);
     match front
@@ -141,18 +195,26 @@ fn check_skill(skill: &Skill) -> Option<String> {
     {
         Some(name) if name == skill.name => {}
         Some(name) => {
-            return Some(format!(
-                "SKILL.md declara name = {name}, distinto de {}",
-                skill.name
+            return Some((
+                Cause::Invalid,
+                format!("SKILL.md declara name = {name}, distinto de {}", skill.name),
             ));
         }
-        None => return Some("SKILL.md no declara `name` en su frontmatter".into()),
+        None => {
+            return Some((
+                Cause::Invalid,
+                "SKILL.md no declara `name` en su frontmatter".into(),
+            ));
+        }
     }
     if !front
         .iter()
         .any(|(k, v)| k == "description" && !v.is_empty())
     {
-        return Some("SKILL.md no declara `description` (Codex la exige)".into());
+        return Some((
+            Cause::Invalid,
+            "SKILL.md no declara `description` (Codex la exige)".into(),
+        ));
     }
     None
 }
@@ -189,6 +251,9 @@ fn check_cross_delegation(
             provider: Some(Provider::Claude),
             subject: "delegation.claude_to_codex".into(),
             message: "requiere la CLI `codex` en el PATH".into(),
+            cause: Cause::ClientMissing {
+                client: Some(Provider::Codex),
+            },
         });
     }
     let plugin = inventories
@@ -202,6 +267,7 @@ fn check_cross_delegation(
             provider: Some(Provider::Claude),
             subject: "delegation.claude_to_codex".into(),
             message: "requiere el plugin oficial `codex-plugin-cc` en Claude Code (`/plugin marketplace add openai/codex-plugin-cc`)".into(),
+            cause: Cause::PluginMissing,
         });
     }
 }
@@ -231,15 +297,15 @@ mod tests {
             providers: Vec::new(),
             exclusive: false,
         };
-        assert!(check_skill(&skill).unwrap().contains("falta"));
+        assert!(check_skill(&skill).unwrap().1.contains("falta"));
         std::fs::write(
             skill_dir.join("SKILL.md"),
             "---\nname: otro\ndescription: x\n---\n",
         )
         .unwrap();
-        assert!(check_skill(&skill).unwrap().contains("distinto"));
+        assert!(check_skill(&skill).unwrap().1.contains("distinto"));
         std::fs::write(skill_dir.join("SKILL.md"), "---\nname: demo\n---\n").unwrap();
-        assert!(check_skill(&skill).unwrap().contains("description"));
+        assert!(check_skill(&skill).unwrap().1.contains("description"));
         std::fs::write(
             skill_dir.join("SKILL.md"),
             "---\nname: demo\ndescription: x\n---\n",
@@ -348,10 +414,12 @@ mod tests {
             providers: Vec::new(),
             exclusive: false,
         };
-        let missing = check_skill(&skill(dir.path().join("no"))).unwrap();
+        let (cause, missing) = check_skill(&skill(dir.path().join("no"))).unwrap();
+        assert_eq!(cause, Cause::SkillMissing);
         assert!(missing.contains("no se encuentra"), "{missing}");
         std::fs::write(dir.path().join("SKILL.md"), "---\ndescription: x\n---\n").unwrap();
-        let no_name = check_skill(&skill(dir.path().to_path_buf())).unwrap();
+        let (cause, no_name) = check_skill(&skill(dir.path().to_path_buf())).unwrap();
+        assert_eq!(cause, Cause::Invalid);
         assert!(no_name.contains("no declara `name`"), "{no_name}");
         assert!(frontmatter("sin frontmatter").is_empty());
     }

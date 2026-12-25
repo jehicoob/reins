@@ -21,7 +21,7 @@ use crate::library::{self, ImportOptions, ImportSource, OnConflict, Scope};
 use crate::merge::{self, EffectiveAssistant};
 use crate::paths::Paths;
 use crate::scan::Severity;
-use crate::{browse, env, history, profile, settings};
+use crate::{browse, env, history, profile, redact, settings};
 
 /// Caracteres de archivos que caben en una petición. Los archivos se envían siempre enteros:
 /// el que no cabe no se envía y se lista como «no enviado» (`docs/spec/09-asistente.md`).
@@ -119,6 +119,20 @@ impl Editable {
                     .unwrap_or_default(),
             ),
         }
+    }
+
+    /// `true` si es un archivo de la pieza `subject` (`skill:<n>`, `agent:<n>`…, o
+    /// `instructions`).
+    fn belongs_to(&self, subject: &str) -> bool {
+        let (kind, name) = subject.split_once(':').unwrap_or((subject, ""));
+        let area = match self.area {
+            FileArea::Skill => "skill",
+            FileArea::Agent => "agent",
+            FileArea::Mcp => "mcp",
+            FileArea::Hook | FileArea::HookScript => "hook",
+            FileArea::Instructions => return subject == "instructions",
+        };
+        kind == area && self.target.split('/').next() == Some(name)
     }
 
     /// Archivo principal: el `SKILL.md` de una skill o el propio archivo.
@@ -390,15 +404,7 @@ pub fn describe_subject(subject: &str, editables: &[Editable]) -> String {
     if kind == "foreign-hook" {
         return format!("hooks del evento {name} (fuera de Reins)");
     }
-    let file = editables.iter().find(|e| {
-        e.target.split('/').next() == Some(name)
-            && matches!(
-                (kind, e.area),
-                ("skill", FileArea::Skill)
-                    | ("agent", FileArea::Agent)
-                    | ("hook", FileArea::HookScript)
-            )
-    });
+    let file = editables.iter().find(|e| e.belongs_to(subject));
     match (kind, file) {
         (_, Some(e)) => format!("{name} (de Reins; archivo en {})", shown_file(e)),
         ("skill" | "agent" | "hook" | "mcp", None) => {
@@ -733,9 +739,8 @@ pub fn secrets(paths: &Paths, target: &str) -> Result<Vec<(String, String)>> {
 
 /// Contexto completo para una conversación sobre `target`.
 ///
-/// `priority` son nombres de piezas (skills, subagentes, hooks) cuyo contenido conviene
-/// enviar aunque no se nombren, por ejemplo las de los conflictos cuando se pregunta por
-/// ellos. Van después de las mencionadas y dentro del mismo máximo.
+/// `priority` son piezas (`skill:<n>`, `agent:<n>`…) cuyo contenido conviene enviar aunque no
+/// se nombren, por ejemplo las de los problemas adjuntos. Van después de las mencionadas y dentro del mismo máximo.
 ///
 /// # Errors
 /// Devuelve error si alguna capa, la biblioteca o el almacén no se pueden leer.
@@ -752,16 +757,10 @@ pub fn context(
         .filter(|p| assistant.allows(*p))
         .collect();
     let mut mentioned = mentioned(&editables, texts);
-    for name in priority {
+    for subject in priority {
         for (index, editable) in editables.iter().enumerate() {
-            let owner = editable
-                .target
-                .split('/')
-                .next()
-                .unwrap_or(&editable.target);
             if mentioned.len() < MAX_MENTIONED
-                && owner == name
-                && editable.area != FileArea::Instructions
+                && editable.belongs_to(subject)
                 && !mentioned.contains(&index)
             {
                 mentioned.push(index);
@@ -1117,7 +1116,8 @@ fn parse_files(value: &serde_json::Value, ctx: &ActionContext) -> Vec<FilePropos
             let mut warnings = Vec::new();
             if let Some(editable) = editable {
                 for change in &changes {
-                    match content_problem(editable, &change.path, change.after.as_deref()) {
+                    let problem = change_problem(editable, change);
+                    match problem {
                         Some(problem) => problems.push(problem),
                         None if area == FileArea::HookScript => warnings.push(
                             "este script se ejecuta en cada evento del hook: revísalo antes de guardar"
@@ -1204,6 +1204,16 @@ fn permission_problem(
         ),
         _ => None,
     }
+}
+
+/// Problema de un cambio, si lo tiene: el de su contenido o que escribiría la marca de un secreto
+/// oculto en lugar del valor.
+pub(crate) fn change_problem(editable: &Editable, change: &FileChange) -> Option<String> {
+    let after = change.after.as_deref();
+    content_problem(editable, &change.path, after).or_else(|| {
+        redact::mark_problem(change.before.as_deref(), after.unwrap_or_default())
+            .map(|why| format!("{} {why}", change.path))
+    })
 }
 
 /// Problema del contenido propuesto para un archivo, si lo tiene: las skills conservan
@@ -1356,6 +1366,10 @@ pub fn review_actions(paths: &Paths, actions: &mut [ProposedAction]) -> Result<(
             _ => None,
         };
         proposed.problems.extend(problem);
+        let hidden = serde_json::to_string(action)
+            .ok()
+            .and_then(|text| redact::mark_problem(None, &text));
+        proposed.problems.extend(hidden);
     }
     Ok(())
 }
@@ -1450,8 +1464,7 @@ pub fn save(
                 ))
             })?;
         for change in &proposal.changes {
-            if let Some(problem) = content_problem(&editable, &change.path, change.after.as_deref())
-            {
+            if let Some(problem) = change_problem(&editable, change) {
                 return Err(Error::Refused(problem));
             }
             let (dir, relative) = editable.locate(Some(&change.path));
@@ -2280,7 +2293,7 @@ allowed_domains=[acme.example, docs.example], agent_review=true, reviewer=codex"
             vec![("ACME_TOKEN".to_string(), "valor-secreto".to_string())]
         );
         let list = editables(&paths, &id).unwrap();
-        let ctx = context(&paths, &id, list, &[], &["fmt-on-save".to_string()]).unwrap();
+        let ctx = context(&paths, &id, list, &[], &["hook:fmt-on-save".to_string()]).unwrap();
         assert!(!ctx.hide_secrets && !ctx.preview);
         assert_eq!(ctx.secrets.len(), 1);
         let priority: Vec<&str> = ctx

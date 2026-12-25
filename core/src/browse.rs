@@ -258,6 +258,30 @@ pub fn reveal(path: &Path) -> Result<()> {
         .map_err(|e| Error::io(path, e))
 }
 
+/// Abre en el navegador una de las direcciones de documentación que ofrece Reins.
+///
+/// # Errors
+/// Se niega si no es una de ellas; devuelve error si el sistema no puede abrirla.
+pub fn open_docs(url: &str) -> Result<()> {
+    if !crate::problems::is_official_doc(url) {
+        return Err(Error::Refused(format!(
+            "«{url}» no es documentación que Reins pueda abrir"
+        )));
+    }
+    let program = if cfg!(target_os = "macos") {
+        "open"
+    } else if cfg!(target_os = "windows") {
+        "explorer"
+    } else {
+        "xdg-open"
+    };
+    std::process::Command::new(program)
+        .arg(url)
+        .spawn()
+        .map(|_| ())
+        .map_err(|e| Error::io(Path::new(program), e))
+}
+
 /// Orden que muestra `path` en el explorador de este sistema, sin lanzarla.
 ///
 /// Separada de [`reveal`] para poder comprobarla en las pruebas sin abrir ventanas. Cada

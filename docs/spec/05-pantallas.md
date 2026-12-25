@@ -20,9 +20,14 @@ nunca escribe configuración por su cuenta.
 | **Vista de lista** | Tecla L o «Ver como lista» | La misma estructura como árbol accesible, con las relaciones en texto | Recorrer con flechas, inspeccionar, volver al lienzo |
 | **Inspector** | Al seleccionar un nodo o un conflicto | Ficha de la pieza: descripción, valor por cliente, origen, conflictos y una acción primaria según la marca más grave | Pedir un cambio o resolver con el asistente, editar, ver archivo, «¿De dónde sale?», probar |
 | **Asistente** | ⌘K o la barra inferior | Conversación por perfil, propuesta con cambios P1…Pn, análisis (seguridad, conflictos, archivos) y guardado con confirmación | Enviar, adjuntar imagen, leer la web, guardar, ajustar en el editor, descartar |
-| **Aplicar** | «Aplicar n cambios» o tras guardar | Archivos que se van a escribir con su diff; bloqueos por cambios externos o errores de validación | Aplicar con respaldo, comparar, ir a Historial |
-| **Archivos** | «Ver archivo», «Ver en archivos» o el menú | Lo que Reins escribe en cada cliente, la vista previa de una propuesta o la comparación con el disco | Recorrer archivos, mostrar en Finder |
+| **Aplicar** | «Aplicar n cambios» o tras guardar | Archivos que se van a escribir con su diff; los problemas que impiden aplicar | Aplicar con respaldo, las acciones de cada problema, ir a Historial |
+| **Archivos** | «Ver archivo», «Ver en archivos» o el menú | Lo que Reins escribe en cada cliente o la vista previa de una propuesta | Recorrer archivos, mostrar en Finder |
+| **Comparar con el disco** | «Comparar» en un problema | Lo que hay en el disco frente a lo que escribe Reins | Sustituir, usar la de Reins, conservar, dejar de gestionar o pedir ayuda |
 | **Hojas** | Menú «⋯» o ⌘P | Perfiles, Editor, Biblioteca, Variables, Adopción, Historial, Reglas del asistente, Clientes y avisos, Ajustes | Las de cada vista |
+
+**«Clientes y avisos»** reúne todos los problemas en «Impiden aplicar» y «Avisos», cada uno con su
+acción principal y las demás en «⋯». La pieza y «Aplicar» muestran los mismos, con los mismos textos
+(`24-resolucion-de-problemas.md`).
 
 ## Teclado
 

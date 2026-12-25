@@ -13,7 +13,7 @@ use crate::layer::{Agent, Effort, Hook, Mcp, McpType, Origin, Provider, supports
 use crate::merge::Effective;
 use crate::paths::Paths;
 use crate::state::{TargetKind, target_id};
-use crate::validate::{Finding, Level};
+use crate::validate::{Cause, Finding, Level};
 
 /// Contenido deseado de un destino.
 #[derive(Debug, Clone, PartialEq)]
@@ -158,6 +158,7 @@ pub fn render(
                             provider: Some(provider),
                             subject: format!("agents.{}", agent.name),
                             message,
+                            cause: Cause::Invalid,
                         }),
                     }
                 }
@@ -176,6 +177,7 @@ pub fn render(
                     provider: Some(provider),
                     subject: format!("mcp.{}", server.name),
                     message: "desactivado: no se instala".into(),
+                    cause: Cause::Invalid,
                 });
                 continue;
             }
@@ -227,6 +229,7 @@ pub fn render(
                             provider.id(),
                             hook.event
                         ),
+                        cause: Cause::Invalid,
                     });
                 }
                 continue;
@@ -253,6 +256,7 @@ pub fn render(
                 provider: Some(Provider::Codex),
                 subject: "hooks".into(),
                 message: "Codex pide revisar y confiar en los hooks que no son gestionados por la empresa antes de ejecutarlos".into(),
+                cause: Cause::Invalid,
             });
         }
     }
@@ -314,6 +318,7 @@ fn render_instructions(
                 provider: Some(provider),
                 subject: "instructions_file".into(),
                 message: format!("no existe {}", file.value.display()),
+                cause: Cause::FileMissing,
             });
         }
     }
@@ -330,6 +335,7 @@ fn render_instructions(
                     provider: Some(provider),
                     subject: "instructions_file".into(),
                     message,
+                    cause: Cause::Invalid,
                 });
                 return;
             }
@@ -582,6 +588,7 @@ fn render_orchestrator(
                     provider: Some(provider),
                     subject: "orchestrator.claude.effort".into(),
                     message: "«máximo» no se admite en la configuración de Claude Code (effortLevel); se usa el que tenga el cliente. Elige «muy alto» o define CLAUDE_CODE_EFFORT_LEVEL=max".into(),
+                    cause: Cause::Invalid,
                 }),
                 Some(effort) => targets.push(Target {
                     provider,

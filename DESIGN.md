@@ -212,11 +212,16 @@ estrechamiento + elipsis.
 ## Estados e interacción
 
 Vocabulario de estados de nodo (forma + texto; prioridad, un marcador por nodo): Error (círculo
-con aspa, `--err`) › Cambió fuera de Reins (rombo) › Conflicto (triángulo) › Falta una variable
+con aspa, `--err`) › Cambió fuera de Reins o Ya existe fuera de Reins (rombo) › Conflicto (triángulo) › Falta una variable
 (llave) › No cargado (círculo hueco), todos en `--warn` › En cuarentena (candado, `--muted`).
 Propuesta: borde discontinuo `--accent` + «Propuesta · Pn». Ajeno: borde punteado `--muted`,
 fondo transparente, «No gestionado». Al día: sin marca. Tabla completa por superficie en el shape
 (§4).
+
+Problemas (spec 24): una acción por fila y las demás en «⋯»; el círculo con aspa se reserva para los
+errores y los avisos usan el triángulo. Verbos fijos: «Resolver», «Diagnosticar» o «Pedir ayuda al
+asistente», y «… con agente» para los informes. Tras guardar: «Resuelto», «Falta aplicar», «Falta
+volver a probar» o «Sigue pendiente».
 
 | Flujo/componente | Estado | Comportamiento | Evidencia requerida |
 |---|---|---|---|

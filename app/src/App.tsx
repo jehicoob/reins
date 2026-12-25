@@ -31,14 +31,16 @@ import type { Command, MenuItem } from "./lienzo/Menus";
 import { RulesSheet } from "./lienzo/RulesSheet";
 import { Sheet } from "./lienzo/Sheet";
 import { HealthSheet, HistorySheet } from "./lienzo/Sheets";
+import { CompareDrawer } from "./lienzo/Problems";
+import { open as openFile } from "./dialogs";
 import { autoLayout, buildModel, nodeForOp } from "./lienzo/graph";
 import type { Box, GraphEdge, Positions, ProposalOverlay } from "./lienzo/graph";
 import { POLICY_ID } from "./types";
-import type { CatalogListing, CorporateSummary, Layer, Op, Plan, ProfileSummary, ProposalAnalysis, Provider, Status, VerifyReport } from "./types";
+import type { CatalogListing, CorporateSummary, Layer, Op, Plan, Problem, ProblemAction, ProfileSummary, ProposalAnalysis, Provider, Status, VerifyReport } from "./types";
 import { Adopt } from "./views/Adopt";
 import { Editor } from "./views/Editor";
 import type { EditorTab, IncomingDraft } from "./views/Editor";
-import { Library } from "./views/Library";
+import { IMPORT_FOCUS, Library } from "./views/Library";
 import { Profiles } from "./views/Profiles";
 import { Settings } from "./views/Settings";
 import { Variables } from "./views/Variables";
@@ -59,7 +61,7 @@ const KIND_HINT: Record<string, string> = {
 
 export type View = "overview" | "profiles" | "editor" | "library" | "variables" | "changes" | "adopt" | "inventory" | "settings" | "effective" | "summary";
 
-type Panel = "piece" | "assistant" | "apply" | "files" | null;
+type Panel = "piece" | "assistant" | "apply" | "files" | "compare" | null;
 type SheetId = "profiles" | "editor" | "library" | "variables" | "adopt" | "settings" | "health" | "history" | "rules" | "command" | null;
 type ThemePref = "system" | "light" | "dark";
 
@@ -116,6 +118,10 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   // ---------- datos del núcleo
   const [status, setStatus] = useState<Status | null>(null);
   const [plan, setPlan] = useState<Plan | null>(null);
+  // El plan que no se puede calcular se dice: nunca se presenta como «sin cambios» (spec 24).
+  const [planError, setPlanError] = useState<string | null>(null);
+  const [problems, setProblems] = useState<Problem[] | null>(null);
+  const [problemsRevision, setProblemsRevision] = useState(0);
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
   const [policyVersion, setPolicyVersion] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -128,7 +134,10 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const [expanded, setExpanded] = useState<Set<string>>(new Set());
   const [saved, setSaved] = useState<Positions>({});
   const [panel, setPanel] = useState<Panel>(null);
+  const [adoptFocus, setAdoptFocus] = useState<{ item: string; op: string } | null>(null);
   const [inspect, setInspect] = useState<InspectTarget | null>(null);
+  // Destino que se compara y, si se vino de una pieza, cómo volver a ella.
+  const [compare, setCompare] = useState<{ problem: Problem; from: { label: string; id: string } | null } | null>(null);
   const [drawer, setDrawer] = useState<DrawerMode>({ kind: "generated", node: null });
   const [sheet, setSheet] = useState<SheetId>(null);
   const [sheetFocus, setSheetFocus] = useState<string | null>(null);
@@ -181,6 +190,18 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const target = scope === "policy" ? POLICY_ID : activeId;
   const targetName = scope === "policy" ? `${status?.policy ?? "Política"}${policyVersion ? ` v${policyVersion}` : ""}` : status?.active_profile?.[1] ?? "Sin perfil";
   const agents: Provider[] = useMemo(() => (status ? status.detections.filter((d) => d.binary !== null).map((d) => d.provider) : []), [status]);
+  // Agente fijado por la política: no se cambia por otro aunque falte (spec 24, 7).
+  const assistantAgent = status?.effective.assistant?.agent ?? null;
+  const lockedAgent = scope === "profile" && assistantAgent?.origin === "corporate" ? assistantAgent.value : null;
+  const askBlocked =
+    status === null
+      ? null
+      : agents.length === 0
+        ? "El asistente necesita Claude Code o Codex instalado."
+        : lockedAgent && !agents.includes(lockedAgent)
+          ? `La política fija ${providerName[lockedAgent]} y no está instalado.`
+          : null;
+  const probes = useMemo(() => Object.values(verify), [verify]);
   const narrow = width < NARROW;
   const panelRef = useRef<Panel>(null);
   panelRef.current = panel;
@@ -220,10 +241,34 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       .finally(() => setRefreshing(false));
     api
       .plan()
-      .then(setPlan)
-      .catch(() => setPlan(null));
+      .then((next) => {
+        setPlan(next);
+        setPlanError(null);
+      })
+      .catch((err) => {
+        setPlan(null);
+        setPlanError(errorText(err));
+      });
+    setProblemsRevision((r) => r + 1);
   }, []);
   useEffect(refresh, [refresh]);
+
+  // Problemas de lo que se edita: el núcleo los detecta y dice qué se puede hacer con cada uno.
+  useEffect(() => {
+    if (problemsRevision === 0) return;
+    let cancelled = false;
+    api
+      .problems(target, Object.values(verify))
+      .then((list) => !cancelled && setProblems(list))
+      .catch((err) => {
+        if (cancelled) return;
+        setProblems([]);
+        setError(errorText(err));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [problemsRevision, target, verify]);
 
   // En el entorno local, un cliente que no está aquí puede estar en una distribución de WSL:
   // se pregunta a cada una (spec 21) para decirlo en lugar de «no instalado».
@@ -400,7 +445,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         R.b = H - 16;
       }
     }
-    if (panel === "files") R.b = H - H * 0.55 - 20;
+    if (panel === "files" || panel === "compare") R.b = H - H * 0.55 - 20;
     if (catalogOpen) R.l = narrow ? 368 : 396;
     if (layers) R.t = 44;
     // La línea de resumen del filtro ocupa hasta dos filas bajo la barra superior.
@@ -519,7 +564,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       if (request) setAsk({ ...request, token: ++askToken.current });
       openPanel("assistant");
       // Mantiene a la vista la pieza o el conflicto sobre el que se pregunta.
-      const ids = request?.conflict?.subjects ?? (request?.node ? [request.node.id] : []);
+      const ids = request?.problem?.subjects ?? request?.conflict?.subjects ?? (request?.node ? [request.node.id] : []);
       if (ids.length) window.setTimeout(() => canvas.current?.ensureVisible(ids), 30);
     },
     [openPanel],
@@ -587,6 +632,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   );
 
   const openSheet = useCallback((id: SheetId, focus?: string) => {
+    if (id !== "adopt") setAdoptFocus(null);
     setSheetFocus(focus ?? null);
     setSheet(id);
     setMenu(null);
@@ -663,10 +709,117 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
     [guard, closePieceNow, openEditor],
   );
 
+  /** Ejecuta la acción de un problema. Las decisiones sobre un destino pasan siempre por la
+   * comparación, que es donde se confirman (spec 24, 4.2 y 4.3). */
+  const resolveProblem = (problem: Problem, action: ProblemAction, from?: { label: string; id: string }) => {
+    const done = async (work: Promise<unknown>, message: string) => {
+      try {
+        await work;
+        setRevision((r) => r + 1);
+        refresh();
+        showToast(message);
+      } catch (err) {
+        showToast(errorText(err));
+      }
+    };
+    switch (action.do) {
+      case "ask":
+        setSheet(null);
+        setAssistantBack(from ?? null);
+        openAssistant({ problem });
+        return;
+      case "open":
+        setSheet(null);
+        openPiece(action.subject, panel === "apply" ? { from: { kind: "apply" } } : {});
+        return;
+      case "open_profile":
+        openSettings();
+        return;
+      case "compare":
+      case "take_over":
+      case "remove_anyway":
+      case "claim":
+      case "forget":
+        setSheet(null);
+        guard(() => {
+          setCompare({ problem, from: from ?? null });
+          openPanel("compare");
+        });
+        return;
+      case "keep_disk":
+        setSheet(null);
+        openPiece(action.subject, {
+          incoming: { patches: [], body: null, disk: action.provider, note: `Traído de ${providerName[action.provider]}, sin guardar. Al guardar la pieza, el cambio pasa a ser la versión de Reins.` },
+        });
+        return;
+      case "adopt":
+        setAdoptFocus({ item: action.item, op: problem.id.slice(problem.id.indexOf(":") + 1) });
+        guard(() => openSheet("adopt"));
+        return;
+      case "exclude_client":
+        if (target)
+          void done(
+            api.editComposition(target, { op: "set_providers", kind: action.piece, name: action.name, providers: action.providers }),
+            `«${action.name}» se instala solo en ${action.providers.map((p) => providerName[p]).join(" y ")}.`,
+          );
+        return;
+      case "remove_from_profile":
+        if (target) void done(api.removeFromProfile(target, action.piece, action.name), `«${action.name}» quitado del perfil. Sigue en el catálogo si estaba.`);
+        return;
+      case "remove_reference":
+        if (target) void done(api.setInstructionsFile(target, null), "El perfil ya no usa ese archivo.");
+        return;
+      case "choose_file":
+        void openFile({ multiple: false, directory: false, filters: [{ name: "Markdown", extensions: ["md"] }] }).then((file) => {
+          if (file && target) void done(api.setInstructionsFile(target, file), "Archivo de instrucciones cambiado.");
+        });
+        return;
+      case "reveal":
+        api.revealPath(action.path).catch((err) => showToast(errorText(err)));
+        return;
+      case "review_library":
+        guard(() => openSheet("library", action.name ?? undefined));
+        return;
+      case "import":
+        guard(() => openSheet("library", IMPORT_FOCUS));
+        return;
+      case "open_catalog":
+        setSheet(null);
+        setCatalogOpen(true);
+        return;
+      case "check_again":
+        refresh();
+        showToast("Comprobando de nuevo…");
+        return;
+      case "copy_command":
+        navigator.clipboard
+          .writeText(action.command)
+          .then(() => showToast("Orden copiada. Pégala en Claude Code."))
+          .catch(() => showToast(`No se pudo copiar. La orden es: ${action.command}`));
+        return;
+      case "open_docs":
+        api.openDocs(action.url).catch((err) => showToast(errorText(err)));
+        return;
+      case "define_variable":
+        guard(() => openSheet("variables", action.name));
+        return;
+      case "apply":
+        setSheet(null);
+        openPanel("apply");
+        return;
+      case "probe":
+        showToast(`Probando con ${providerName[action.provider]}…`);
+        void runProbe([action.provider]);
+    }
+  };
+
   const pieceActions: PieceActions = {
     ask: (node, conflict) => {
       setAssistantBack(node && panelRef.current === "piece" ? { label: node.name, id: node.id } : null);
-      openAssistant({ node, conflict });
+      // Un conflicto guardado es un problema del núcleo: va con su evidencia. El de una propuesta
+      // sin guardar solo existe en la conversación.
+      const problem = conflict && problems?.find((p) => p.kind === "conflict" && p.message === conflict.message);
+      openAssistant(problem ? { problem } : { node, conflict });
     },
     open: (id, from) => openPiece(id, { from }),
     openSheet: (id, focus) => openSheet(id, focus),
@@ -685,15 +838,13 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       }),
     openCatalog: () => setCatalogOpen(true),
     review: () => openPanel("apply"),
-    takeOver: async (op) => {
-      try {
-        await api.takeOver(op.id);
-        refresh();
-        showToast("Se sustituirá al aplicar; lo que hay en el disco quedará en el respaldo.");
-      } catch (err) {
-        showToast(errorText(err));
-      }
+    compare: (op) => {
+      const problem = problems?.find((p) => p.id.endsWith(`:${op.id}`));
+      const id = nodeForOp(op);
+      const node = id ? model?.nodes[id] : undefined;
+      if (problem) resolveProblem(problem, { do: "compare", op: op.id, label: "Comparar" }, node ? { label: node.name, id: node.id } : undefined);
     },
+    resolve: (problem, action, from) => resolveProblem(problem, action, from),
     changed: (message) => {
       setRevision((r) => r + 1);
       refresh();
@@ -891,7 +1042,8 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   // ---------- cálculos de la barra superior
   const pending = plan ? plan.ops.filter((o) => o.op !== "unchanged" && o.op !== "conflict").length : 0;
   const drift = plan ? plan.ops.filter((o) => o.op === "conflict").length : 0;
-  const errorCount = status?.findings.filter((f) => f.level === "error").length ?? 0;
+  // Un cambio externo ya se cuenta en «Aplicar»; aquí, el resto de lo que impide aplicar.
+  const errorCount = (problems ?? []).filter((p) => p.level === "error" && p.kind !== "drift" && p.kind !== "unmanaged").length || (planError ? 1 : 0);
   // Mismo criterio que el núcleo (spec 01): un cliente cuenta si tiene ejecutable o carpeta.
   const noClients = status ? status.detections.every((d) => !d.binary && !d.config_dir_exists) : false;
   const attention = errorCount + (noClients ? 1 : 0);
@@ -954,6 +1106,8 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           targetName,
           agents,
           probe,
+          problems,
+          askBlocked,
           expanded,
           narrow,
           oneColumn: width < 960,
@@ -979,7 +1133,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const pieceOpen = panel === "piece";
   // Ancho del panel de la derecha que el zoom y la barra del asistente deben esquivar.
   const sideWidth = narrow ? null : pieceOpen ? pieceWidth(width) : panel === "apply" ? 400 : null;
-  const controlsAway = panel === "assistant" || panel === "files" || (narrow && (pieceOpen || panel === "apply"));
+  const controlsAway = panel === "assistant" || panel === "files" || panel === "compare" || (narrow && (pieceOpen || panel === "apply"));
 
   const layerSummary = status ? status.effective.overrides.length : 0;
   const clientsAvailable = status?.providers ?? [];
@@ -1081,6 +1235,14 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           No se detecta Claude Code ni Codex. Puedes preparar tu perfil; aplicar necesita al menos uno.
           <button type="button" className="lz-link" onClick={refresh}>
             Volver a detectar
+          </button>
+        </div>
+      )}
+      {planError && status && !error && (
+        <div className="lz-banner err" role="alert">
+          No se pudieron calcular los cambios: {planError}
+          <button type="button" className="lz-link" onClick={() => openSheet("health")}>
+            Ver el problema
           </button>
         </div>
       )}
@@ -1195,7 +1357,13 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
             target={target}
             targetName={targetName}
             agents={agents}
-            defaultAgent={status.effective.assistant?.agent?.value ?? null}
+            defaultAgent={assistantAgent?.value ?? null}
+            lockedAgent={lockedAgent}
+            askBlocked={askBlocked}
+            problems={problems}
+            probes={probes}
+            onResolve={(problem, action) => resolveProblem(problem, action)}
+            onRecheck={refresh}
             defaultWeb={status.effective.assistant?.web?.value ?? false}
             ask={ask}
             narrow={narrow}
@@ -1241,6 +1409,10 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           {panel === "apply" && (
             <ApplyPanel
               plan={plan}
+              problems={problems}
+              planError={planError}
+              onResolve={(problem, action) => resolveProblem(problem, action)}
+              askBlocked={askBlocked}
               scopeLabel={targetName}
               onApplied={(ids) => {
                 refresh();
@@ -1255,10 +1427,6 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
                 ];
                 window.setTimeout(() => confirmNodes(nodes), 400);
               }}
-              onCompare={(op) => {
-                setDrawer({ kind: "compare", op });
-                openPanel("files");
-              }}
               onHistory={() => openSheet("history")}
               onRunningChange={setApplying}
               onOpenPiece={(node) => openPiece(node, { tab: "out", from: { kind: "apply" } })}
@@ -1270,16 +1438,20 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
               mode={drawer}
               plan={plan}
               onClose={closePanel}
-              onTakeOver={async (op) => {
-                try {
-                  await api.takeOver(op.id);
-                  closePanel();
-                  refresh();
-                  showToast("Se sustituirá al aplicar; lo que hay en el disco quedará en el respaldo.");
-                } catch (err) {
-                  showToast(errorText(err));
-                }
+            />
+          )}
+          {panel === "compare" && compare && (
+            <CompareDrawer
+              problem={compare.problem}
+              askBlocked={askBlocked}
+              back={compare.from && model.nodes[compare.from.id] ? { label: compare.from.label, run: () => openPiece(compare.from!.id) } : null}
+              run={(problem, action) => resolveProblem(problem, action, compare.from ?? undefined)}
+              onDone={(message) => {
+                closePanel();
+                refresh();
+                showToast(message);
               }}
+              onClose={closePanel}
             />
           )}
         </>
@@ -1361,17 +1533,18 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       )}
       {sheet === "library" && (
         <Sheet title="Biblioteca" meta={status?.library.quarantine ? `${status.library.quarantine} en cuarentena` : undefined} size="list" onClose={() => setSheet(null)}>
-          <Library attachTo={null} agents={agents} onChanged={refresh} />
+          <Library key={sheetFocus ?? ""} attachTo={null} agents={agents} focus={sheetFocus} onChanged={refresh} />
         </Sheet>
       )}
       {sheet === "variables" && (
         <Sheet title="Variables de entorno" meta={sheetFocus ? `Falta ${sheetFocus}` : undefined} size="list" onClose={() => setSheet(null)}>
-          <Variables onChanged={refresh} />
+          <Variables focus={sheetFocus} onChanged={refresh} />
         </Sheet>
       )}
       {sheet === "adopt" && (
         <Sheet title="Adoptar la configuración actual" size="list" onClose={() => setSheet(null)}>
           <Adopt
+            focus={adoptFocus}
             onDone={() => {
               refresh();
               setSheet(null);
@@ -1407,6 +1580,9 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       {sheet === "health" && status && (
         <HealthSheet
           status={status}
+          problems={problems}
+          onResolve={(problem, action) => resolveProblem(problem, action)}
+          askBlocked={askBlocked}
           refreshing={refreshing}
           verify={verify}
           onRefresh={refresh}

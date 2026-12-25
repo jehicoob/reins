@@ -33,6 +33,9 @@ const GUARANTEES: { key: AssistantGuarantee; label: string; risk: string }[] = [
 ];
 const MAX = 500;
 
+/** Nombre de un permiso o garantía tal como se lee en esta hoja. */
+export const ruleLabel = (id: string): string => [...PERMISSIONS, ...GUARANTEES].find((r) => r.key === id)?.label ?? id;
+
 interface Props {
   /** Perfil o `@policy` donde se guardan las reglas. */
   target: string;

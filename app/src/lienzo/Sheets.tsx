@@ -4,19 +4,24 @@
 
 import { useState } from "react";
 import { api, errorText, providerName } from "../api";
-import { Alert, Findings, Tabs, count } from "../components";
-import type { Provider, Status, VerifyReport } from "../types";
+import { Alert, Busy, Findings, Tabs, count } from "../components";
+import type { Problem, Provider, Status, VerifyReport } from "../types";
 import { Inventory } from "../views/Inventory";
 import { PolicyHistory } from "../views/PolicyHistory";
 import { Summary } from "../views/Summary";
 import { Icon } from "./Icon";
+import { ProblemList } from "./Problems";
+import type { RunAction } from "./Problems";
 import { Sheet } from "./Sheet";
 
 type HealthTab = "warnings" | "clients" | "inventory";
 
-/** Clientes y avisos: hallazgos, conflictos, clientes detectados (con «Probar») e inventario. */
+/** Clientes y avisos: todos los problemas con su solución (spec 24), clientes detectados (con «Probar») e inventario. */
 export function HealthSheet({
   status,
+  problems,
+  onResolve,
+  askBlocked,
   refreshing,
   initialTab = "warnings",
   verify,
@@ -25,6 +30,10 @@ export function HealthSheet({
   onClose,
 }: {
   status: Status;
+  /** `null` mientras se leen. */
+  problems: Problem[] | null;
+  onResolve: RunAction;
+  askBlocked: string | null;
   refreshing: boolean;
   initialTab?: HealthTab;
   verify: Partial<Record<Provider, VerifyReport>>;
@@ -36,6 +45,9 @@ export function HealthSheet({
   const [probing, setProbing] = useState<Provider | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [dir, setDir] = useState("");
+
+  // Límites conocidos: no hay nada que resolver.
+  const infos = status.findings.filter((f) => f.level === "info");
 
   async function probe(p: Provider) {
     setProbing(p);
@@ -53,7 +65,7 @@ export function HealthSheet({
     <Sheet title="Clientes y avisos" size="list" onClose={onClose}>
       <Tabs
         tabs={[
-          { id: "warnings", label: `Avisos${status.findings.length + status.conflicts.length ? ` · ${status.findings.length + status.conflicts.length}` : ""}` },
+          { id: "warnings", label: `Avisos${problems?.length ? ` · ${problems.length}` : ""}` },
           { id: "clients", label: "Clientes" },
           { id: "inventory", label: "Inventario" },
         ]}
@@ -63,22 +75,13 @@ export function HealthSheet({
       <div style={{ marginTop: 16 }}>
         {tab === "warnings" && (
           <>
-            {status.conflicts.length > 0 && (
-              <div className="lz-block" style={{ marginTop: 0 }}>
-                <h3>Conflictos entre piezas</h3>
-                <ul className="lz-cl" style={{ marginLeft: 0 }}>
-                  {status.conflicts.map((c, i) => (
-                    <li key={i}>
-                      {c.message} <span className="lz-muted">{c.hint}</span>
-                    </li>
-                  ))}
-                </ul>
+            {problems === null ? <Busy label="Buscando problemas…" /> : <ProblemList problems={problems} run={onResolve} askBlocked={askBlocked} />}
+            {infos.length > 0 && (
+              <div className="lz-block">
+                <h3>Información</h3>
+                <Findings findings={infos} />
               </div>
             )}
-            <div className="lz-block">
-              <h3>Validación</h3>
-              <Findings findings={status.findings} />
-            </div>
           </>
         )}
         {tab === "clients" && (

@@ -16,6 +16,7 @@ import type { CompositionEdit, Effort, FieldsReport, Op, PieceDoc, PieceFile, Pi
 import { Markdown } from "../views/LazyMarkdown";
 import { Code, compact, lineDiff } from "./Code";
 import { CodeEditor } from "./CodeEditor";
+import { nodeForOp } from "./graph";
 import { Icon } from "./Icon";
 import type { GraphNode } from "./graph";
 import type { MenuItem } from "./Menus";
@@ -332,6 +333,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         setBodies((b) => ({ ...b, [f.id]: r.body }));
       }
       setIncomingNote(incoming.note);
+      if (incoming.disk) bringFrom(incoming.disk);
     })();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [incoming, doc]);
@@ -452,9 +454,10 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
     }
   };
   const out = usePieceFiles(nodeId, plan, true);
-  const compare = (op: Op) => {
-    setTab("out");
-    out.setCurrent(op.id);
+  /** «Conservar el cambio»: trae el archivo de ese cliente como cambios sin guardar. */
+  const bringFrom = (provider: Provider) => {
+    const op = plan?.ops.find((o) => o.op === "conflict" && o.provider === provider && nodeForOp(o) === nodeId);
+    if (op && editable) void bringDisk(op);
   };
   const pendingApply = savedPending || out.entries.some((e) => e.op && e.op !== "unchanged" && e.op !== "conflict");
 
@@ -516,7 +519,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   // ---------- partes
   const notes = (
     <>
-      {node && <MarkNotes node={node} env={env} onCompare={compare} onBringDisk={(op) => (literalFor(op) && editable ? void bringDisk(op) : compare(op))} />}
+      {node && <MarkNotes node={node} env={env} onBringDisk={bringFrom} />}
       {doc && !doc.editable && (
         <div className="lz-note plain">
           <Icon name="lock" />
@@ -1331,7 +1334,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
     ) : current === "profile" ? (
       profileTab()
     ) : (
-      <OutTab out={out} literal={editable ? (op) => literalFor(op) !== null : () => false} onTakeOver={env.actions.takeOver} onBringDisk={(op) => void bringDisk(op)} />
+      <OutTab out={out} literal={editable ? (op) => literalFor(op) !== null : () => false} onCompare={env.actions.compare} onBringDisk={(op) => void bringDisk(op)} />
     );
 
   const panelTabs = (
@@ -1471,13 +1474,13 @@ function ModelOverride({
 export function OutTab({
   out,
   literal,
-  onTakeOver,
+  onCompare,
   onBringDisk,
   emptyText = "Esta pieza no escribe archivos en los clientes con este perfil.",
 }: {
   out: ReturnType<typeof usePieceFiles>;
   literal: (op: Op) => boolean;
-  onTakeOver: (op: Op) => void;
+  onCompare: (op: Op) => void;
   onBringDisk: (op: Op) => void;
   emptyText?: string;
 }) {
@@ -1512,12 +1515,12 @@ export function OutTab({
           </div>
           {entry.op === "conflict" && entry.source && (
             <div className="lz-actions" style={{ marginBottom: 8 }}>
-              <button type="button" className="lz-btn line" title="No escribe nada todavía: al aplicar, lo que hay en el disco se guarda en el respaldo." onClick={() => onTakeOver(entry.source!)}>
-                Sustituir por la versión de Reins
+              <button type="button" className="lz-btn line" onClick={() => onCompare(entry.source!)}>
+                Comparar y decidir
               </button>
               {literal(entry.source) && (
                 <button type="button" className="lz-link" onClick={() => onBringDisk(entry.source!)}>
-                  Traer lo del disco a la pieza
+                  Conservar el cambio
                 </button>
               )}
             </div>

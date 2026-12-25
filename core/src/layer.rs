@@ -639,7 +639,7 @@ pub struct Layer {
     /// Avisos de la resolución de una composición (por ejemplo, piezas corporativas sin
     /// corporativo activo). No se escribe en TOML.
     #[serde(skip)]
-    pub notes: Vec<String>,
+    pub notes: Vec<crate::compose::Note>,
 }
 
 /// Serializa una capa como TOML legible.

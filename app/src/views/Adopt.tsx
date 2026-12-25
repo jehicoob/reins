@@ -1,10 +1,11 @@
 // Adopción: leer la configuración existente de Claude Code y Codex, decidir a qué capa va
 // cada elemento y que Reins pase a gestionarlo sin reescribir nada.
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { api, errorText, providerName } from "../api";
 import { Alert, Busy, Empty, Section, TextField, count } from "../components";
-import type { AdoptReport, DiscoveredItem, Destination, Discovery, ItemKind } from "../types";
+import { Code, compact, lineDiff } from "../lienzo/Code";
+import type { AdoptReport, Comparison, DiscoveredItem, Destination, Discovery, ItemKind } from "../types";
 
 const kindLabel: Record<ItemKind, string> = {
   mcp: "Servidores MCP",
@@ -22,7 +23,9 @@ const destinationLabel: Record<Destination, string> = {
   ignore: "No adoptar",
 };
 
-export function Adopt({ onDone }: { onDone: () => void }) {
+/** Llega desde un problema (spec 24, 4.3): solo se adopta ese elemento. `op` es el destino, para
+ * enseñar lo que ya declara Reins con ese nombre. */
+export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: string } | null; onDone: () => void }) {
   const [prefix, setPrefix] = useState("");
   const [policyName, setPolicyName] = useState("");
   const [discovery, setDiscovery] = useState<Discovery | null>(null);
@@ -31,6 +34,18 @@ export function Adopt({ onDone }: { onDone: () => void }) {
   const [error, setError] = useState<string | null>(null);
   const [report, setReport] = useState<AdoptReport | null>(null);
 
+  const [both, setBoth] = useState<Comparison | null>(null);
+  const [all, setAll] = useState(focus === null);
+  const single = focus && discovery ? discovery.items.find((i) => i.id === focus.item) ?? null : null;
+
+  useEffect(() => {
+    if (!focus) return;
+    void find();
+    // Si no se puede leer, la adopción sigue siendo posible: solo falta la comparación.
+    api.compareTarget(focus.op).then(setBoth).catch(() => setBoth(null));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
   async function find() {
     setRunning("discover");
     setError(null);
@@ -38,7 +53,7 @@ export function Adopt({ onDone }: { onDone: () => void }) {
     try {
       const result = await api.discover(prefix.trim() || null);
       setDiscovery(result);
-      setDecisions(Object.fromEntries(result.items.map((i) => [i.id, i.suggested])));
+      setDecisions(Object.fromEntries(result.items.map((i) => [i.id, focus && i.id !== focus.item ? "ignore" : focus && i.suggested === "ignore" ? "personal" : i.suggested])));
     } catch (err) {
       setError(errorText(err));
     } finally {
@@ -78,62 +93,91 @@ export function Adopt({ onDone }: { onDone: () => void }) {
 
   return (
     <>
-      <Section title="Qué buscar">
-        <p className="lead">
-          Reins lee lo que ya tienen Claude Code y Codex y lo guarda en tu perfil personal o en la política corporativa. Lo
-          adoptado pasa a estar gestionado sin reescribirse; lo que marques como «No adoptar» queda exactamente como está.
-        </p>
-        <div className="grid-2">
-          <TextField
-            label="Prefijo corporativo (opcional)"
-            placeholder="acme-"
-            hint="Los elementos cuyo nombre empiece así se proponen para la política corporativa."
-            value={prefix}
-            onChange={setPrefix}
-          />
-          <TextField
-            label="Nombre de la política (si hay que crearla)"
-            placeholder="Acme"
-            value={policyName}
-            onChange={setPolicyName}
-          />
-        </div>
-        <div className="row-actions">
-          <button type="button" className="primary" onClick={find} disabled={running !== null}>
-            {running === "discover" ? "Buscando…" : discovery ? "Volver a buscar" : "Buscar configuración"}
-          </button>
-        </div>
-        {running === "discover" && <Busy label="Leyendo Claude Code y Codex…" />}
-        {error && <Alert tone="danger">{error}</Alert>}
-        {report && (
-          <Alert tone="success">
-            <strong>Adopción completada.</strong>
-            <div className="report">
-              <p>
-                {count(report.personal.length, "elemento", "elementos")} en el perfil personal
-                {report.corporate.length > 0 && `, ${count(report.corporate.length, "elemento", "elementos")} en la política`}.
-              </p>
-              <p>
-                Reins gestiona ahora {count(report.owned, "destino instalado", "destinos instalados")} sin haberlos modificado. Revisa
-                «Cambios»: lo adoptado debería aparecer sin cambios.
-              </p>
-              {report.notes.map((n) => (
-                <p key={n} className="muted">
-                  {n}
-                </p>
-              ))}
+      {focus && single && (
+        <Section title={`Usar ${single.name} tal como está`}>
+          <p className="lead">
+            Solo se adopta este elemento. Si tu perfil ya tiene una pieza con ese nombre, la de tu catálogo se reemplaza por la que ya existe en el
+            cliente. El archivo del cliente no se toca.
+          </p>
+          {both && both.reins !== null && (
+            <>
+              <p className="meta">− la pieza de Reins, que se reemplaza · + la que ya existe</p>
+              <Code lines={compact(lineDiff(both.reins, both.current), 6)} label={`Comparación de ${single.name}`} />
+            </>
+          )}
+          {!all && (
+            <div className="row-actions">
+              <button type="button" className="primary" disabled={running !== null} onClick={adopt}>
+                {running === "adopt" ? "Adoptando…" : "Usar la que ya existe"}
+              </button>
+              <button type="button" className="text-button" onClick={() => setAll(true)}>
+                Ver todo lo que se puede adoptar
+              </button>
             </div>
-          </Alert>
-        )}
-      </Section>
+          )}
+        </Section>
+      )}
+      {focus && discovery && !single && <Alert tone="warning">Ese elemento ya no está en el cliente. Vuelve a comprobar los avisos.</Alert>}
+      {!all && error && <Alert tone="danger">{error}</Alert>}
+      {!all && running === "discover" && <Busy label="Leyendo Claude Code y Codex…" />}
+      {all && (
+        <Section title="Qué buscar">
+          <p className="lead">
+            Reins lee lo que ya tienen Claude Code y Codex y lo guarda en tu perfil personal o en la política corporativa. Lo
+            adoptado pasa a estar gestionado sin reescribirse; lo que marques como «No adoptar» queda exactamente como está.
+          </p>
+          <div className="grid-2">
+            <TextField
+              label="Prefijo corporativo (opcional)"
+              placeholder="acme-"
+              hint="Los elementos cuyo nombre empiece así se proponen para la política corporativa."
+              value={prefix}
+              onChange={setPrefix}
+            />
+            <TextField
+              label="Nombre de la política (si hay que crearla)"
+              placeholder="Acme"
+              value={policyName}
+              onChange={setPolicyName}
+            />
+          </div>
+          <div className="row-actions">
+            <button type="button" className="primary" onClick={find} disabled={running !== null}>
+              {running === "discover" ? "Buscando…" : discovery ? "Volver a buscar" : "Buscar configuración"}
+            </button>
+          </div>
+          {running === "discover" && <Busy label="Leyendo Claude Code y Codex…" />}
+          {error && <Alert tone="danger">{error}</Alert>}
+          {report && (
+            <Alert tone="success">
+              <strong>Adopción completada.</strong>
+              <div className="report">
+                <p>
+                  {count(report.personal.length, "elemento", "elementos")} en el perfil personal
+                  {report.corporate.length > 0 && `, ${count(report.corporate.length, "elemento", "elementos")} en la política`}.
+                </p>
+                <p>
+                  Reins gestiona ahora {count(report.owned, "destino instalado", "destinos instalados")} sin haberlos modificado. Revisa
+                  «Cambios»: lo adoptado debería aparecer sin cambios.
+                </p>
+                {report.notes.map((n) => (
+                  <p key={n} className="muted">
+                    {n}
+                  </p>
+                ))}
+              </div>
+            </Alert>
+          )}
+        </Section>
+      )}
 
-      {discovery && discovery.items.length === 0 && (
+      {all && discovery && discovery.items.length === 0 && (
         <Section title="Resultado">
           <Empty>No hay nada que adoptar: Claude Code y Codex no tienen configuración de usuario.</Empty>
         </Section>
       )}
 
-      {groups.map(([kind, items]) => (
+      {(all ? groups : []).map(([kind, items]) => (
         <Section
           key={kind}
           title={`${kindLabel[kind]} (${items.length})`}
@@ -194,7 +238,7 @@ export function Adopt({ onDone }: { onDone: () => void }) {
         </Section>
       ))}
 
-      {discovery && discovery.items.length > 0 && (
+      {all && discovery && discovery.items.length > 0 && (
         <Section title="Confirmar">
           <p>
             {count(totals.personal ?? 0, "elemento", "elementos")} al perfil personal ·{" "}

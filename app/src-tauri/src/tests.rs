@@ -234,7 +234,31 @@ fn take_over_drift_turns_a_conflict_into_an_update() {
         .clone();
     assert_eq!(op["op"], "conflict", "{op}");
 
-    h.ok("take_over_drift", json!({ "id": op["id"] }));
+    let id = json!(format!("drift:{}", op["id"].as_str().unwrap()));
+    let problems = h.ok("get_problems", json!({ "target": null, "probes": [] }));
+    let problem = problems
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|p| p["id"] == id)
+        .unwrap();
+    assert_eq!(problem["kind"], "drift", "{problem}");
+    assert_eq!(problem["actions"][0]["do"], "compare", "{problem}");
+
+    // Solo se sustituye lo que se comparó.
+    let seen = h.ok("compare_target", json!({ "id": op["id"] }));
+    assert!(seen["current"].as_str().unwrap().contains("De fuera."));
+    let err = h.err(
+        "take_over_drift",
+        json!({ "id": op["id"], "expectedSha256": "otra" }),
+    );
+    assert!(err.contains("cambió desde que lo comparaste"), "{err}");
+    h.ok(
+        "take_over_drift",
+        json!({ "id": op["id"], "expectedSha256": seen["sha256"] }),
+    );
+    let check = h.ok("check_problems", json!({ "target": null, "ids": [id] }));
+    assert_eq!(check[0]["outcome"], "needs_apply", "{check}");
     assert!(fs::read_to_string(&file).unwrap().contains("De fuera."));
     let plan = h.ok("get_plan", json!({}));
     let again = plan["ops"]
@@ -246,9 +270,27 @@ fn take_over_drift_turns_a_conflict_into_an_update() {
         .clone();
     assert_eq!(again["op"], "update", "{again}");
     assert!(
-        h.err("take_over_drift", json!({ "id": "/no/existe#file" }))
-            .contains("Adoptar")
+        h.err(
+            "take_over_drift",
+            json!({ "id": "/no/existe#file", "expectedSha256": "x" })
+        )
+        .contains("Adoptar")
     );
+}
+
+/// La interfaz solo puede abrir la documentación que ofrece el núcleo.
+#[test]
+fn only_official_documentation_can_be_opened() {
+    let h = Harness::new();
+    for url in [
+        "https://acme.example",
+        "file:///etc/hosts",
+        "",
+        "-a Calculator",
+    ] {
+        let err = h.err("open_docs", json!({ "url": url }));
+        assert!(err.contains("no es documentación"), "{err}");
+    }
 }
 
 #[test]
@@ -1376,7 +1418,7 @@ fn interface_commands() -> Vec<String> {
 #[test]
 fn every_interface_command_is_registered_and_checks_its_arguments() {
     let names = interface_commands();
-    assert_eq!(names.len(), 83, "{names:?}");
+    assert_eq!(names.len(), 93, "{names:?}");
     // Sin estado ni argumentos, cada comando existe y rechaza la llamada con un error (no
     // un pánico): el estado no gestionado o el argumento que falta.
     let app = with_commands(mock_builder())
@@ -1473,6 +1515,23 @@ fn commands_validate_every_argument_before_running() {
         ("save_canvas", json!({ "target": "x" }), "canvas"),
         ("clear_canvas", json!({}), "target"),
         ("analyze_proposal", json!({ "target": "x" }), "text"),
+        ("take_over_drift", json!({ "id": "x" }), "expectedSha256"),
+        ("claim_unmanaged", json!({ "id": "x" }), "expectedSha256"),
+        ("forget_managed", json!({}), "id"),
+        ("compare_target", json!({}), "id"),
+        ("check_problems", json!({ "target": null }), "ids"),
+        ("get_problems", json!({ "probes": 5 }), "probes"),
+        (
+            "set_instructions_file",
+            json!({ "id": "x", "file": 5 }),
+            "file",
+        ),
+        (
+            "explain_update",
+            json!({ "scope": "personal", "name": "x", "commit": "y" }),
+            "agent",
+        ),
+        ("assistant_evidence", json!({ "id": "x" }), "attachments"),
         ("open_terminal", json!({ "agent": "claude" }), "dir"),
         ("activate_corporate", json!({ "id": 5 }), "id"),
         ("create_corporate", json!({}), "name"),

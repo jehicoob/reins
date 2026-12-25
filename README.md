@@ -51,6 +51,9 @@ abrirla a mano ([cómo](docs/DISTRIBUCION.md#primera-instalación-sin-firma-de-p
 - **Conflictos**: avisa cuando dos skills o subagentes se solapan, dos hooks se disparan en
   el mismo evento (también los que no gestiona Reins), hay MCP duplicados o una delegación
   apunta a un subagente que no existe.
+- **Problemas con salida**: cada error, archivo cambiado fuera, destino ajeno, variable o programa que
+  falta ofrece qué hacer. Si hay que decidir o redactar, el asistente recibe la evidencia con los
+  secretos ocultos, y Reins comprueba después si quedó resuelto.
 - **Herencia visible**: cada modelo y esfuerzo muestra el valor real que se usa y de dónde
   sale; la delegación se explica con un diagrama y se comprueba con una sesión real.
 - **Adopción**: lee tu configuración actual de Claude Code y Codex, la reparte entre perfil
@@ -73,15 +76,18 @@ reins status | plan | apply | rollback        # estado, cambios, aplicar, revert
 reins profile list | create <nombre> | activate <id> | export <id> <archivo> | import <archivo>
 reins policy show | save <archivo.toml> | import <archivo> [--allow-downgrade] | export <archivo> | inspect <archivo>
 reins policy history | diff <id> [<id>] | restore <id> | export-version <id> <archivo>
+reins problems                                # qué está mal y qué se puede hacer
+reins drift take-over | forget | claim <id> [--yes]   # sin --yes, solo enseña la diferencia
 reins library list | add <carpeta|zip|url> [--profile <id>] | approve <id>… [--reason <motivo>] | reject <id>
 reins library add <origen> --dry-run          # vista previa; --only, --exclude y --skills-only eligen
-reins library outdated | update <nombre>      # versiones nuevas en GitHub, con sus cambios
-reins library review <id> --agent claude      # opinión del agente sobre algo en cuarentena
+reins library outdated | update <nombre> [--explain]   # versiones nuevas, con sus cambios o un resumen
+reins library review <id>… --agent claude     # opinión del agente sobre algo en cuarentena
 reins library clean <id> --agent codex        # propuesta de limpieza, con confirmación
 reins settings show | set <ajuste> <valor>
 reins adopt [--corporate-prefix acme-] [--set id=destino] [--apply]
 reins env list | set <NOMBRE> | unset <NOMBRE> | use-file <archivo> | shell
 reins assistant --agent claude "añade un subagente revisor con sonnet" [--save]
+reins assistant --problem <id>       # el asistente recibe la evidencia de ese problema
 reins verify --agent codex           # qué dice tener cargado el cliente frente a lo declarado
 reins verify --agent claude --delegation browser-tester   # prueba real de delegación (off, codex)
 echo '{"command":"list_profiles"}' | reins rpc   # una operación de la app en JSON (puente WSL)

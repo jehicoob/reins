@@ -636,10 +636,17 @@ fn drift_can_be_taken_over_and_is_backed_up() {
     assert!(!plan.can_apply());
 
     // Lo que nunca fue de Reins no se puede sustituir así.
-    let err = reins_core::take_over(&paths, "/no/existe#file").unwrap_err();
+    let err = reins_core::take_over(&paths, "/no/existe#file", "x").unwrap_err();
     assert!(err.to_string().contains("Adoptar"), "{err}");
 
-    reins_core::take_over(&paths, &drift.id).unwrap();
+    // Solo se sustituye lo que se comparó: con otra huella no hace nada.
+    let seen = drift.current_sha256.clone().unwrap();
+    let err = reins_core::take_over(&paths, &drift.id, "otra").unwrap_err();
+    assert!(
+        err.to_string().contains("cambió desde que lo comparaste"),
+        "{err}"
+    );
+    reins_core::take_over(&paths, &drift.id, &seen).unwrap();
     assert!(
         fs::read_to_string(&file)
             .unwrap()
@@ -666,12 +673,12 @@ fn drift_can_be_taken_over_and_is_backed_up() {
 
     // Si el archivo ya no existe, no hay nada que sustituir: el plan lo vuelve a crear.
     fs::remove_file(&file).unwrap();
-    let err = reins_core::take_over(&paths, &drift.id).unwrap_err();
+    let err = reins_core::take_over(&paths, &drift.id, &seen).unwrap_err();
     assert!(err.to_string().contains("ya no existe"), "{err}");
 
     // Si ahora es un enlace (una junction en Windows), la forma no es compatible: no se toma
     // como base.
     reins_core::fsutil::create_symlink(&paths.claude_dir.join("CLAUDE.md"), &file).unwrap();
-    let err = reins_core::take_over(&paths, &drift.id).unwrap_err();
+    let err = reins_core::take_over(&paths, &drift.id, &seen).unwrap_err();
     assert!(err.to_string().contains("no se puede sustituir"), "{err}");
 }

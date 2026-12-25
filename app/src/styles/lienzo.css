@@ -248,6 +248,8 @@
 .lz .lz-composer textarea:focus-visible { outline: none; }
 .lz-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
 .lz-chip { display: inline-flex; align-items: center; gap: 6px; height: 26px; padding: 0 2px 0 10px; border-radius: 999px; background: var(--surface-2); font-size: 12px; }
+.lz-chip-problem { max-width: 100%; }
+.lz-chip-problem .tx { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .lz-chip button { width: 24px; height: 24px; border: 0; border-radius: 50%; background: none; color: var(--muted); display: inline-flex; align-items: center; justify-content: center; }
 .lz-chip button:hover { color: var(--ink); background: var(--line); }
 .lz-a-meta { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 8px; font-size: 12px; color: var(--muted); }
@@ -308,6 +310,17 @@ details.lz-fold .in { padding: 0 0 12px; font-size: 13px; }
 .lz-d-list button[aria-current="true"] { background: var(--surface-2); color: var(--ink); }
 .lz-d-list .op { font-size: 11px; color: var(--accent); flex: none; }
 .lz-d-view { overflow: auto; padding: 12px 16px; }
+.lz-compare { flex: 1; min-height: 0; }
+.lz-compare-foot .lz-hint { margin: 0 0 0 auto; }
+.lz-prob-text { overflow-wrap: anywhere; }
+.lz-note .lz-actions { margin-top: 8px; }
+.lz-evidence { margin: 0 0 10px; font-size: 12px; color: var(--muted); }
+.lz-evidence summary { cursor: pointer; list-style: none; overflow-wrap: anywhere; }
+.lz-evidence summary::-webkit-details-marker { display: none; }
+.lz-evidence .more { color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.lz-evidence .in { max-height: 200px; margin-top: 8px; padding: 8px 12px; overflow: auto; border-radius: var(--r-ctl); background: var(--surface-2); color: var(--ink); overflow-wrap: anywhere; }
+.lz-evidence p { margin: 0 0 6px; }
+.lz-evidence pre { margin: 0; padding: 0; border: 0; background: none; font: 12px/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .lz-d-view .lz-code { border: 0; background: none; padding: 0; overflow: visible; }
 .lz-d-cap { font-size: 12px; color: var(--muted); margin-bottom: 8px; display: flex; gap: 14px; flex-wrap: wrap; overflow-wrap: anywhere; }
 
@@ -401,6 +414,7 @@ dialog.lz-sheet::backdrop { background: var(--backdrop); }
 @media (max-width: 1099px) {
   .lz-side, .lz-asst { left: 12px; right: 12px; width: auto; top: auto; bottom: 12px; height: auto; max-height: min(50%, 420px); }
   .lz-asst { height: min(55%, 460px); max-height: none; }
+  .lz-evidence .in { max-height: 84px; }
   .lz-abar { width: auto; max-width: none; padding: 0 14px; height: 44px; }
   .lz-abar .long, .lz-abar .txt { display: none; }
   .lz-abar .short { display: inline; }

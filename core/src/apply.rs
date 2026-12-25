@@ -22,7 +22,7 @@ use crate::native::{
     load_json, load_toml, toml_remove, toml_set,
 };
 use crate::paths::Paths;
-use crate::plan::{Action, OpKind, Plan};
+use crate::plan::{Action, ConflictCause, Op, OpKind, Plan};
 use crate::render::Desired;
 use crate::state::{Entry, State, TargetKind};
 
@@ -175,35 +175,89 @@ pub fn apply_with_backup(
     })
 }
 
+/// Contenido que hay ahora en el destino `entry`, si se puede sustituir, y su valor ya
+/// interpretado si es una entrada de un archivo compartido.
+pub(crate) fn replaceable_value(entry: &Entry) -> Result<(String, Option<serde_json::Value>)> {
+    match crate::plan::read_current(entry.kind, &entry.path, &entry.key, Some(entry), None)? {
+        crate::plan::Current::Value(value, parsed) => Ok((value, parsed)),
+        crate::plan::Current::Absent => Err(Error::Refused(format!(
+            "{} ya no existe: el plan lo volverá a crear",
+            entry.path.display()
+        ))),
+        crate::plan::Current::Foreign(why) => {
+            Err(Error::Refused(format!("no se puede sustituir: {why}")))
+        }
+    }
+}
+
+/// Se niega si `value` no es el contenido que la persona comparó.
+fn check_seen(entry: &Entry, value: &str, expected_sha256: &str) -> Result<String> {
+    let hash = sha256_hex(value.as_bytes());
+    if hash == expected_sha256 {
+        return Ok(hash);
+    }
+    Err(Error::Refused(format!(
+        "{} cambió desde que lo comparaste: vuelve a mirarlo antes de decidir",
+        entry.path.display()
+    )))
+}
+
 /// Toma el contenido actual de un destino de Reins que cambió fuera como punto de partida
-/// (`docs/spec/04-validacion.md`, «Resolver una deriva»). No escribe en el cliente: el
-/// siguiente plan lo muestra como actualización, con su diferencia, y aplicar lo guarda en el
-/// respaldo antes de sobrescribirlo.
+/// (`docs/spec/24-resolucion-de-problemas.md`, 4.2). No escribe en el cliente: el siguiente
+/// plan lo muestra como actualización (o eliminación), con su diferencia, y aplicar lo guarda
+/// en el respaldo antes de tocarlo.
+///
+/// `expected_sha256` es la huella del contenido que se comparó ([`crate::plan::Op`]).
 ///
 /// # Errors
-/// Se niega si el destino no es de Reins, ya no existe o tiene una forma incompatible.
-pub fn take_over(paths: &Paths, id: &str) -> Result<()> {
+/// Se niega si el destino no es de Reins, ya no existe, tiene una forma incompatible o cambió
+/// desde que se comparó.
+pub fn take_over(paths: &Paths, id: &str, expected_sha256: &str) -> Result<()> {
     let mut state = State::load(&paths.state_file())?;
     let Some(entry) = state.entries.get_mut(id) else {
         return Err(Error::Refused(format!(
             "«{id}» no es un destino de Reins; para incorporarlo usa «Adoptar»"
         )));
     };
-    let current =
-        crate::plan::read_current(entry.kind, &entry.path, &entry.key, Some(entry), None)?;
-    let value = match current {
-        crate::plan::Current::Value(value, _) => value,
-        crate::plan::Current::Absent => {
-            return Err(Error::Refused(format!(
-                "{} ya no existe: el plan lo volverá a crear",
-                entry.path.display()
-            )));
-        }
-        crate::plan::Current::Foreign(why) => {
-            return Err(Error::Refused(format!("no se puede sustituir: {why}")));
-        }
+    let (value, _) = replaceable_value(entry)?;
+    entry.hash = check_seen(entry, &value, expected_sha256)?;
+    state.save(&paths.state_file())
+}
+
+/// Toma el control de un destino que ya existía y Reins no gestionaba (spec 24, 4.3). No escribe
+/// en el cliente: lo registra con su contenido actual, y aplicar lo guarda en el respaldo antes
+/// de sustituirlo.
+///
+/// # Errors
+/// Se niega si `op` no es un destino ajeno sustituible o si cambió desde que se comparó.
+pub fn claim(paths: &Paths, op: &Op, expected_sha256: &str) -> Result<()> {
+    let Some(entry) = &op.claim else {
+        return Err(Error::Refused(format!(
+            "«{}» no es un destino ajeno que Reins pueda sustituir",
+            op.id
+        )));
     };
-    entry.hash = sha256_hex(value.as_bytes());
+    let (value, _) = replaceable_value(entry)?;
+    check_seen(entry, &value, expected_sha256)?;
+    let mut state = State::load(&paths.state_file())?;
+    state.entries.insert(op.id.clone(), entry.clone());
+    state.save(&paths.state_file())
+}
+
+/// Deja de gestionar un destino que ya no se declara y cambió fuera (spec 24, 4.2). Solo borra
+/// el registro de Reins: el archivo se queda como está.
+///
+/// # Errors
+/// Se niega si el destino sigue declarado o no está en conflicto.
+pub fn forget(paths: &Paths, op: &Op) -> Result<()> {
+    if op.cause != Some(ConflictCause::RemovalChanged) {
+        return Err(Error::Refused(format!(
+            "«{}» sigue en tu configuración: quítalo del perfil para dejar de gestionarlo",
+            op.id
+        )));
+    }
+    let mut state = State::load(&paths.state_file())?;
+    state.entries.remove(&op.id);
     state.save(&paths.state_file())
 }
 
@@ -898,7 +952,10 @@ mod tests {
             op: OpKind::Create,
             reason: None,
             preview: None,
+            cause: None,
+            current_sha256: None,
             action: Action::Nothing,
+            claim: None,
         };
         let plan = Plan {
             providers: vec![Provider::Claude],

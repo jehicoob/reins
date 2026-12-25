@@ -133,7 +133,7 @@ function ConflictView({ env, target }: { env: PieceEnv; target: Extract<InspectT
         </div>
         <div className="lz-actions">
           {!target.resolved && (
-            <button type="button" className="lz-btn primary" onClick={() => env.actions.ask(first, c)}>
+            <button type="button" className="lz-btn primary" disabled={!!env.askBlocked} title={env.askBlocked ?? undefined} onClick={() => env.actions.ask(first, c)}>
               Resolver con el asistente
             </button>
           )}
@@ -336,7 +336,7 @@ function InstructionsView({ env, initialTab }: { env: PieceEnv; initialTab?: str
       />
       <div className="lz-pb" id={`pv-${tab}`} role="tabpanel" aria-labelledby={`pv-tab-${tab}`}>
         {tab === "out" ? (
-          <OutTab out={out} literal={() => false} onTakeOver={env.actions.takeOver} onBringDisk={() => undefined} emptyText="No hay archivos de instrucciones con este perfil." />
+          <OutTab out={out} literal={() => false} onCompare={env.actions.compare} onBringDisk={() => undefined} emptyText="No hay archivos de instrucciones con este perfil." />
         ) : error ? (
           <div className="lz-note err" role="alert">
             <Icon name="error" />
@@ -532,7 +532,7 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
             </div>
           </div>
         ) : tab === "out" ? (
-          <OutTab out={out} literal={() => false} onTakeOver={env.actions.takeOver} onBringDisk={() => undefined} />
+          <OutTab out={out} literal={() => false} onCompare={env.actions.compare} onBringDisk={() => undefined} />
         ) : draft ? (
           settings
         ) : (

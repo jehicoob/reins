@@ -57,7 +57,7 @@ propuesta es la referencia visual y de interacción. Sustituye al Inspector de `
 | D8 | Desde Ajustes del perfil, se cierra la hoja y se abre la vista con «← Ajustes del perfil» |
 | D9 | `Esc` en pantalla completa: primero vuelve al panel, después cierra |
 | D10 | «Ajustar» de una propuesta del asistente que toca una sola pieza abre su vista con el texto propuesto como cambios sin guardar |
-| D11 | En una deriva de un archivo instalado tal cual, además de «Sustituir», «Traer lo del disco a la pieza» (carga el texto del disco como cambios sin guardar) |
+| D11 | En una deriva de un archivo instalado tal cual, además de «Sustituir», «Traer lo del disco a la pieza» (carga el texto del disco como cambios sin guardar). Desde la spec 24 se llama «Conservar el cambio» y «Sustituir» se confirma en la comparación |
 | D12 | Se recuerda el modo (panel o pantalla completa) durante la sesión; por debajo de 1100 px, siempre pantalla completa |
 | D13 | Abrir desde el catálogo una pieza que el perfil no usa: más adelante |
 | D14 | Sin atajo de pantalla completa |

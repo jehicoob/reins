@@ -1,7 +1,7 @@
-// Resumen: providers detectados y validación general.
+// Resumen: providers detectados y configuración activa.
 
 import { providerName } from "../api";
-import { Badge, Findings, Section, count } from "../components";
+import { Badge, Section, count } from "../components";
 import type { View } from "../App";
 import type { Status } from "../types";
 
@@ -129,9 +129,6 @@ export function Summary({
         </dl>
       </Section>
 
-      <Section title="Validación">
-        <Findings findings={status.findings} />
-      </Section>
     </>
   );
 }

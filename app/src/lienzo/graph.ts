@@ -463,7 +463,7 @@ export function buildModel(
   for (const op of plan?.ops ?? []) {
     if (op.op !== "conflict") continue;
     const id = nodeForOp(op);
-    if (id && nodes[id]) nodes[id].marks.push({ kind: "drift", label: "Cambió fuera de Reins", detail: op.reason ?? op.path });
+    if (id && nodes[id]) nodes[id].marks.push({ kind: "drift", label: op.cause === "unmanaged" ? "Ya existe fuera de Reins" : op.cause === "other_manager" ? "Lo gestiona otra herramienta" : "Cambió fuera de Reins", detail: op.reason ?? op.path });
   }
 
   // Variables que faltan, en las piezas que las usan.

@@ -164,7 +164,10 @@ mod tests {
             op: kind,
             reason: None,
             preview: preview.map(String::from),
+            cause: None,
+            current_sha256: None,
             action: crate::plan::Action::Nothing,
+            claim: None,
         }
     }
 

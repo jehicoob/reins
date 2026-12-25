@@ -43,3 +43,5 @@ comportamiento de otra) los analiza el asistente con el contexto que le da Reins
 - `reins conflicts [--json]` los lista.
 - El análisis de cada propuesta del asistente separa los que **resuelve**, los que
   **introduce** y los que **siguen** (`09-asistente.md`).
+- En la vista del conflicto, en la pieza y en «Clientes y avisos» se ofrece lo mismo: «Resolver con
+  el asistente» y abrir cada pieza gestionada (`24-resolucion-de-problemas.md`).

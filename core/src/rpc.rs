@@ -16,6 +16,7 @@
 //!
 //! - `reveal_path`: muestra una ruta en el explorador de archivos de la ventana.
 //! - `open_terminal`: abre una terminal del sistema de la ventana.
+//! - `open_docs`: abre documentación oficial en el navegador de la ventana.
 //! - `image_from_path`: lee una imagen elegida con el diálogo de la ventana (a otro entorno
 //!   se le pasa el contenido, no la ruta).
 //! - `cancel_agent`: cancela la tarea de la propia ventana (en `reins rpc` se cancela
@@ -55,6 +56,7 @@ use crate::{
 pub const WINDOW_COMMANDS: &[&str] = &[
     "reveal_path",
     "open_terminal",
+    "open_docs",
     "image_from_path",
     "cancel_agent",
     "cli_status",
@@ -68,6 +70,12 @@ pub const COMMANDS: &[&str] = &[
     "get_plan",
     "apply_plan",
     "take_over_drift",
+    "claim_unmanaged",
+    "forget_managed",
+    "compare_target",
+    "get_problems",
+    "check_problems",
+    "set_instructions_file",
     "rollback_last",
     "list_profiles",
     "get_profile",
@@ -106,10 +114,13 @@ pub const COMMANDS: &[&str] = &[
     "remove_skill",
     "outdated_skills",
     "update_skill",
+    "explain_update",
+    "reviewer_choice",
     "get_security",
     "set_security",
     "propose_profile",
     "chat_profile",
+    "assistant_evidence",
     "verify_provider",
     "verify_delegation",
     "native_defaults",
@@ -150,6 +161,7 @@ const CATALOG_WRITES: &[&str] = &[
     "edit_composition",
     "copy_to_corporate_catalog",
     "remove_from_profile",
+    "set_instructions_file",
     "save_piece",
 ];
 
@@ -158,6 +170,7 @@ const CANCELLABLE: &[&str] = &[
     "import_bundle",
     "import_skills",
     "update_skill",
+    "explain_update",
     "review_quarantined",
     "propose_cleanup",
     "propose_profile",
@@ -209,7 +222,36 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
         "apply_plan" => a.run(|| crate::apply(paths)),
         "take_over_drift" => {
             let id: String = a.req("id")?;
-            a.run(|| crate::take_over(paths, &id))
+            let expected: String = a.req("expectedSha256")?;
+            a.run(|| crate::take_over(paths, &id, &expected))
+        }
+        "claim_unmanaged" => {
+            let id: String = a.req("id")?;
+            let expected: String = a.req("expectedSha256")?;
+            a.run(|| crate::claim_unmanaged(paths, &id, &expected))
+        }
+        "forget_managed" => {
+            let id: String = a.req("id")?;
+            a.run(|| crate::forget_managed(paths, &id))
+        }
+        "compare_target" => {
+            let id: String = a.req("id")?;
+            a.run(|| crate::compare_target(paths, &id))
+        }
+        "get_problems" => {
+            let target: Option<String> = a.opt("target")?;
+            let probes: Option<Vec<crate::verify::Report>> = a.opt("probes")?;
+            a.run(|| crate::problems(paths, target.as_deref(), &probes.unwrap_or_default()))
+        }
+        "check_problems" => {
+            let target: Option<String> = a.opt("target")?;
+            let ids: Vec<String> = a.req("ids")?;
+            a.run(|| crate::check_problems(paths, target.as_deref(), &ids))
+        }
+        "set_instructions_file" => {
+            let id: String = a.req("id")?;
+            let file: Option<PathBuf> = a.opt("file")?;
+            a.run(|| crate::set_instructions_file(paths, &id, file.as_deref()))
         }
         "rollback_last" => a.run(|| crate::rollback(paths)),
 
@@ -446,6 +488,15 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
             })
         }
 
+        "explain_update" => {
+            let scope: Scope = a.req("scope")?;
+            let name: String = a.req("name")?;
+            let commit: String = a.req("commit")?;
+            let agent = a.req("agent")?;
+            a.run(|| crate::explain_update(paths, scope, &name, &commit, agent, cancel))
+        }
+        "reviewer_choice" => a.run(|| crate::reviewer_choice(paths)),
+
         // -------------------------------------------------------------- ajustes y asistente
         "get_security" => a.run(|| {
             Ok(SecurityDetail {
@@ -485,6 +536,11 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
                     cancel,
                 )
             })
+        }
+        "assistant_evidence" => {
+            let id: String = a.req("id")?;
+            let attachments: crate::ChatAttachments = a.req("attachments")?;
+            a.run(|| crate::assistant_evidence(paths, &id, &attachments))
         }
         "verify_provider" => {
             let agent = a.req("agent")?;

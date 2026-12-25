@@ -128,6 +128,13 @@ salvo que se pida descartarlos.
 Una skill importada con «reemplazar» o por actualización recuerda en cuarentena que sustituye a
 la instalada, y al aprobarla lo hace.
 
+**«Resumir cambios con agente»** (`library update <skill> --explain`) da un informe de esas mismas
+diferencias, del commit que se enseñó: qué cambia, riesgos, qué cambios propios se pierden y una
+recomendación. No instala nada ni cambia las reglas anteriores.
+
+En la cuarentena, **«Revisar N con agente»** revisa las seleccionadas de una en una, dice antes
+cuántas llamadas hará, se puede cancelar sin perder lo revisado y un fallo no detiene el resto.
+
 ## 7. Programas necesarios
 
 Igual que con las variables, se detectan los ejecutables que piden los MCP y los hooks

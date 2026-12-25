@@ -121,6 +121,15 @@ rpc_commands![
     get_plan,
     apply_plan,
     take_over_drift,
+    claim_unmanaged,
+    forget_managed,
+    compare_target,
+    get_problems,
+    check_problems,
+    set_instructions_file,
+    explain_update,
+    reviewer_choice,
+    assistant_evidence,
     rollback_last,
     list_profiles,
     get_profile,
@@ -232,6 +241,13 @@ async fn reveal_path(
     }
 }
 
+/// Abre documentación oficial en el navegador de la ventana. Solo las direcciones que ofrece el
+/// núcleo: la interfaz no puede abrir otra.
+#[tauri::command]
+async fn open_docs(url: String) -> Result<(), String> {
+    blocking(move || browse::open_docs(&url)).await
+}
+
 /// Abre una terminal del sistema en `dir` con el agente. Con `env` de WSL, la abre dentro de
 /// la distribución (`wsl.exe -d <distro> --cd <dir>`; en Windows Terminal si está instalado).
 #[tauri::command]
@@ -331,6 +347,16 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
         apply_plan,
         rollback_last,
         take_over_drift,
+        claim_unmanaged,
+        forget_managed,
+        compare_target,
+        get_problems,
+        check_problems,
+        set_instructions_file,
+        explain_update,
+        reviewer_choice,
+        assistant_evidence,
+        open_docs,
         list_profiles,
         get_profile,
         save_profile,

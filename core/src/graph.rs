@@ -7,9 +7,10 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use crate::layer::{CodexFallback, Provider};
+use crate::compose::Note;
+use crate::layer::{CodexFallback, Origin, Provider};
 use crate::merge::Effective;
-use crate::validate::{Finding, Level};
+use crate::validate::{Cause, Finding, Level};
 
 /// Profundidad máxima de delegación bajo la conversación principal en Claude Code
 /// (documentación de subagentes, 2026-12).
@@ -17,21 +18,35 @@ pub const CLAUDE_MAX_DEPTH: usize = 3;
 
 /// Hallazgos de la composición efectiva para los clientes `providers`. `notes` son las
 /// notas de la resolución de cada capa (piezas que faltan o corporativas sin corporativo).
-pub fn findings(effective: &Effective, providers: &[Provider], notes: &[String]) -> Vec<Finding> {
+pub fn findings(
+    effective: &Effective,
+    providers: &[Provider],
+    notes: &[(Note, Origin)],
+) -> Vec<Finding> {
     let mut out = Vec::new();
     let finding = |level, provider, subject: &str, message: String| Finding {
         level,
         provider,
         subject: subject.to_string(),
         message,
+        cause: Cause::Invalid,
     };
-    for note in notes {
-        let level = if note.starts_with(crate::compose::MISSING) {
-            Level::Error
-        } else {
-            Level::Warning
+    for (note, origin) in notes {
+        let (level, cause) = match &note.missing {
+            Some((piece, name)) => (
+                Level::Error,
+                Cause::PieceMissing {
+                    piece: *piece,
+                    name: name.clone(),
+                    corporate: *origin == Origin::Corporate,
+                },
+            ),
+            None => (Level::Warning, Cause::Invalid),
         };
-        out.push(finding(level, None, "composición", note.clone()));
+        out.push(Finding {
+            cause,
+            ..finding(level, None, "composición", note.text.clone())
+        });
     }
 
     let agents: BTreeMap<&str, &crate::layer::Agent> = effective
@@ -246,6 +261,7 @@ fn longest(
                     provider: None,
                     subject: "delegation".into(),
                     message: format!("la delegación tiene un ciclo: {}", cycle.join(" → ")),
+                    cause: Cause::Invalid,
                 });
             }
             continue;
@@ -352,7 +368,13 @@ mod tests {
         let found = findings(
             &eff,
             &Provider::ALL,
-            &["Falta subagente «x»: no está en el catálogo y no se instala".into()],
+            &[(
+                Note {
+                    text: "Falta subagente «x»".into(),
+                    missing: Some((crate::compose::PieceKind::Agent, "x".into())),
+                },
+                Origin::Corporate,
+            )],
         );
         assert!(
             found.iter().any(|f| f.provider == Some(Provider::Codex)
@@ -376,7 +398,14 @@ mod tests {
         let found = findings(
             &eff,
             &[Provider::Claude],
-            &["El subagente «x» viene del corporativo, pero no hay ninguno activo".into()],
+            &[(
+                Note {
+                    text: "El subagente «x» viene del corporativo, pero no hay ninguno activo"
+                        .into(),
+                    missing: None,
+                },
+                Origin::Personal,
+            )],
         );
         let has = |level: Level, subject: &str, text: &str| {
             found

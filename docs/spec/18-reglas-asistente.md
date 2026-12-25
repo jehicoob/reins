@@ -106,6 +106,18 @@ Excepción consciente al principio 4 de `AGENTS.md` (vista previa y respaldo ant
 escribir en un cliente): la persona lo pidió el 2026-12-01. Por defecto se cumple, y solo
 deja de cumplirse si ella desactiva estas garantías.
 
+### Lo que siempre se confirma
+
+Con `confirm = false`, siguen pidiendo confirmación las propuestas de una conversación que incluyó
+contenido leído de los clientes y las que aprueban algo en cuarentena: son contenido ajeno.
+
+### Qué agente se usa
+
+El asistente usa el que fija la política; si no, el elegido. Si lo fija la política, el selector
+queda bloqueado y lo dice. La cuarentena usa, por este orden: el revisor de «Ajustes», el agente por
+defecto del asistente, el último usado y el primero detectado. Si la política fija un revisor que no
+está instalado, no se cambia por otro.
+
 ## Cómo se usan
 
 Las reglas activas, con su origen, viajan en cada mensaje del asistente

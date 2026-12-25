@@ -216,15 +216,25 @@ pub fn save(paths: &Paths, id: &str, profile: &Layer) -> Result<()> {
 /// Se niega si el texto no es válido o si el perfil no existe.
 pub fn save_text(paths: &Paths, id: &str, text: &str) -> Result<()> {
     let path = profile_file(paths, id);
-    if !path.is_file() {
+    let Some(saved) = read_optional(&path)? else {
         return Err(Error::Refused(format!("no existe el perfil «{id}»")));
-    }
+    };
+    reject_mark(Some(&saved), text)?;
     if !compose::is_composition(text) {
         let layer = layer::parse(text, &path)?;
         return save(paths, id, &layer);
     }
     parse_profile_text(paths, text, &path)?;
     write_atomic(&path, text.as_bytes())
+}
+
+/// Se niega si `text` añade la marca de un secreto oculto (spec 24, 6): se guardaría en lugar
+/// del valor.
+fn reject_mark(saved: Option<&str>, text: &str) -> Result<()> {
+    match crate::redact::mark_problem(saved, text) {
+        Some(why) => Err(Error::Refused(format!("el texto {why}"))),
+        None => Ok(()),
+    }
 }
 
 /// Crea un perfil vacío o como copia de otro. Devuelve su identificador.
@@ -367,6 +377,7 @@ pub fn save_policy(paths: &Paths, policy: &Layer) -> Result<()> {
 /// # Errors
 /// Se niega si el texto no es una política válida.
 pub fn save_policy_text(paths: &Paths, text: &str) -> Result<()> {
+    reject_mark(read_optional(&paths.corporate_policy())?.as_deref(), text)?;
     let name = toml::from_str::<toml::Table>(text).ok().and_then(|t| {
         t.get("meta")
             .and_then(|m| m.get("name"))

@@ -14,7 +14,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 use std::time::{Duration, Instant};
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::agent::{self, AgentCommand, Cancel, extract_json};
 use crate::error::{Error, Result};
@@ -30,7 +30,7 @@ const TIMEOUT: Duration = Duration::from_secs(240);
 const MCP_LIST_TIMEOUT: Duration = Duration::from_secs(90);
 
 /// Tipo de pieza comprobada.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum Kind {
     /// Skill.
@@ -42,7 +42,7 @@ pub enum Kind {
 }
 
 /// Resultado de una pieza.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
     /// Declarada por Reins y el agente la ve.
@@ -57,7 +57,7 @@ pub enum Outcome {
 }
 
 /// Pieza comparada.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Item {
     /// Tipo.
     pub kind: Kind,
@@ -71,7 +71,7 @@ pub struct Item {
 }
 
 /// Informe de una prueba.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Report {
     /// Cliente probado.
     pub provider: Provider,

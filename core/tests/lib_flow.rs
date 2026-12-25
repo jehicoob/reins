@@ -685,7 +685,7 @@ fn chat_sends_the_harness_context_and_validates_the_answer() {
     let attachments = ChatAttachments {
         skills: vec!["tracker".into(), "pdf-tools".into()],
         web: true,
-        images: Vec::new(),
+        ..Default::default()
     };
     let reply = reins_core::chat_profile(
         &sb.paths,

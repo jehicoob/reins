@@ -18,8 +18,31 @@ use crate::layer::{
     ModelChoice, Privacy, Provider, SecurityPolicy, Skill,
 };
 
-/// Prefijo de las notas de piezas que faltan (la validación las trata como errores).
-pub const MISSING: &str = "Falta ";
+/// Observación de [`resolve`] sobre una composición.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Note {
+    /// Qué pasa.
+    pub text: String,
+    /// Pieza que no está en el catálogo, si es eso (la validación lo trata como error).
+    pub missing: Option<(PieceKind, String)>,
+}
+
+impl Note {
+    /// Nota de una pieza que no está en el catálogo.
+    fn missing(kind: PieceKind, name: &str) -> Note {
+        let what = match kind {
+            PieceKind::Skill => "skill",
+            PieceKind::Agent => "subagente",
+            PieceKind::Mcp => "MCP",
+            PieceKind::Hook => "hook",
+            PieceKind::Instructions => "instrucciones",
+        };
+        Note {
+            text: format!("Falta {what} «{name}»: no está en el catálogo y no se instala"),
+            missing: Some((kind, name.to_string())),
+        }
+    }
+}
 
 /// Versión del esquema de composición.
 pub const SCHEMA: u32 = 2;
@@ -319,7 +342,7 @@ pub fn to_toml(comp: &Composition) -> Result<String> {
 ///
 /// # Errors
 /// Devuelve error si falta alguna pieza o la capa resultante no es válida.
-pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<String>)> {
+pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<Note>)> {
     let mut notes = Vec::new();
     let mut missing = Vec::new();
     let mut layer = Layer {
@@ -338,16 +361,19 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
         privacy: comp.privacy.clone(),
         ..Default::default()
     };
-    let broken = |what: &str, name: &str, notes: &mut Vec<String>| {
-        notes.push(format!(
-            "{what} «{name}» viene del corporativo, pero no hay ninguno activo: no se instala"
-        ));
+    let broken = |what: &str, name: &str, notes: &mut Vec<Note>| {
+        notes.push(Note {
+            text: format!(
+                "{what} «{name}» viene del corporativo, pero no hay ninguno activo: no se instala"
+            ),
+            missing: None,
+        });
     };
 
     for (index, name) in comp.orchestrator.instructions.iter().enumerate() {
         let file = catalogs.own.instructions_file(name);
         if !file.is_file() {
-            missing.push(format!("instrucciones «{name}»"));
+            missing.push(Note::missing(PieceKind::Instructions, name));
             continue;
         }
         if index == 0 {
@@ -358,35 +384,31 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
     }
 
     // Skills: las del orquestador, y después las de los subagentes que no estén ya.
-    let add_skill = |piece: &PieceRef,
-                     exclusive: bool,
-                     layer: &mut Layer,
-                     notes: &mut Vec<String>,
-                     missing: &mut Vec<String>| {
-        if layer.skills.iter().any(|s| s.name == piece.name()) {
-            return;
-        }
-        let Some(catalog) = catalogs.of(piece.from()) else {
-            broken("La skill", piece.name(), notes);
-            return;
+    let add_skill =
+        |piece: &PieceRef, exclusive: bool, layer: &mut Layer, notes: &mut Vec<Note>| {
+            if layer.skills.iter().any(|s| s.name == piece.name()) {
+                return;
+            }
+            let Some(catalog) = catalogs.of(piece.from()) else {
+                broken("La skill", piece.name(), notes);
+                return;
+            };
+            // Una skill que falta se declara igual: la validación del sistema la señala (y dice si
+            // está en cuarentena), como en el esquema 1.
+            let dir = catalog.skill_dir(piece.name());
+            layer.skills.push(Skill {
+                name: piece.name().to_string(),
+                path: Some(dir),
+                providers: piece.providers().to_vec(),
+                exclusive,
+            });
         };
-        // Una skill que falta se declara igual: la validación del sistema la señala (y dice si
-        // está en cuarentena), como en el esquema 1.
-        let dir = catalog.skill_dir(piece.name());
-        let _ = &missing;
-        layer.skills.push(Skill {
-            name: piece.name().to_string(),
-            path: Some(dir),
-            providers: piece.providers().to_vec(),
-            exclusive,
-        });
-    };
     for piece in &comp.orchestrator.skills {
-        add_skill(piece, false, &mut layer, &mut notes, &mut missing);
+        add_skill(piece, false, &mut layer, &mut notes);
     }
     for usage in comp.agents.values() {
         for piece in &usage.skills {
-            add_skill(piece, true, &mut layer, &mut notes, &mut missing);
+            add_skill(piece, true, &mut layer, &mut notes);
         }
     }
 
@@ -399,7 +421,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
                     mcp.providers = piece.providers().to_vec();
                     layer.mcp.push(mcp);
                 }
-                Err(_) => missing.push(format!("MCP «{}»", piece.name())),
+                Err(_) => missing.push(Note::missing(PieceKind::Mcp, piece.name())),
             },
         }
     }
@@ -411,7 +433,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
                     hook.providers = piece.providers().to_vec();
                     layer.hooks.push(hook);
                 }
-                Err(_) => missing.push(format!("hook «{}»", piece.name())),
+                Err(_) => missing.push(Note::missing(PieceKind::Hook, piece.name())),
             },
         }
     }
@@ -429,7 +451,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
                         mcp.codex_fallback = piece.codex();
                         layer.mcp.push(mcp);
                     }
-                    Err(_) => missing.push(format!("MCP «{}»", piece.name())),
+                    Err(_) => missing.push(Note::missing(PieceKind::Mcp, piece.name())),
                 },
             }
         }
@@ -445,7 +467,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
                         hook.exclusive = true;
                         layer.hooks.push(hook);
                     }
-                    Err(_) => missing.push(format!("hook «{}»", piece.name())),
+                    Err(_) => missing.push(Note::missing(PieceKind::Hook, piece.name())),
                 },
             }
         }
@@ -459,7 +481,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
         let mut agent = match catalog.load_agent(name) {
             Ok(agent) => agent,
             Err(_) => {
-                missing.push(format!("subagente «{name}»"));
+                missing.push(Note::missing(PieceKind::Agent, name));
                 continue;
             }
         };
@@ -480,11 +502,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<St
         layer.agents.push(agent);
     }
 
-    for piece in missing {
-        notes.push(format!(
-            "{MISSING}{piece}: no está en el catálogo y no se instala"
-        ));
-    }
+    notes.extend(missing);
     let problems = crate::layer::check(&layer);
     if !problems.is_empty() {
         return Err(Error::Refused(problems.join("; ")));
@@ -1323,7 +1341,11 @@ mod tests {
         assert!(notes.is_empty());
         let ghost = parse("schema = 2\n[agents.fantasma]\n", Path::new("p")).unwrap();
         let (_, notes) = resolve(&ghost, &catalogs).unwrap();
-        assert!(notes[0].starts_with(MISSING), "{notes:?}");
+        assert_eq!(
+            notes[0].missing,
+            Some((PieceKind::Agent, "fantasma".into())),
+            "{notes:?}"
+        );
 
         let comp = parse(
             "schema = 2\n[agents.security]\nfrom = \"corporate\"\n",
@@ -1339,7 +1361,7 @@ mod tests {
         )
         .unwrap();
         assert!(layer.agents.is_empty());
-        assert!(notes[0].contains("no hay ninguno activo"));
+        assert!(notes[0].text.contains("no hay ninguno activo"));
     }
 
     fn put(path: &Path, text: &str) {
@@ -1452,7 +1474,7 @@ model = "opus"
             "El hook «corp-hook-ui» viene del corporativo",
         ] {
             assert!(
-                notes.iter().any(|n| n.starts_with(expected)),
+                notes.iter().any(|n| n.text.starts_with(expected)),
                 "falta «{expected}» en {notes:#?}"
             );
         }
@@ -1473,7 +1495,7 @@ model = "opus"
         .unwrap();
         assert!(layer.mcp.iter().any(|m| m.name == "corp-mcp"));
         assert!(layer.skills.iter().any(|s| s.name == "acme"));
-        assert!(notes.iter().any(|n| n.contains("«corp-hook»")));
+        assert!(notes.iter().any(|n| n.text.contains("«corp-hook»")));
     }
 
     #[test]

@@ -5,12 +5,12 @@
 import { useEffect, useRef, useState } from "react";
 import type { ReactNode, RefObject } from "react";
 import { api, errorText } from "../api";
-import { Elapsed, tildePath } from "../components";
-import type { CatalogListing, Conflict, Layer, Op, Override, PieceDoc, Plan, Provider, Status, VerifyReport } from "../types";
+import { Elapsed } from "../components";
+import type { CatalogListing, Conflict, Layer, Op, Override, PieceDoc, Plan, Problem, ProblemAction, ProblemKind, Provider, Status, VerifyReport } from "../types";
 import type { EditorTab } from "../views/Editor";
 import { Icon, MARK_ICON } from "./Icon";
 import type { GraphModel, GraphNode } from "./graph";
-import { nodeForOp } from "./graph";
+import { ProblemNote } from "./Problems";
 import { Menu } from "./Menus";
 import type { MenuItem } from "./Menus";
 
@@ -28,6 +28,8 @@ export interface PieceIncoming {
   patches: { key: string; value: unknown }[];
   /** Cuerpo nuevo, si cambia. */
   body: string | null;
+  /** Cliente del que se trae el archivo entero («Conservar el cambio»). */
+  disk?: Provider;
   /** Explicación para la nota. */
   note: string;
 }
@@ -49,7 +51,10 @@ export interface PieceActions {
   openCatalog: () => void;
   /** Abre el panel Aplicar. */
   review: () => void;
-  takeOver: (op: Op) => void;
+  /** Compara un destino que Reins no puede tocar; la decisión se toma ahí. */
+  compare: (op: Op) => void;
+  /** Ejecuta la acción de un problema (spec 24). `from` es la pieza desde la que se pide. */
+  resolve: (problem: Problem, action: ProblemAction, from?: { label: string; id: string }) => void;
   /** Algo cambió en el núcleo: recargar estado y plan. `message` se anuncia en un aviso. */
   changed: (message?: string) => void;
   /** La pieza se quitó del perfil: cerrar la vista. */
@@ -77,6 +82,10 @@ export interface PieceEnv {
   /** Clientes con el CLI instalado. */
   agents: Provider[];
   probe: ProbeState | null;
+  /** Problemas detectados; `null` mientras se leen. */
+  problems: Problem[] | null;
+  /** Por qué no se puede pedir ayuda al asistente, si no se puede. */
+  askBlocked: string | null;
   expanded: Set<string>;
   narrow: boolean;
   /** Pantalla completa en una sola columna (ventanas muy estrechas). */
@@ -189,81 +198,46 @@ export function PieceHead({
   );
 }
 
-/** Notas de los marcadores del nodo, cada una con la acción que lo resuelve dentro (§2.3). */
-export function MarkNotes({ node, env, onCompare, onBringDisk }: { node: GraphNode; env: PieceEnv; onCompare?: (op: Op) => void; onBringDisk?: (op: Op) => void }) {
-  const { status, model, actions, plan } = env;
-  const driftOps = (plan?.ops ?? []).filter((o) => o.op === "conflict" && nodeForOp(o) === node.id);
+/** Problemas que ya explica un marcador del lienzo. */
+const MARK_KINDS: Record<string, ProblemKind[]> = {
+  error: ["invalid", "prerequisite", "operation"],
+  drift: ["drift", "unmanaged"],
+  conflict: ["conflict"],
+  "missing-env": ["missing_env"],
+  "not-loaded": ["not_loaded"],
+};
+
+/** Notas de la pieza: sus problemas, con las mismas acciones que en «Clientes y avisos»
+ * (spec 24, 9), y los marcadores que no son un problema. */
+export function MarkNotes({ node, env, onBringDisk }: { node: GraphNode; env: PieceEnv; onBringDisk?: (provider: Provider) => void }) {
+  const { status, actions } = env;
+  const own = (env.problems ?? []).filter((p) => p.subjects.some((s) => s === node.id || node.children.includes(s)));
+  // Con una propuesta en discusión, el lienzo puede marcar algo que aún no está guardado.
+  const marks = node.marks.filter((m) => !own.some((p) => MARK_KINDS[m.kind]?.includes(p.kind)));
+  const run = (problem: Problem, action: ProblemAction) => {
+    if (action.do === "keep_disk" && onBringDisk) onBringDisk(action.provider);
+    else actions.resolve(problem, action, { label: node.name, id: node.id });
+  };
   return (
     <>
-      {node.marks.map((m, i) => {
-        let body: ReactNode = m.detail;
-        let acts: ReactNode = null;
-        if (m.kind === "drift" && driftOps.length) {
-          const op = driftOps[0];
-          body = (
-            <>
-              Alguien editó <span className="lz-mono">{tildePath(op.path)}</span>.
-            </>
-          );
-          acts = (
-            <>
-              {onCompare && (
-                <button type="button" className="lz-link" onClick={() => onCompare(op)}>
-                  Comparar
-                </button>
-              )}
-              <button type="button" className="lz-link" onClick={() => actions.takeOver(op)}>
-                Sustituir por la versión de Reins
-              </button>
-              {onBringDisk && (
-                <button type="button" className="lz-link" onClick={() => onBringDisk(op)}>
-                  Traer lo del disco a la pieza
-                </button>
-              )}
-            </>
-          );
-        } else if (m.kind === "conflict") {
-          const own = status.conflicts.find((c) => c.subjects.includes(node.id) || node.children.some((ch) => c.subjects.includes(ch)));
-          if (own) body = own.message;
-          acts = (
-            <>
-              <button type="button" className="lz-link" onClick={() => actions.ask(node, own)}>
-                Resolver con el asistente
-              </button>
-              {own?.subjects
-                .filter((s) => s !== node.id && model.nodes[s])
-                .map((s) => (
-                  <button key={s} type="button" className="lz-link" onClick={() => actions.open(s)}>
-                    Abrir {model.nodes[s].name}
-                  </button>
-                ))}
-            </>
-          );
-        } else if (m.kind === "missing-env") {
-          acts = (
-            <button type="button" className="lz-link" onClick={() => actions.openSheet("variables", m.detail.split(" ")[2])}>
-              Definir variable
-            </button>
-          );
-        } else if (m.kind === "not-loaded") {
-          acts = (
-            <button type="button" className="lz-link" onClick={() => actions.probe(node)}>
-              Probar de nuevo
-            </button>
-          );
-        } else if (m.kind === "error") {
-          acts = (
-            <button type="button" className="lz-link" onClick={() => actions.openSheet("health")}>
-              Ver el error
-            </button>
-          );
-        }
+      {own.map((p) => (
+        // «Abrir» la pieza que ya se está viendo no lleva a ningún sitio.
+        <ProblemNote key={p.id} problem={{ ...p, actions: p.actions.filter((a) => a.do !== "open" || a.subject !== node.id) }} run={run} askBlocked={env.askBlocked} />
+      ))}
+      {marks.map((m, i) => {
+        const conflict = m.kind === "conflict" ? env.model.conflicts.find((c) => c.subjects.includes(node.id) || node.children.some((ch) => c.subjects.includes(ch))) ?? status.conflicts.find((c) => c.subjects.includes(node.id)) : undefined;
         return (
           <div key={i} className={m.kind === "error" ? "lz-note err" : m.kind === "quarantine" ? "lz-note plain" : "lz-note warn"}>
             <Icon name={MARK_ICON[m.kind]} />
             <div className="grow">
-              {body}
-              {acts && <div className="lz-actions">{acts}</div>}
+              {conflict ? conflict.message : m.detail}
+              {conflict && (
+                <div className="lz-actions">
+                  <button type="button" className="lz-link" disabled={!!env.askBlocked} title={env.askBlocked ?? undefined} onClick={() => actions.ask(node, conflict)}>
+                    Resolver con el asistente
+                  </button>
+                </div>
+              )}
             </div>
           </div>
         );

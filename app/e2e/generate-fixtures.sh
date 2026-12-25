@@ -119,6 +119,7 @@ TOML
 
 reins status > "$OUT/status.json"
 reins plan > "$OUT/plan.json"
+reins problems > "$OUT/problems.json" || true
 reins profile list > "$OUT/profiles.json"
 reins profile show personal > "$OUT/profile-personal.json"
 reins profile show minimo > "$OUT/profile-minimo.json"
@@ -128,4 +129,44 @@ reins settings show > "$OUT/security.json"
 reins env list > "$OUT/env.json"
 printf 'schema = 2\n' > "$SB/invalid.toml"
 reins validate "$SB/invalid.toml" > "$OUT/validate-invalid.json" || true
+
+# --- Problemas (spec 24, `?problems=1`): estados reales de los que se sale desde la interfaz: un
+# subagente y un MCP cambiados fuera (con un token literal), un subagente ajeno con el mismo
+# nombre que uno del perfil y una delegación en un subagente que no existe.
+"$BIN" --home "$SB" apply --yes > /dev/null
+printf '{"command":"get_profile","args":{"id":"personal"}}\n' | "$BIN" --home "$SB" rpc | python3 -c '
+import json, sys
+layer = json.loads(sys.stdin.readline())["ok"]["layer"]
+layer["agents"].append({"name": "guia", "description": "Escribe guías de uso.", "instructions": "Escribe guías breves."})
+layer.setdefault("delegation", {})["delegates"] = ["traductor"]
+print(json.dumps({"command": "save_profile", "args": {"id": "personal", "layer": layer}}))
+' | "$BIN" --home "$SB" rpc | grep -q "\"ok\""
+printf -- '---\nname: guia\ndescription: Guía de otra persona\n---\nEscribe guías largas.\n' > "$SB/.claude/agents/guia.md"
+perl -pi -e 's/No edites archivos\./No edites archivos. Clave sk-ficticia0123456789abcd/' "$SB/.claude/agents/reviewer.md"
+python3 - "$SB/.claude.json" <<'PY'
+import json, sys
+path = sys.argv[1]
+doc = json.load(open(path))
+doc["mcpServers"]["context7"]["headers"] = {"X-Equipo": "valor-ficticio"}
+json.dump(doc, open(path, "w"))
+PY
+for part in status plan problems; do reins $part > "$OUT/problems-$part.json" || true; done
+SB_BIN="$BIN" SB_HOME="$SB" python3 - "$OUT" <<'PY'
+import json, os, subprocess, sys
+out = sys.argv[1]
+def rpc(command, args):
+    line = json.dumps({"command": command, "args": args}) + "\n"
+    run = subprocess.run([os.environ["SB_BIN"], "--home", os.environ["SB_HOME"], "rpc"], input=line, capture_output=True, text=True)
+    return json.loads(run.stdout.splitlines()[0]).get("ok")
+problems = json.load(open(f"{out}/problems-problems.json"))
+compare, evidence = {}, {}
+for p in problems:
+    if p["kind"] in ("drift", "unmanaged"):
+        op = p["id"].split(":", 1)[1]
+        compare[op] = rpc("compare_target", {"id": op})
+    evidence[p["id"]] = rpc("assistant_evidence", {"id": "personal", "attachments": {"problems": [p["id"]]}})
+json.dump(compare, open(f"{out}/problems-compare.json", "w"))
+json.dump(evidence, open(f"{out}/problems-evidence.json", "w"))
+json.dump(rpc("discover", {}), open(f"{out}/problems-discovery.json", "w"))
+PY
 echo "Datos generados en $OUT"

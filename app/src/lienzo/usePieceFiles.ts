@@ -29,9 +29,15 @@ export interface FileEntry {
 
 export const TAG: Record<string, string> = { create: "Crear", update: "Actualizar", remove: "Quitar", conflict: "Cambió fuera" };
 
+/** Texto corto de un destino que Reins no puede tocar, según el motivo del núcleo. */
+export const conflictTag = (op: Op): string => (op.cause === "unmanaged" ? "Ya existe" : op.cause === "other_manager" ? "De otro gestor" : "Cambió fuera");
+
 /** Estado de un destino en palabras de la vista de pieza (§6 de la propuesta). */
 export function entryState(entry: FileEntry): string {
-  if (entry.op === "conflict") return "Cambió fuera de Reins";
+  if (entry.op === "conflict") {
+    const cause = entry.source?.cause;
+    return cause === "unmanaged" ? "Ya existe, no es de Reins" : cause === "other_manager" ? "Lo gestiona otra herramienta" : "Cambió fuera de Reins";
+  }
   if (entry.op && entry.op !== "unchanged") return "Actualizar al aplicar";
   return "Al día";
 }
@@ -56,7 +62,7 @@ export function planEntries(plan: Plan | null, node: string | null): FileEntry[]
       path: o.path,
       provider: o.provider,
       op: o.op,
-      tag: o.op === "unchanged" ? null : TAG[o.op],
+      tag: o.op === "unchanged" ? null : o.op === "conflict" ? conflictTag(o) : TAG[o.op],
       before: null,
       after: o.preview,
       wholeFile: o.id.endsWith("#file") || o.id.endsWith("#link"),
@@ -69,7 +75,7 @@ export function entryView(entry: FileEntry, disk: string | null | undefined): { 
   if (entry.op === "conflict") {
     return {
       caption: disk === undefined ? "Leyendo el archivo…" : "− lo que hay ahora en el disco · + lo que escribe Reins",
-      lines: disk === undefined ? null : lineDiff(disk ?? "", entry.after),
+      lines: typeof disk === "string" ? lineDiff(disk, entry.after ?? "") : null,
     };
   }
   if (entry.after === null) {
@@ -105,9 +111,10 @@ export function usePieceFiles(node: string | null, plan: Plan | null, enabled = 
   useEffect(() => {
     if (!entry || entry.id in disk) return;
     if (!(entry.wholeFile || entry.after === null || entry.op === "conflict")) return;
-    api
-      .browsePreview(entry.path, "")
-      .then((p) => setDisk((d) => ({ ...d, [entry.id]: p.text })))
+    // De un conflicto, el núcleo lee solo lo de Reins aunque el archivo sea compartido.
+    const read = entry.op === "conflict" ? api.compareTarget(entry.id).then((c) => c.current) : api.browsePreview(entry.path, "").then((p) => p.text);
+    read
+      .then((text) => setDisk((d) => ({ ...d, [entry.id]: text })))
       .catch(() => setDisk((d) => ({ ...d, [entry.id]: null })));
   }, [entry, disk]);
 

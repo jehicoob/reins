@@ -1,10 +1,11 @@
 // Biblioteca: importar skills o plugins, revisar la cuarentena y decidir.
 
 import { open } from "../dialogs";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { api, errorText, providerName } from "../api";
 import { AgentPicker, Alert, Badge, Busy, ConfirmButton, DiffView, Empty, Section, Tabs, TextField, count, tildePath, type Tone } from "../components";
 import type {
+  AgentReview,
   FileChange,
   ImportAction,
   ImportOptions,
@@ -15,6 +16,7 @@ import type {
   ProfileSummary,
   Provider,
   QuarantineItem,
+  ReviewerChoice,
   UpdateReport,
   UpdateStatus,
 } from "../types";
@@ -28,15 +30,26 @@ type Feedback = { tone: "success" | "warning" | "danger"; text: string } | null;
 const actionLabel: Record<ImportAction, string> = { installed: "se instala", quarantined: "cuarentena", skipped: "se omite" };
 const actionTone: Record<ImportAction, Tone> = { installed: "success", quarantined: "warning", skipped: "neutral" };
 
+/** Abre la Biblioteca en «Importar». */
+export const IMPORT_FOCUS = "@import";
+
 export function Library({
   attachTo,
   agents,
+  focus = null,
   onChanged,
 }: {
   attachTo: string | null;
   agents: Provider[];
+  /** Skill en cuarentena que se quiere revisar, o `IMPORT_FOCUS`. */
+  focus?: string | null;
   onChanged: () => void;
 }) {
+  // El revisor lo elige el núcleo, igual que al importar (spec 24, 4.8).
+  const [reviewer, setReviewer] = useState<ReviewerChoice | null>(null);
+  useEffect(() => {
+    api.reviewerChoice().then(setReviewer).catch(() => setReviewer({ agent: null, locked: false, missing: null }));
+  }, []);
   const [index, setIndex] = useState<LibraryIndex | null>(null);
   const [profiles, setProfiles] = useState<ProfileSummary[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -47,7 +60,7 @@ export function Library({
   const [updates, setUpdates] = useState<UpdateStatus[] | null>(null);
   const [checking, setChecking] = useState(false);
   // Sin elegir pestaña: la cuarentena si hay algo pendiente al abrir; si no, las aprobadas.
-  const [tab, setTab] = useState<LibraryTab | null>(null);
+  const [tab, setTab] = useState<LibraryTab | null>(focus === IMPORT_FOCUS ? "import" : focus ? "quarantine" : null);
 
   const load = useCallback(() => {
     Promise.all([api.libraryIndex(), api.listProfiles()])
@@ -67,7 +80,7 @@ export function Library({
   };
 
   if (error) return <Alert tone="danger">No se pudo leer la biblioteca: {error}</Alert>;
-  if (!index || !tab) return <Busy label="Leyendo biblioteca…" />;
+  if (!index || !tab || !reviewer) return <Busy label="Leyendo biblioteca…" />;
 
   const skills = Object.values(index.skills);
   const browse = (scope: string, name: string) => {
@@ -141,6 +154,10 @@ export function Library({
             {quarantine.length > 1 && (
               <ApproveSelected
                 chosen={chosen}
+                reviewer={reviewer}
+                agents={agents}
+                onReviewed={changed}
+                onFeedback={setFeedback}
                 total={quarantine.length}
                 onSelectAll={(all) => setSelected(all ? quarantine.map((q) => q.id) : [])}
                 onDone={(result) => {
@@ -156,6 +173,8 @@ export function Library({
                   key={item.id}
                   item={item}
                   agents={agents}
+                  reviewer={reviewer}
+                  focused={item.name === focus}
                   selected={quarantine.length > 1 ? selected.includes(item.id) : null}
                   onSelect={(on) => setSelected((ids) => (on ? [...ids, item.id] : ids.filter((id) => id !== item.id)))}
                   onChanged={changed}
@@ -197,6 +216,8 @@ export function Library({
                   {updates?.some((u) => u.name === s.name && u.scope === s.scope && u.state === "outdated") && (
                     <UpdatePanel
                       skill={s}
+                      agents={agents}
+                      reviewer={reviewer}
                       onDone={(text) => {
                         setFeedback({ tone: "success", text });
                         setUpdates((list) => list && list.filter((u) => u.name !== s.name || u.scope !== s.scope));
@@ -269,7 +290,25 @@ function FileChanges({ changes }: { changes: FileChange[] }) {
 }
 
 /** Enseña los cambios de la versión nueva antes de instalarla. */
-function UpdatePanel({ skill, onDone }: { skill: LibrarySkill; onDone: (text: string) => void }) {
+function UpdatePanel({ skill, agents, reviewer, onDone }: { skill: LibrarySkill; agents: Provider[]; reviewer: ReviewerChoice; onDone: (text: string) => void }) {
+  const [agent, setAgent] = useState<Provider | null>(reviewer.agent);
+  const [explaining, setExplaining] = useState(false);
+  const [summary, setSummary] = useState<AgentReview | null>(null);
+
+  /** Informe sobre el mismo commit que se enseñó: ni instala ni combina. */
+  async function explain() {
+    if (!agent || !report?.to) return;
+    setExplaining(true);
+    setError(null);
+    try {
+      setSummary(await api.explainUpdate(skill.scope, skill.name, report.to, agent));
+    } catch (err) {
+      setError(errorText(err));
+    } finally {
+      setExplaining(false);
+    }
+  }
+
   const [report, setReport] = useState<UpdateReport | null>(null);
   const [running, setRunning] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -313,13 +352,27 @@ function UpdatePanel({ skill, onDone }: { skill: LibrarySkill; onDone: (text: st
           )}
         </>
       )}
+      {summary && <ReviewReport review={summary} title="Resumen de" />}
+      {report?.to && (
+        <div className="row-actions">
+          <ReviewerPicker value={agent} onChange={setAgent} agents={agents} reviewer={reviewer} />
+          <button type="button" disabled={!agent || explaining || running} onClick={() => void explain()}>
+            {explaining ? "Resumiendo…" : "Resumir cambios con agente"}
+          </button>
+          {explaining && (
+            <button type="button" onClick={() => api.cancelAgent()}>
+              Cancelar
+            </button>
+          )}
+        </div>
+      )}
       {error && <Alert tone="danger">{error}</Alert>}
       <div className="row-actions">
         {report ? (
           <button
             type="button"
             className={report.local_changes ? "danger" : "primary"}
-            disabled={running}
+            disabled={running || explaining}
             onClick={() => run(report.local_changes ? "discard" : "apply")}
           >
             {running ? "Actualizando…" : report.local_changes ? "Actualizar y perder mis cambios" : "Actualizar"}
@@ -573,16 +626,134 @@ function ImportPreview({
 
 // ---------------------------------------------------------------- cuarentena
 
-/** Aprueba varias skills a la vez con un mismo motivo. */
+/** Elección del agente que revisa: la fija la política o la propone el núcleo. */
+function ReviewerPicker({ value, onChange, agents, reviewer }: { value: Provider | null; onChange: (p: Provider) => void; agents: Provider[]; reviewer: ReviewerChoice }) {
+  if (reviewer.missing)
+    return (
+      <p className="hint">
+        La política fija {providerName[reviewer.missing]} como revisor y no está instalado. Reins no lo cambia por otro: instálalo o revísala a mano.
+      </p>
+    );
+  if (reviewer.locked && reviewer.agent) return <p className="hint">Revisa {providerName[reviewer.agent]}: lo fija la política.</p>;
+  return <AgentPicker value={value} onChange={onChange} available={agents} />;
+}
+
+/** Opinión de un agente: orientativa, nunca decide. */
+function ReviewReport({ review, title }: { review: AgentReview; title: string }) {
+  return (
+    <div className="review">
+      <p>
+        <strong>
+          {title} {providerName[review.agent]}:
+        </strong>{" "}
+        {review.recommendation === "approve" ? "aprobar" : review.recommendation === "reject" ? "rechazar" : "revisar"}
+        {review.telemetry && " · detecta telemetría"}
+        {review.network && " · hace llamadas de red"}
+      </p>
+      <p>{review.summary}</p>
+      {review.risks.length > 0 && (
+        <ul>
+          {review.risks.map((r, i) => (
+            <li key={i}>
+              [{r.severity}] <code>{r.file}</code>: {r.description}
+            </li>
+          ))}
+        </ul>
+      )}
+      <p className="hint">La opinión del agente es orientativa: el contenido revisado podría intentar engañarlo.</p>
+    </div>
+  );
+}
+
+/** Revisa con agente las elegidas, una por una: se puede cancelar sin perder lo revisado y un
+ * fallo no detiene las demás (spec 24, 4.8). */
+function ReviewSelected({ chosen, reviewer, agents, disabled, onReviewed, onDone }: { chosen: QuarantineItem[]; reviewer: ReviewerChoice; agents: Provider[]; disabled: boolean; onReviewed: () => void; onDone: (result: Feedback) => void }) {
+  const [agent, setAgent] = useState<Provider | null>(reviewer.agent);
+  const [progress, setProgress] = useState<{ at: number; total: number; name: string } | null>(null);
+  const cancelled = useRef(false);
+
+  // Cerrar la Biblioteca detiene el lote: no quedan llamadas que nadie ve.
+  useEffect(() => {
+    cancelled.current = false;
+    return () => {
+      cancelled.current = true;
+    };
+  }, []);
+
+  async function reviewAll() {
+    if (!agent) return;
+    cancelled.current = false;
+    const list = [...chosen];
+    const failed: string[] = [];
+    let reviewed = 0;
+    for (const [i, item] of list.entries()) {
+      if (cancelled.current) break;
+      setProgress({ at: i + 1, total: list.length, name: item.name });
+      try {
+        await api.review(item.id, agent);
+        reviewed++;
+        onReviewed();
+      } catch (err) {
+        if (!cancelled.current) failed.push(`${item.name}: ${errorText(err)}`);
+      }
+    }
+    setProgress(null);
+    const text = `${count(reviewed, "skill revisada", "skills revisadas")}${cancelled.current ? "; el resto se canceló" : ""}. La decisión sigue siendo tuya.`;
+    onDone(failed.length > 0 ? { tone: "danger", text: `${text} Sin revisar: ${failed.join("; ")}` } : { tone: cancelled.current ? "warning" : "success", text });
+  }
+
+  return (
+    <div className="row-actions">
+      {progress ? (
+        <>
+          <span role="status">
+            Revisando {progress.at} de {progress.total}: {progress.name}…
+          </span>
+          <button
+            type="button"
+            onClick={() => {
+              cancelled.current = true;
+              void api.cancelAgent();
+            }}
+          >
+            Cancelar
+          </button>
+        </>
+      ) : (
+        <>
+          <ReviewerPicker value={agent} onChange={setAgent} agents={agents} reviewer={reviewer} />
+          <button type="button" disabled={!agent || disabled} onClick={() => void reviewAll()}>
+            Revisar {chosen.length} con agente
+          </button>
+          {agent && (
+            <span className="hint">
+              Hará {count(chosen.length, "llamada", "llamadas")} a {providerName[agent]} con tu cuenta.
+            </span>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+/** Revisa o aprueba varias skills a la vez; la aprobación comparte motivo. */
 function ApproveSelected({
   chosen,
+  reviewer,
+  agents,
+  onReviewed,
   total,
   onSelectAll,
+  onFeedback,
   onDone,
 }: {
   chosen: QuarantineItem[];
+  reviewer: ReviewerChoice;
+  agents: Provider[];
+  onReviewed: () => void;
   total: number;
   onSelectAll: (all: boolean) => void;
+  onFeedback: (result: Feedback) => void;
   onDone: (result: Feedback) => void;
 }) {
   const [reason, setReason] = useState("");
@@ -617,6 +788,7 @@ function ApproveSelected({
       </label>
       {chosen.length > 0 && (
         <>
+          <ReviewSelected chosen={chosen} reviewer={reviewer} agents={agents} disabled={running} onReviewed={onReviewed} onDone={onFeedback} />
           <TextField
             label="Motivo (opcional)"
             placeholder="Por ejemplo: auditadas, ver AUDITORIA.md"
@@ -638,6 +810,8 @@ function ApproveSelected({
 function QuarantineRow({
   item,
   agents,
+  reviewer,
+  focused,
   selected,
   onSelect,
   onChanged,
@@ -645,13 +819,20 @@ function QuarantineRow({
 }: {
   item: QuarantineItem;
   agents: Provider[];
+  reviewer: ReviewerChoice;
+  /** Se abrió la Biblioteca para revisar esta. */
+  focused: boolean;
   /** `null` si no hay selección múltiple. */
   selected: boolean | null;
   onSelect: (on: boolean) => void;
   onChanged: () => void;
   onFeedback: (f: Feedback) => void;
 }) {
-  const [agent, setAgent] = useState<Provider | null>(agents[0] ?? null);
+  const [agent, setAgent] = useState<Provider | null>(reviewer.agent);
+  const row = useRef<HTMLLIElement>(null);
+  useEffect(() => {
+    if (focused) row.current?.scrollIntoView({ block: "nearest" });
+  }, [focused]);
   const [goal, setGoal] = useState("");
   const [running, setRunning] = useState<"review" | "clean" | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -696,7 +877,7 @@ function QuarantineRow({
   }
 
   return (
-    <li className="row">
+    <li ref={row} className="row">
       <Badge tone={blocking ? "danger" : "warning"}>{blocking ? "bloqueada" : "a revisar"}</Badge>
       <div className="row-body">
         <div className="row-title">
@@ -724,31 +905,7 @@ function QuarantineRow({
           <FindingGroups groups={groups} />
         </details>
 
-        {item.review && (
-          <div className="review">
-            <p>
-              <strong>Opinión de {providerName[item.review.agent]}:</strong>{" "}
-              {item.review.recommendation === "approve"
-                ? "aprobar"
-                : item.review.recommendation === "reject"
-                  ? "rechazar"
-                  : "revisar"}
-              {item.review.telemetry && " · detecta telemetría"}
-              {item.review.network && " · hace llamadas de red"}
-            </p>
-            <p>{item.review.summary}</p>
-            {item.review.risks.length > 0 && (
-              <ul>
-                {item.review.risks.map((r, i) => (
-                  <li key={i}>
-                    [{r.severity}] <code>{r.file}</code>: {r.description}
-                  </li>
-                ))}
-              </ul>
-            )}
-            <p className="hint">La opinión del agente es orientativa: el contenido revisado podría intentar engañarlo.</p>
-          </div>
-        )}
+        {item.review && <ReviewReport review={item.review} title="Opinión de" />}
 
         {item.cleanup ? (
           <div className="review">
@@ -775,7 +932,7 @@ function QuarantineRow({
           <details className="more" open={running !== null || undefined}>
             <summary>Revisar o limpiar con un agente</summary>
             <div className="more-body">
-              <AgentPicker value={agent} onChange={setAgent} available={agents} />
+              <ReviewerPicker value={agent} onChange={setAgent} agents={agents} reviewer={reviewer} />
               <TextField
                 label="Qué limpiar (opcional)"
                 placeholder="Por defecto: quitar telemetría, red innecesaria y comportamientos peligrosos"

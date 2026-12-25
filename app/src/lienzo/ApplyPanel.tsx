@@ -7,10 +7,12 @@
 import { useEffect, useRef, useState } from "react";
 import { api, errorText, providerName } from "../api";
 import { count, tildePath } from "../components";
-import type { Op, OpKind, Plan } from "../types";
+import type { Op, OpKind, Plan, Problem } from "../types";
 import { Code, compact, lineDiff } from "./Code";
 import { Icon } from "./Icon";
 import { nodeForOp } from "./graph";
+import { ProblemNote } from "./Problems";
+import type { RunAction } from "./Problems";
 
 const VERB: Record<OpKind, string> = { create: "Crear", update: "Actualizar", remove: "Quitar", conflict: "Cambió fuera", unchanged: "Sin cambios" };
 
@@ -18,9 +20,14 @@ type Phase = { kind: "idle" } | { kind: "running"; startedAt: number } | { kind:
 
 interface Props {
   plan: Plan | null;
+  /** Problemas detectados; los que impiden aplicar se resuelven aquí mismo (spec 24). */
+  problems: Problem[] | null;
+  /** Por qué no se pudo calcular el plan: nunca se presenta como «sin cambios». */
+  planError: string | null;
+  onResolve: RunAction;
+  askBlocked: string | null;
   scopeLabel: string;
   onApplied: (ids: string[]) => void;
-  onCompare: (op: Op) => void;
   onHistory: () => void;
   /** Abre la vista de la pieza de una fila del plan (pestaña «Lo que se escribe»). */
   onOpenPiece?: (node: string) => void;
@@ -29,7 +36,7 @@ interface Props {
   onClose: () => void;
 }
 
-export function ApplyPanel({ plan, scopeLabel, onApplied, onCompare, onHistory, onOpenPiece, onRunningChange, onClose }: Props) {
+export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, scopeLabel, onApplied, onHistory, onOpenPiece, onRunningChange, onClose }: Props) {
   const title = useRef<HTMLHeadingElement>(null);
   const [open, setOpen] = useState<string | null>(null);
   const [disk, setDisk] = useState<Record<string, string | null>>({});
@@ -47,7 +54,8 @@ export function ApplyPanel({ plan, scopeLabel, onApplied, onCompare, onHistory, 
   const drift = ops.filter((o) => o.op === "conflict");
   const errors = (plan?.findings ?? []).filter((f) => f.level === "error");
   const writable = ops.filter((o) => o.op !== "conflict");
-  const blocked = drift.length > 0 || errors.length > 0;
+  const blockers = (problems ?? []).filter((p) => p.level === "error");
+  const blocked = drift.length > 0 || errors.length > 0 || planError !== null;
 
   // Para un archivo completo (subagentes, instrucciones), la diferencia es contra el disco.
   async function toggle(op: Op) {
@@ -79,6 +87,8 @@ export function ApplyPanel({ plan, scopeLabel, onApplied, onCompare, onHistory, 
     }
   }
 
+  // Un destino que Reins no puede tocar ya sale arriba con sus acciones.
+  const shown = ops.filter((o) => o.op !== "conflict" || !blockers.some((p) => p.id.endsWith(`:${o.id}`)));
   const done = phase.kind === "done";
   const reasonId = "lz-apply-blocked";
 
@@ -87,7 +97,7 @@ export function ApplyPanel({ plan, scopeLabel, onApplied, onCompare, onHistory, 
       <div className="lz-ph">
         <div className="t">
           <h2 id="lz-apply-title" ref={title} tabIndex={-1}>
-            {done ? "Cambios aplicados" : ops.length === 0 ? "Nada que aplicar" : `Aplicar ${count(writable.length, "archivo", "archivos")}`}
+            {done ? "Cambios aplicados" : planError ? "No se pudieron calcular los cambios" : ops.length === 0 ? "Nada que aplicar" : `Aplicar ${count(writable.length, "archivo", "archivos")}`}
           </h2>
           <div className="meta">
             {scopeLabel} · {[...new Set(ops.map((o) => providerName[o.provider]))].join(" y ") || "sin clientes"}
@@ -116,39 +126,33 @@ export function ApplyPanel({ plan, scopeLabel, onApplied, onCompare, onHistory, 
             <div className="grow">No se aplicó: {phase.message}</div>
           </div>
         )}
-        {!done && drift.length > 0 && (
-          <div className="lz-note warn" id={reasonId} role="alert">
-            <Icon name="rhomb" />
-            <div className="grow">
-              {count(drift.length, "archivo cambió", "archivos cambiaron")} fuera de Reins. Reins no los sobrescribe sin preguntar: pulsa cada uno para
-              compararlo y elige «Sustituir por la versión de Reins» (lo del disco queda en el respaldo) o adopta el cambio.
-            </div>
-          </div>
-        )}
-        {!done && errors.length > 0 && (
-          <div className="lz-note err" id={drift.length ? undefined : reasonId} role="alert">
+        {!done && planError && !blockers.some((p) => p.id === "operation:plan") && (
+          <div className="lz-note err" role="alert">
             <Icon name="error" />
-            <div className="grow">
-              No se puede aplicar: {count(errors.length, "error de validación", "errores de validación")}.
-              <ul className="lz-cl" style={{ marginLeft: 0, marginTop: 6 }}>
-                {errors.map((f, i) => (
-                  <li key={i}>
-                    <span className="lz-mono">{f.subject}</span> · {f.message}
-                  </li>
-                ))}
-              </ul>
-            </div>
+            <div className="grow">{planError}</div>
           </div>
         )}
-        {ops.length === 0 && !done && <p className="lz-lead lz-muted">Tu configuración ya coincide con lo que escribe Reins.</p>}
-        {ops.length > 0 && (
+        {!done && blocked && (
+          <div id={reasonId}>
+            <p className="lz-lead">
+              {blockers.length > 0
+                ? `${count(blockers.length, "problema impide", "problemas impiden")} aplicar. Resuélvelos y vuelve a revisar.`
+                : "Hay algo que impide aplicar."}
+            </p>
+            {blockers.map((p) => (
+              <ProblemNote key={p.id} problem={p} run={onResolve} askBlocked={askBlocked} />
+            ))}
+          </div>
+        )}
+        {ops.length === 0 && !done && !planError && <p className="lz-lead lz-muted">Tu configuración ya coincide con lo que escribe Reins.</p>}
+        {shown.length > 0 && (
           <ul className="lz-rows">
-            {ops.map((op) => {
+            {shown.map((op) => {
               const isOpen = open === op.id;
               const lines = op.op === "update" && op.id in disk ? lineDiff(disk[op.id], op.preview) : op.preview ? lineDiff(op.op === "create" ? null : "", op.preview).map((l) => ({ ...l, op: op.op === "create" ? ("+" as const) : (" " as const) })) : [];
               return (
                 <li key={op.id}>
-                  <button type="button" className="rbtn" aria-expanded={isOpen} onClick={() => (op.op === "conflict" ? onCompare(op) : toggle(op))}>
+                  <button type="button" className="rbtn" aria-expanded={isOpen} onClick={() => toggle(op)}>
                     <span className={op.op === "conflict" ? "verb drift" : "verb"}>{VERB[op.op]}</span>
                     <span className="path">{tildePath(op.path)}</span>
                     <span className="st">

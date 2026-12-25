@@ -1,13 +1,13 @@
 // Cajón de archivos (shape §2.1, «Explorador de archivos»): lo que Reins escribe en cada
-// cliente, la vista previa de una propuesta sobre esos archivos, la comparación con el disco
-// cuando algo cambió fuera de Reins y el contenido de una skill.
+// cliente, la vista previa de una propuesta sobre esos archivos y el contenido de una skill. La
+// comparación con el disco está en `Problems.tsx`.
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { RefObject } from "react";
 import { api, providerName } from "../api";
 import { tildePath } from "../components";
 import { FileBrowser } from "../views/LazyFileBrowser";
-import type { FileImpact, Op, Plan, Provider } from "../types";
+import type { FileImpact, Plan, Provider } from "../types";
 import { Code, compact, lineDiff } from "./Code";
 import { Icon } from "./Icon";
 import { TAG, entryView, usePieceFiles } from "./usePieceFiles";
@@ -16,20 +16,17 @@ import type { FileEntry } from "./usePieceFiles";
 export type DrawerMode =
   | { kind: "generated"; node: string | null }
   | { kind: "proposal"; files: FileImpact[] }
-  | { kind: "compare"; op: Op }
   | { kind: "folder"; root: string; title: string };
 
 interface Props {
   mode: DrawerMode;
   plan: Plan | null;
   onClose: () => void;
-  /** Deriva: tomar lo del disco como base para que el plan lo sustituya (spec 04). */
-  onTakeOver?: (op: Op) => void;
 }
 
 type Entry = FileEntry;
 
-export function FilesDrawer({ mode, plan, onClose, onTakeOver }: Props) {
+export function FilesDrawer({ mode, plan, onClose }: Props) {
   const title = useRef<HTMLElement>(null);
   // Lo que Reins escribe (de todo o de una pieza): la lógica la comparte con la vista de pieza.
   const generated = usePieceFiles(mode.kind === "generated" ? mode.node : null, plan, mode.kind === "generated");
@@ -37,14 +34,10 @@ export function FilesDrawer({ mode, plan, onClose, onTakeOver }: Props) {
     if (mode.kind === "proposal") {
       return mode.files.map((f) => ({ id: f.id, label: f.label, path: f.path, provider: f.provider, op: f.op, tag: TAG[f.op] ?? null, before: f.before, after: f.preview, wholeFile: true, source: null }));
     }
-    if (mode.kind === "compare") {
-      return [{ id: mode.op.id, label: mode.op.label, path: mode.op.path, provider: mode.op.provider, op: mode.op.op, tag: "Cambió fuera", before: null, after: mode.op.preview, wholeFile: true, source: mode.op }];
-    }
     return [];
   }, [mode]);
   const entries = mode.kind === "generated" ? generated.entries : other;
   const [picked, setPicked] = useState<string | null>(other[0]?.id ?? null);
-  const [compareDisk, setCompareDisk] = useState<Record<string, string | null>>({});
   const current = mode.kind === "generated" ? generated.current : picked;
   const setCurrent = mode.kind === "generated" ? generated.setCurrent : setPicked;
 
@@ -54,15 +47,6 @@ export function FilesDrawer({ mode, plan, onClose, onTakeOver }: Props) {
   }, [other]);
 
   const entry = entries.find((e) => e.id === current) ?? null;
-
-  // Comparación con el disco de una deriva abierta desde Aplicar.
-  useEffect(() => {
-    if (mode.kind !== "compare" || !entry || entry.id in compareDisk) return;
-    api
-      .browsePreview(entry.path, "")
-      .then((p) => setCompareDisk((d) => ({ ...d, [entry.id]: p.text })))
-      .catch(() => setCompareDisk((d) => ({ ...d, [entry.id]: null })));
-  }, [entry, compareDisk, mode.kind]);
 
   if (mode.kind === "folder") {
     return (
@@ -92,13 +76,6 @@ export function FilesDrawer({ mode, plan, onClose, onTakeOver }: Props) {
     if (mode.kind === "proposal") {
       caption = `Vista previa de la propuesta · ${entry.tag ?? ""}`;
       lines = lineDiff(entry.tag === "Crear" ? null : entry.before ?? "", entry.after);
-    } else if (mode.kind === "compare") {
-      const current = compareDisk[entry.id];
-      caption =
-        current === undefined
-          ? "Leyendo el archivo…"
-          : "− lo que hay ahora en el disco · + lo que escribe Reins. «Sustituir» no escribe nada todavía: al aplicar, lo del disco queda en el respaldo.";
-      lines = current === undefined ? null : lineDiff(current ?? "", entry.after);
     } else {
       ({ caption, lines } = entryView(entry, generated.disk));
     }
@@ -109,23 +86,13 @@ export function FilesDrawer({ mode, plan, onClose, onTakeOver }: Props) {
       <div className="lz-d-head">
         <div className="t">
           <b ref={title as RefObject<HTMLElement>} tabIndex={-1}>
-            {mode.kind === "proposal" ? "Archivos que cambiarían" : mode.kind === "compare" ? "Comparar con el disco" : entry ? entry.label : "Archivos que escribe Reins"}
+            {mode.kind === "proposal" ? "Archivos que cambiarían" : entry ? entry.label : "Archivos que escribe Reins"}
           </b>
           {entry && <span className="lz-mono" title={entry.path}>{tildePath(entry.path)}</span>}
         </div>
         {entry && (
           <button type="button" className="lz-btn" onClick={() => api.revealPath(entry.path).catch(() => undefined)}>
             Mostrar en Finder
-          </button>
-        )}
-        {mode.kind === "compare" && onTakeOver && (
-          <button
-            type="button"
-            className="lz-btn primary"
-            title="No escribe nada todavía: al aplicar, lo que hay en el disco se guarda en el respaldo."
-            onClick={() => onTakeOver(mode.op)}
-          >
-            Sustituir por la versión de Reins
           </button>
         )}
         <button type="button" className="lz-btn icon" aria-label="Cerrar archivos" onClick={onClose}>

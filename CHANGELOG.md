@@ -2,6 +2,26 @@
 
 ## Sin publicar
 
+### Resolución de problemas (spec 24)
+
+- «Clientes y avisos», la pieza y «Aplicar» muestran los mismos problemas, cada uno con acciones que
+  funcionan. `reins problems` da la misma lista y termina con 2 si algo impide aplicar.
+- El asistente recibe la evidencia del problema: errores de validación, archivos cambiados fuera,
+  conflictos y resultados de «Probar». Antes solo conocía los conflictos entre piezas.
+- Los secretos de los archivos de los clientes se ocultan antes de enviarlos, y «Ver lo que se envía»
+  enseña el texto exacto. Un archivo con una clave privada no se envía.
+- Un destino que nunca fue de Reins ya no dice «Cambió fuera»: se puede usar el que existe, usar el
+  de Reins con respaldo o no instalar la pieza en ese cliente.
+- «Sustituir por la versión de Reins» solo actúa sobre lo que se comparó. «Dejarlo y no gestionarlo»
+  olvida un archivo sin tocarlo.
+- Si no se puede calcular qué cambiaría, se ve el error. Antes parecía que no había cambios.
+- Una propuesta inválida se puede devolver con «Corregir», y tras guardar se dice si el problema
+  quedó resuelto.
+- La cuarentena respeta el revisor de «Ajustes» y revisa varias skills a la vez; una actualización
+  se puede resumir con un agente.
+- El asistente no cambia de agente si lo fija la política, y pide confirmación siempre que haya leído
+  contenido ajeno.
+
 ### Biblioteca (spec 23)
 
 - La importación recorre todo el árbol: encuentra las skills y los plugins a cualquier

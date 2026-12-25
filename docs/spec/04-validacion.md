@@ -38,12 +38,24 @@ Con un solo `conflict` o un `error`, `apply` se niega a escribir.
 ### Resolver una deriva
 
 Una deriva es un destino de Reins que cambió fuera de Reins (por ejemplo, un script que
-sincroniza otra carpeta con `~/.claude`). Tras compararlo, la persona puede elegir
-**«Sustituir por la versión de Reins»** (`take_over`): Reins toma el contenido actual como
-punto de partida, sin escribir nada todavía. El plan pasa a mostrarlo como `update`, con su
-diferencia, y aplicar guarda el archivo en el respaldo antes de sobrescribirlo, como cualquier
-otra escritura. Solo vale para destinos que ya son de Reins; lo que nunca fue de Reins se
-incorpora con «Adoptar» (`11-adopcion.md`).
+sincroniza otra carpeta con `~/.claude`). Tras compararlo, la persona elige:
+
+- **«Sustituir por la versión de Reins»** (`take_over`): Reins toma el contenido actual como punto
+  de partida, sin escribir nada todavía. El plan pasa a mostrarlo como `update`, con su diferencia, y
+  aplicar guarda el archivo en el respaldo antes de sobrescribirlo. Exige la huella de lo comparado:
+  si el archivo cambió entretanto, no hace nada.
+- **«Conservar el cambio»**, si el archivo se instala tal cual: lo del disco pasa a la pieza.
+- **«Dejarlo y no gestionarlo»** (`forget`), si la pieza ya no se declara: se borra el registro de
+  Reins y el archivo no se toca.
+
+### Resolver un destino ajeno
+
+Un destino que existe y nunca fue de Reins no es una deriva. Se incorpora con «Adoptar»
+(`11-adopcion.md`), se sustituye con **«Usar la de Reins»** (`claim`, con huella, confirmación y
+respaldo) o la pieza deja de instalarse en ese cliente. Un enlace de otro gestor nunca se sustituye.
+
+Cada conflicto del plan lleva su motivo (`cause`): `changed`, `removal_changed`, `unmanaged` u
+`other_manager`. Qué se ofrece en cada caso está en `24-resolucion-de-problemas.md`.
 
 ## Aplicación
 

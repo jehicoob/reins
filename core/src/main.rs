@@ -140,9 +140,20 @@ enum Command {
         /// Guarda la propuesta si es válida.
         #[arg(long)]
         save: bool,
-        /// Qué quieres cambiar o preguntar, en lenguaje natural.
-        request: String,
+        /// Problema que hay que resolver, con su id de `reins problems` (repetible). Reins reúne
+        /// la evidencia y oculta los secretos.
+        #[arg(long = "problem", value_name = "ID")]
+        problems: Vec<String>,
+        /// Qué quieres cambiar o preguntar, en lenguaje natural. Con `--problem` es opcional.
+        #[arg(required_unless_present = "problems")]
+        request: Option<String>,
     },
+    /// Lista los problemas de la configuración activa y qué se puede hacer con cada uno. Termina
+    /// con 2 si alguno impide aplicar.
+    Problems,
+    /// Decide qué hacer con un archivo que cambió fuera de Reins o que ya existía.
+    #[command(subcommand)]
+    Drift(DriftCmd),
     /// Atiende una operación del despachador (puente WSL, spec 21): lee una petición JSON
     /// `{"command": "…", "args": {…}}` de la entrada estándar y escribe `{"ok": …}` o
     /// `{"error": "…"}` en una línea. Cerrar la entrada estándar cancela los agentes en curso.
@@ -158,6 +169,34 @@ enum Command {
         /// `off` (comprueba que no pueda delegar). Usa una sesión de verdad y tiene coste.
         #[arg(long)]
         delegation: Option<String>,
+    },
+}
+
+#[derive(Subcommand)]
+enum DriftCmd {
+    /// Sustituye (o quita) el cambio externo por la versión de Reins al aplicar, con respaldo.
+    TakeOver {
+        /// Destino, como aparece en `reins problems`.
+        id: String,
+        /// No pide confirmación; sin esta opción enseña antes la diferencia.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Deja de gestionar un archivo que ya no está en la configuración, sin tocarlo.
+    Forget {
+        /// Destino, como aparece en `reins problems`.
+        id: String,
+        /// No pide confirmación.
+        #[arg(long)]
+        yes: bool,
+    },
+    /// Usa la versión de Reins donde ya existía algo que no gestionaba, con respaldo.
+    Claim {
+        /// Destino, como aparece en `reins problems`.
+        id: String,
+        /// No pide confirmación; sin esta opción enseña antes la diferencia.
+        #[arg(long)]
+        yes: bool,
     },
 }
 
@@ -321,6 +360,12 @@ enum LibraryCmd {
         /// Acepta perder los cambios propios.
         #[arg(long)]
         discard_local: bool,
+        /// Pide a un agente un resumen de lo que cambia y sus riesgos; no instala nada.
+        #[arg(long, conflicts_with_all = ["yes", "discard_local"])]
+        explain: bool,
+        /// Agente del resumen; por defecto, el revisor de los ajustes.
+        #[arg(long, value_parser = parse_provider, requires = "explain")]
+        agent: Option<Provider>,
     },
     /// Aprueba uno o varios elementos en cuarentena.
     Approve {
@@ -339,13 +384,14 @@ enum LibraryCmd {
         /// Identificador de la cuarentena.
         id: String,
     },
-    /// Pide a un agente que revise un elemento en cuarentena.
+    /// Pide a un agente que revise uno o varios elementos en cuarentena, uno por uno.
     Review {
-        /// Identificador de la cuarentena.
-        id: String,
-        /// Agente: claude o codex.
+        /// Identificadores de la cuarentena.
+        #[arg(required = true)]
+        ids: Vec<String>,
+        /// Agente: claude o codex; por defecto, el revisor de los ajustes.
         #[arg(long, value_parser = parse_provider)]
-        agent: Provider,
+        agent: Option<Provider>,
     },
     /// Pide a un agente una versión limpia y la aplica si se confirma.
     Clean {
@@ -710,12 +756,27 @@ fn run(cli: &Cli, paths: &Paths) -> Result<ExitCode> {
             }
             Ok(ExitCode::SUCCESS)
         }
+        Command::Problems => {
+            let problems = reins_core::problems(paths, None, &[])?;
+            if cli.json {
+                print_json(&problems);
+            } else {
+                print_problems(&problems);
+            }
+            Ok(if problems.iter().any(|p| p.level == Level::Error) {
+                ExitCode::from(2)
+            } else {
+                ExitCode::SUCCESS
+            })
+        }
+        Command::Drift(cmd) => run_drift(paths, cmd),
         Command::Assistant {
             agent,
             profile: id,
             web,
             skills,
             save,
+            problems,
             request,
         } => {
             let id = match id {
@@ -727,14 +788,31 @@ fn run(cli: &Cli, paths: &Paths) -> Result<ExitCode> {
             let attachments = reins_core::ChatAttachments {
                 skills: skills.clone(),
                 web: *web,
-                images: Vec::new(),
+                problems: problems.clone(),
+                probes: probes_for(paths, problems)?,
+                ..Default::default()
             };
+            let request = match request {
+                Some(request) => request.clone(),
+                None => reins_core::problems(paths, Some(&id), &attachments.probes)?
+                    .into_iter()
+                    .filter(|p| problems.contains(&p.id))
+                    .map(|p| p.request.unwrap_or(p.message))
+                    .reduce(|all, one| format!("{all}\n{one}"))
+                    .unwrap_or_else(|| "¿Sigue habiendo un problema?".into()),
+            };
+            if !cli.json && !problems.is_empty() {
+                print_evidence(
+                    &reins_core::assistant_evidence(paths, &id, &attachments)?,
+                    *agent,
+                );
+            }
             let reply = reins_core::chat_profile(
                 paths,
                 &id,
                 None,
                 &[],
-                request,
+                &request,
                 &attachments,
                 *agent,
                 &Cancel::default(),
@@ -746,6 +824,22 @@ fn run(cli: &Cli, paths: &Paths) -> Result<ExitCode> {
             }
             // Con la garantía `confirm` desactivada se guarda sin `--save`.
             if *save || !reply.confirm {
+                // `--save` se escribió antes de ver la propuesta: si nace de contenido ajeno o
+                // saca algo de la cuarentena, hay que confirmarla ahora (spec 24, 7).
+                let approves = reply.actions.iter().any(|a| {
+                    matches!(
+                        a.action,
+                        Some(reins_core::actions::Action::ApproveQuarantined { .. })
+                    )
+                });
+                let unseen = reply.foreign || approves;
+                let nothing =
+                    reply.proposal.is_none() && reply.files.is_empty() && reply.actions.is_empty();
+                if unseen && !nothing && (cli.json || !confirm("¿Guardar esta propuesta?")?) {
+                    return Err(reins_core::Error::Refused(
+                        "no se guarda: la propuesta parte de contenido ajeno y hay que confirmarla tras leerla".into(),
+                    ));
+                }
                 let others = !reply.files.is_empty() || !reply.actions.is_empty();
                 if reply.proposal.is_none() && !others {
                     return Err(reins_core::Error::Refused(
@@ -782,6 +876,9 @@ fn run(cli: &Cli, paths: &Paths) -> Result<ExitCode> {
                     let report =
                         reins_core::actions::save(paths, &id, &reply.files, &reply.actions)?;
                     print_save_report(&report);
+                }
+                for check in reins_core::check_problems(paths, Some(&id), problems)? {
+                    print_check(&check);
                 }
                 println!("Revisa con `reins plan` y aplica con `reins apply`.");
             }
@@ -1207,6 +1304,8 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
             corporate,
             yes,
             discard_local,
+            explain,
+            agent,
         } => {
             let scope = if *corporate {
                 Scope::Corporate
@@ -1221,6 +1320,29 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
             } else {
                 Mode::Apply
             };
+            if *explain {
+                let preview = run(Mode::Preview, None)?;
+                if preview.action == ImportAction::Skipped {
+                    println!("{name} ya está al día.");
+                    return Ok(ExitCode::SUCCESS);
+                }
+                let agent = reviewer(paths, *agent)?;
+                let review = reins_core::explain_update(
+                    paths,
+                    scope,
+                    name,
+                    &preview.to,
+                    agent,
+                    &Cancel::default(),
+                )?;
+                if cli.json {
+                    print_json(&review);
+                } else {
+                    println!("{name}: versión {}", preview.to);
+                    print_review(&review);
+                }
+                return Ok(ExitCode::SUCCESS);
+            }
             if cli.json {
                 print_json(&run(if *yes { write } else { Mode::Preview }, None)?);
                 return Ok(ExitCode::SUCCESS);
@@ -1283,17 +1405,32 @@ fn run_library(cli: &Cli, paths: &Paths, cmd: &LibraryCmd) -> Result<ExitCode> {
             library::reject(paths, id)?;
             println!("Rechazada y borrada: {id}");
         }
-        LibraryCmd::Review { id, agent } => {
-            let review = reins_core::review_quarantined(paths, id, *agent, &Cancel::default())?;
-            if cli.json {
-                print_json(&review);
-            } else {
-                println!("Recomendación: {:?}", review.recommendation);
-                println!("Resumen: {}", review.summary);
-                println!("Telemetría: {} · Red: {}", review.telemetry, review.network);
-                for risk in &review.risks {
-                    println!("  [{}] {}: {}", risk.severity, risk.file, risk.description);
+        LibraryCmd::Review { ids, agent } => {
+            let agent = reviewer(paths, *agent)?;
+            // Una por una: un fallo no detiene las demás, pero el código de salida lo refleja.
+            let mut reviews = Vec::new();
+            let mut failed = false;
+            for (index, id) in ids.iter().enumerate() {
+                if ids.len() > 1 && !cli.json {
+                    println!("{} de {}: {id}", index + 1, ids.len());
                 }
+                match reins_core::review_quarantined(paths, id, agent, &Cancel::default()) {
+                    Ok(review) if cli.json => reviews.push(review),
+                    Ok(review) => print_review(&review),
+                    Err(err) => {
+                        failed = true;
+                        eprintln!("error: {id}: {err}");
+                    }
+                }
+            }
+            if cli.json {
+                match reviews.as_slice() {
+                    [one] if ids.len() == 1 => print_json(one),
+                    all => print_json(&all),
+                }
+            }
+            if failed {
+                return Ok(ExitCode::FAILURE);
             }
         }
         LibraryCmd::Clean {
@@ -1944,6 +2081,170 @@ fn print_plan(plan: &Plan) {
             "; no se puede aplicar hasta resolver conflictos y errores"
         }
     );
+}
+
+/// `reins drift`: enseña la diferencia y, si se confirma, toma la decisión sobre lo que se vio.
+fn run_drift(paths: &Paths, cmd: &DriftCmd) -> Result<ExitCode> {
+    let show = |id: &str| -> Result<reins_core::problems::Comparison> {
+        let seen = reins_core::compare_target(paths, id)?;
+        println!("{} · {}", seen.label, seen.path.display());
+        println!("(- en el disco, + lo que escribe Reins)");
+        for line in
+            reins_core::diff::diff_lines(&seen.current, seen.reins.as_deref().unwrap_or_default())
+        {
+            let mark = match line.kind {
+                reins_core::diff::LineKind::Added => "+",
+                reins_core::diff::LineKind::Removed => "-",
+                reins_core::diff::LineKind::Same => " ",
+            };
+            println!("{mark} {}", line.text);
+        }
+        Ok(seen)
+    };
+    // Los ids de `reins problems` llevan delante el tipo de problema.
+    let target = |id: &str| {
+        id.strip_prefix("drift:")
+            .or(id.strip_prefix("unmanaged:"))
+            .unwrap_or(id)
+            .to_string()
+    };
+    let done = match cmd {
+        DriftCmd::TakeOver { id, yes } => {
+            let id = target(id);
+            let seen = show(&id)?;
+            let accepted = *yes || confirm("¿Usar la versión de Reins?")?;
+            if accepted {
+                reins_core::take_over(paths, &id, &seen.sha256)?;
+            }
+            accepted
+        }
+        DriftCmd::Claim { id, yes } => {
+            let id = target(id);
+            let seen = show(&id)?;
+            let accepted = *yes || confirm("¿Usar la versión de Reins?")?;
+            if accepted {
+                reins_core::claim_unmanaged(paths, &id, &seen.sha256)?;
+            }
+            accepted
+        }
+        DriftCmd::Forget { id, yes } => {
+            let id = target(id);
+            let accepted =
+                *yes || confirm(&format!("¿Dejar de gestionar {id}? El archivo no se toca."))?;
+            if accepted {
+                reins_core::forget_managed(paths, &id)?;
+                println!("Reins ya no gestiona {id}.");
+                return Ok(ExitCode::SUCCESS);
+            }
+            accepted
+        }
+    };
+    println!(
+        "{}",
+        if done {
+            "Hecho. El disco no ha cambiado todavía: `reins apply` lo guarda en el respaldo y lo sustituye."
+        } else {
+            "No se ha cambiado nada."
+        }
+    );
+    Ok(ExitCode::SUCCESS)
+}
+
+/// Agente que revisa: el pedido o el que corresponde según los ajustes.
+fn reviewer(paths: &Paths, asked: Option<Provider>) -> Result<Provider> {
+    if let Some(agent) = asked {
+        return Ok(agent);
+    }
+    let choice = reins_core::reviewer_choice(paths)?;
+    choice.agent.ok_or_else(|| {
+        reins_core::Error::Refused(match choice.missing {
+            Some(fixed) => format!(
+                "la política fija {} como revisor y no está instalado",
+                fixed.id()
+            ),
+            None => "no hay ningún agente instalado que pueda revisar".into(),
+        })
+    })
+}
+
+/// Prueba los clientes de los problemas `not_loaded`: su evidencia solo existe tras probar.
+fn probes_for(paths: &Paths, ids: &[String]) -> Result<Vec<reins_core::verify::Report>> {
+    let mut out = Vec::new();
+    for provider in Provider::ALL {
+        let prefix = format!("not_loaded:{}:", provider.id());
+        if ids.iter().any(|id| id.starts_with(&prefix)) {
+            eprintln!("Probando {}…", provider.id());
+            out.push(reins_core::verify(paths, provider, &Cancel::default())?);
+        }
+    }
+    Ok(out)
+}
+
+/// Imprime los problemas: primero los que impiden aplicar, con su id y lo que se puede hacer.
+fn print_problems(problems: &[reins_core::problems::Problem]) {
+    if problems.is_empty() {
+        println!("Sin problemas.");
+        return;
+    }
+    let (blocking, warnings): (Vec<_>, Vec<_>) =
+        problems.iter().partition(|p| p.level == Level::Error);
+    for (title, list) in [("Impiden aplicar", blocking), ("Avisos", warnings)] {
+        if list.is_empty() {
+            continue;
+        }
+        println!("{title}:");
+        for p in list {
+            println!("  {}", p.message);
+            if let Some(note) = &p.note {
+                println!("    {note}");
+            }
+            println!("    id: {}", p.id);
+            let actions: Vec<&str> = p.actions.iter().map(|a| a.label.as_str()).collect();
+            println!("    puedes: {}", actions.join(" · "));
+        }
+    }
+    println!("\nPide ayuda con `reins assistant --agent <claude|codex> --problem <id>`.");
+}
+
+/// Dice qué contenido de los clientes se envía al agente, antes de enviarlo.
+fn print_evidence(evidence: &reins_core::evidence::Evidence, agent: Provider) {
+    for source in &evidence.sources {
+        match &source.withheld {
+            Some(why) => println!("No se envía {}: {why}.", source.path.display()),
+            None => println!(
+                "Se envía a {}: {} ({}), con {} valor(es) oculto(s).",
+                agent.id(),
+                source.label,
+                source.path.display(),
+                source.hidden
+            ),
+        }
+    }
+}
+
+/// Imprime cómo quedó un problema tras guardar.
+fn print_check(check: &reins_core::problems::Check) {
+    use reins_core::problems::Outcome;
+    let state = match check.outcome {
+        Outcome::Resolved => "Resuelto",
+        Outcome::NeedsApply => "Falta aplicar",
+        Outcome::NeedsProbe => "Falta volver a probar",
+        Outcome::Pending => "Sigue pendiente",
+    };
+    match &check.message {
+        Some(message) => println!("{state}: {message}"),
+        None => println!("{state}: {}", check.id),
+    }
+}
+
+/// Imprime la opinión de un agente sobre una skill.
+fn print_review(review: &reins_core::ai::AgentReview) {
+    println!("Recomendación: {:?}", review.recommendation);
+    println!("Resumen: {}", review.summary);
+    println!("Telemetría: {} · Red: {}", review.telemetry, review.network);
+    for risk in &review.risks {
+        println!("  [{}] {}: {}", risk.severity, risk.file, risk.description);
+    }
 }
 
 /// Imprime conflictos: qué pasa, cómo resolverlo y la evidencia.
