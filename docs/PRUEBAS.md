@@ -4,8 +4,8 @@
 
 | Comando | Qué cubre |
 |---|---|
-| `cargo test --workspace` | 641 pruebas en macOS: 441 unitarias del núcleo, 1 del CLI, 134 de integración (`core/tests/`) y 65 de la app (36 de los comandos en `app/src-tauri/src/tests.rs`, 13 del comando de terminal en `cli.rs`, 8 del puente WSL en `wsl.rs` y 8 con un `wsl.exe` falso en `wsl_tests.rs`). Algunas solo existen en Unix o en Windows |
-| `cargo llvm-cov --workspace --fail-under-lines 95` | Cobertura de líneas de todo el Rust (núcleo, CLI y comandos de la app); mínimo obligatorio del 95 %. El 2026-12-02: 98,76 % según llvm-cov (que incluye los módulos de prueba) y 99,25 % contando solo código de producción; tras la vista de pieza, 98,70 % (`core/src/piece.rs`: 98,95 %); el 2026-12-03, con el despachador, 98,48 % (`core/src/rpc.rs`: 97,57 %); con la distribución, 98,39 % y, con Windows y WSL integrados, 98,26 %; con la importación segura (spec 23, 2026-12-25), 98,2 %; con la resolución de problemas (spec 24, 2026-12-25), 97,85 % (`app/src-tauri/src/cli.rs`: 93,53 %: la instalación de verdad desde los comandos necesita el CLI junto al ejecutable y se prueba en `cli::tests` con una app falsa; la parte de Windows no se compila en macOS) |
+| `cargo test --workspace` | 650 pruebas en macOS: 444 unitarias del núcleo, 2 del CLI, 139 de integración (`core/tests/`) y 65 de la app (36 de los comandos en `app/src-tauri/src/tests.rs`, 13 del comando de terminal en `cli.rs`, 8 del puente WSL en `wsl.rs` y 8 con un `wsl.exe` falso en `wsl_tests.rs`). Algunas solo existen en Unix o en Windows |
+| `cargo llvm-cov --workspace --fail-under-lines 95` | Cobertura de líneas de todo el Rust (núcleo, CLI y comandos de la app); mínimo obligatorio del 95 %. El 2026-12-02: 98,76 % según llvm-cov (que incluye los módulos de prueba) y 99,25 % contando solo código de producción; tras la vista de pieza, 98,70 % (`core/src/piece.rs`: 98,95 %); el 2026-12-03, con el despachador, 98,48 % (`core/src/rpc.rs`: 97,57 %); con la distribución, 98,39 % y, con Windows y WSL integrados, 98,26 %; con la importación segura (spec 23, 2026-12-25), 98,2 %; con la resolución de problemas (spec 24, 2026-12-25), 97,85 %; con el idioma (spec 25), 96,75 % (`app/src-tauri/src/cli.rs`: 93,53 %: la instalación de verdad desde los comandos necesita el CLI junto al ejecutable y se prueba en `cli::tests` con una app falsa; la parte de Windows no se compila en macOS) |
 | `cargo clippy --workspace --all-targets -- -D warnings` | Calidad del código Rust, incluidos `unwrap`/`expect` fuera de pruebas y documentación obligatoria |
 | `cargo fmt --check` | Formato |
 | `cd app && pnpm typecheck && pnpm build` | Tipos y compilación de la interfaz |
@@ -259,6 +259,7 @@ sustituto del puente IPC:
 ```bash
 cargo build -p reins-core
 sh app/e2e/generate-fixtures.sh      # datos generados por el CLI real en un directorio temporal
+sh app/e2e/generate-fixtures.sh en   # los mismos, en inglés (para ?lang=en)
 cd app && pnpm exec vite             # http://localhost:5173/e2e/index.html
 ```
 
@@ -489,6 +490,24 @@ artefactos del actualizador desactivados, `Reins.app/Contents/MacOS/reins` queda
 Lo que solo se puede comprobar con una release real (descarga, firma con la clave de verdad,
 instalación y reinicio en cada plataforma, el `PATH` de Windows, el instalador con los CLI de
 Linux) está en la lista de comprobación de `docs/DISTRIBUCION.md`.
+
+## Idioma y tamaño (spec 25, 2026-12-25)
+
+- `core/tests/language_flow.rs` ejecuta el CLI en inglés sobre datos en inglés y busca español en la
+  salida de unos cincuenta comandos, con éxito y con error. También comprueba que la elección se
+  conserva y que `REINS_LANG` no cambia lo que se escribe en los clientes.
+- `help::tests::every_help_text_is_translated` falla si un texto de ayuda no tiene su versión en inglés.
+- La app se recorre en el WKWebView del sistema con `?lang=en`, que simula un sistema en inglés: todas
+  las hojas, el asistente con una propuesta, los menús, «Aplicar» y la ficha de cada pieza, en claro y
+  en oscuro, con y sin `&problems=1`. Un detector recorre el texto visible y las etiquetas accesibles
+  en busca de español.
+- El tamaño se comprueba a 573, 688, 786, 860 y 1100 px de ancho, que es lo que queda de la ventana
+  mínima entre el 100 % y el 150 %, en los dos idiomas.
+- En la ventana real de Tauri (macOS, entorno mínimo y `REINS_SANDBOX_HOME`), con una sonda que pulsa
+  los controles de Ajustes: a 1180 px de ventana, 150 % deja 786 px, 80 % deja 1475 y 125 % deja 944.
+  El tamaño se conserva al recargar, y el idioma pasa de español a inglés y vuelve al del sistema.
+- El CLI real, en cada idioma y con un directorio personal temporal: crear un perfil, `plan`, `apply`,
+  `rollback`, `settings` y dos errores.
 
 ## Importación segura (spec 23, 2026-12-25)
 

@@ -4,6 +4,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { KeyboardEvent } from "react";
 import { Sheet } from "./Sheet";
+import { tr } from "../i18n";
 
 export type MenuItem =
   | { kind: "item"; label: string; hint?: string; disabled?: boolean; run: () => void }
@@ -79,8 +80,10 @@ export function Menu({ anchor, items, label, align = "start", onClose }: MenuPro
   );
 }
 
+const GROUPS = { pieces: tr("Piezas", "Pieces"), screens: tr("Pantallas", "Screens"), actions: tr("Acciones", "Actions") };
+
 export interface Command {
-  group: "Piezas" | "Pantallas" | "Acciones";
+  group: keyof typeof GROUPS;
   label: string;
   hint?: string;
   run: () => void;
@@ -93,7 +96,7 @@ export function CommandMenu({ commands, onClose }: { commands: Command[]; onClos
   const input = useRef<HTMLInputElement>(null);
   const results = useMemo(() => {
     const q = query.trim().toLowerCase();
-    const list = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands.filter((c) => c.group !== "Piezas");
+    const list = q ? commands.filter((c) => c.label.toLowerCase().includes(q)) : commands.filter((c) => c.group !== "pieces");
     return list.slice(0, 12);
   }, [commands, query]);
 
@@ -108,16 +111,16 @@ export function CommandMenu({ commands, onClose }: { commands: Command[]; onClos
 
   let last = "";
   return (
-    <Sheet title="Ir a…" onClose={onClose}>
+    <Sheet title={tr("Ir a…", "Go to…")} onClose={onClose}>
       <div className="lz-cmd">
         <label htmlFor="lz-cmd-input" className="lz-sr">
-          Buscar piezas, pantallas y acciones
+          {tr("Buscar piezas, pantallas y acciones", "Search pieces, screens and actions")}
         </label>
         <input
           id="lz-cmd-input"
           ref={input}
           value={query}
-          placeholder="Busca una pieza, una pantalla o una acción"
+          placeholder={tr("Busca una pieza, una pantalla o una acción", "Search for a piece, a screen or an action")}
           role="combobox"
           aria-expanded="true"
           aria-controls="lz-cmd-list"
@@ -131,10 +134,10 @@ export function CommandMenu({ commands, onClose }: { commands: Command[]; onClos
             e.preventDefault();
           }}
         />
-        <ul id="lz-cmd-list" role="listbox" aria-label="Resultados">
-          {results.length === 0 && <li className="lz-hint">Nada coincide con «{query}».</li>}
+        <ul id="lz-cmd-list" role="listbox" aria-label={tr("Resultados", "Results")}>
+          {results.length === 0 && <li className="lz-hint">{tr("Nada coincide con «", "Nothing matches “")}{query}{tr("»", "”")}.</li>}
           {results.map((c, i) => {
-            const header = c.group !== last ? c.group : null;
+            const header = c.group !== last ? GROUPS[c.group] : null;
             last = c.group;
             return (
               <li key={`${c.group}:${c.label}`}>

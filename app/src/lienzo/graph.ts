@@ -19,6 +19,7 @@ import type {
   Status,
   VerifyReport,
 } from "../types";
+import { tr } from "../i18n";
 
 export type NodeKind = "main" | "instructions" | "agent" | "mcp" | "group" | "skill" | "hook" | "foreign-hook" | "plugin";
 
@@ -145,19 +146,21 @@ function clientsOf(listed: Provider[] | undefined, targets: Provider[]): Provide
 export function nodeForOp(op: Op): string | null {
   const label = op.label;
   const after = (prefix: string) => label.slice(prefix.length).split(" (")[0].trim();
+  // La etiqueta viene del núcleo, en español o en inglés según su idioma.
+  const agent = ["subagente ", "subagent "].find((prefix) => label.startsWith(prefix));
   if (label.startsWith("skill ")) return `skill:${after("skill ")}`;
   if (label.startsWith("MCP ")) return `mcp:${after("MCP ")}`;
-  if (label.startsWith("subagente ")) return `agent:${after("subagente ")}`;
+  if (agent) return `agent:${after(agent)}`;
   if (label.startsWith("hook ")) return `hook:${after("hook ")}`;
-  if (label.includes("instrucciones")) return "instructions";
-  if (label.includes("orquestador") || label.includes("delegación")) return "main";
+  if (/instrucciones|instructions/.test(label)) return "instructions";
+  if (/orquestador|orchestrator|delegación|delegation/.test(label)) return "main";
   return null;
 }
 
 /** Texto de un modelo y su esfuerzo para la línea secundaria. */
 function modelText(model: string | null | undefined, effort: string | null | undefined): string {
   if (model && effort) return `${model} · ${effort}`;
-  return model ?? (effort ? `esfuerzo ${effort}` : "hereda");
+  return model ?? (effort ? tr(`esfuerzo ${effort}`, `effort ${effort}`) : tr("hereda", "inherits"));
 }
 
 /** Las piezas de una capa por tipo y nombre, para comparar guardado y propuesto. */
@@ -222,12 +225,12 @@ export function buildModel(
   const delegation = eff.delegation_enabled?.value;
   const modelOf = (p: Provider) => {
     const choice = orch.get(p)?.value;
-    return choice ? modelText(choice.model, choice.effort) : "el del cliente";
+    return choice ? modelText(choice.model, choice.effort) : tr("el del cliente", "the client's");
   };
   // Con un cliente elegido, solo su modelo; con «Ambos», uno por línea y con su cliente.
   const mainLine =
     delegation === false
-      ? "Sin delegación"
+      ? tr("Sin delegación", "No delegation")
       : client !== "both"
         ? modelOf(client)
         : targets.length === 1
@@ -240,14 +243,14 @@ export function buildModel(
     : eff.orchestrator.length > 0
       ? "personal"
       : null;
-  add({ id: "main", kind: "main", name: "Agente principal", subline: mainLine, origin: mainOrigin, clients: targets, data: { kind: "main" } });
+  add({ id: "main", kind: "main", name: tr("Agente principal", "Main agent"), subline: mainLine, origin: mainOrigin, clients: targets, data: { kind: "main" } });
 
   if (eff.instructions.length > 0 || eff.instructions_files.length > 0) {
     const origins = new Set([...eff.instructions, ...eff.instructions_files].map((s) => s.origin));
     add({
       id: "instructions",
       kind: "instructions",
-      name: "Instrucciones",
+      name: tr("Instrucciones", "Instructions"),
       subline: "",
       origin: origins.size === 1 ? [...origins][0] : null,
       clients: targets,
@@ -258,7 +261,7 @@ export function buildModel(
   for (const { value: agent, origin } of eff.agents) {
     const clients = clientsOf(agent.providers, targets);
     if (delegation === false) continue;
-    const subline = clients.length === 1 && targets.length > 1 ? `Subagente · solo ${providerName[clients[0]]}` : "Subagente";
+    const subline = clients.length === 1 && targets.length > 1 ? tr(`Subagente · solo ${providerName[clients[0]]}`, `Subagent · only ${providerName[clients[0]]}`) : tr("Subagente", "Subagent");
     add({ id: `agent:${agent.name}`, kind: "agent", name: agent.name, subline, origin, clients, data: { kind: "agent", agent } });
   }
 
@@ -267,7 +270,7 @@ export function buildModel(
       id: `mcp:${mcp.name}`,
       kind: "mcp",
       name: mcp.name,
-      subline: mcp.enabled === false ? "Desactivado" : `MCP · ${mcp.type}`,
+      subline: mcp.enabled === false ? tr("Desactivado", "Off") : `MCP · ${mcp.type}`,
       origin,
       clients: clientsOf(mcp.providers, targets),
       data: { kind: "mcp", mcp },
@@ -301,7 +304,7 @@ export function buildModel(
         nodes[id].clients = [...new Set([...nodes[id].clients, inv.provider])];
         continue;
       }
-      add({ id, kind: "plugin", name: plugin.split("@")[0], subline: "No gestionado", origin: null, clients: [inv.provider], foreign: true, data: { kind: "plugin", plugin, provider: inv.provider } });
+      add({ id, kind: "plugin", name: plugin.split("@")[0], subline: tr("No gestionado", "Not managed"), origin: null, clients: [inv.provider], foreign: true, data: { kind: "plugin", plugin, provider: inv.provider } });
     }
   }
 
@@ -333,7 +336,7 @@ export function buildModel(
           id,
           kind: what,
           name: item.name,
-          subline: "Fuera de Reins",
+          subline: tr("Fuera de Reins", "Outside Reins"),
           origin: null,
           clients: [inv.provider],
           foreign: true,
@@ -355,7 +358,7 @@ export function buildModel(
         continue;
       }
       const group = nodes.hooks ?? add({ id: "hooks", kind: "group", name: "Hooks", subline: "", origin: null, clients: targets, data: { kind: "group", of: "hooks" } });
-      add({ id, kind: "foreign-hook", name: event, subline: "Fuera de Reins", origin: null, clients: [inv.provider], foreign: true, parent: "hooks", data: { kind: "foreign-hook", event, detail: [] } });
+      add({ id, kind: "foreign-hook", name: event, subline: tr("Fuera de Reins", "Outside Reins"), origin: null, clients: [inv.provider], foreign: true, parent: "hooks", data: { kind: "foreign-hook", event, detail: [] } });
       group.children.push(id);
     }
   }
@@ -373,7 +376,7 @@ export function buildModel(
     for (const [name, agent] of after.agents) {
       const id = `agent:${name}`;
       if (same(before.agents.get(name), agent)) continue;
-      if (!nodes[id]) add({ id, kind: "agent", name, subline: "Subagente", origin: "personal", clients: clientsOf(agent.providers, targets), data: { kind: "agent", agent } });
+      if (!nodes[id]) add({ id, kind: "agent", name, subline: tr("Subagente", "Subagent"), origin: "personal", clients: clientsOf(agent.providers, targets), data: { kind: "agent", agent } });
       nodes[id].proposal = mark(id);
     }
     for (const [name, mcp] of after.mcp) {
@@ -408,7 +411,7 @@ export function buildModel(
     // Lo que la propuesta quita se marca, sin borrarlo del lienzo hasta aplicar.
     for (const [kind, prefix] of [["agents", "agent"], ["mcp", "mcp"], ["skills", "skill"], ["hooks", "hook"]] as const) {
       for (const name of before[kind].keys()) {
-        if (!after[kind].has(name) && nodes[`${prefix}:${name}`]) nodes[`${prefix}:${name}`].proposal = `${mark(name)} · Se quita`;
+        if (!after[kind].has(name) && nodes[`${prefix}:${name}`]) nodes[`${prefix}:${name}`].proposal = tr(`${mark(name)} · Se quita`, `${mark(name)} · Removed`);
       }
     }
   }
@@ -427,7 +430,7 @@ export function buildModel(
       if (!existing) {
         const event = subject.slice("foreign-hook:".length);
         const group = nodes.hooks;
-        add({ id: subject, kind: "foreign-hook", name: event, subline: "Fuera de Reins", origin: null, clients: c.providers, foreign: true, parent: group ? "hooks" : null, data: { kind: "foreign-hook", event, detail: c.detail } });
+        add({ id: subject, kind: "foreign-hook", name: event, subline: tr("Fuera de Reins", "Outside Reins"), origin: null, clients: c.providers, foreign: true, parent: group ? "hooks" : null, data: { kind: "foreign-hook", event, detail: c.detail } });
         group?.children.push(subject);
       }
     }
@@ -441,7 +444,7 @@ export function buildModel(
   }
   for (const c of conflicts) {
     for (const subject of c.subjects) {
-      nodes[subject]?.marks.push({ kind: "conflict", label: "Conflicto", detail: `${c.message} ${c.hint}` });
+      nodes[subject]?.marks.push({ kind: "conflict", label: tr("Conflicto", "Conflict"), detail: `${c.message} ${c.hint}` });
     }
   }
 
@@ -463,7 +466,7 @@ export function buildModel(
   for (const op of plan?.ops ?? []) {
     if (op.op !== "conflict") continue;
     const id = nodeForOp(op);
-    if (id && nodes[id]) nodes[id].marks.push({ kind: "drift", label: op.cause === "unmanaged" ? "Ya existe fuera de Reins" : op.cause === "other_manager" ? "Lo gestiona otra herramienta" : "Cambió fuera de Reins", detail: op.reason ?? op.path });
+    if (id && nodes[id]) nodes[id].marks.push({ kind: "drift", label: op.cause === "unmanaged" ? tr("Ya existe fuera de Reins", "Exists outside Reins") : op.cause === "other_manager" ? tr("Lo gestiona otra herramienta", "Managed by another tool") : tr("Cambió fuera de Reins", "Changed outside Reins"), detail: op.reason ?? op.path });
   }
 
   // Variables que faltan, en las piezas que las usan.
@@ -471,7 +474,7 @@ export function buildModel(
     for (const { value: mcp } of eff.mcp) {
       const vars = [mcp.bearer_env, ...(mcp.env_vars ?? []), ...Object.values(mcp.header_env ?? {})];
       if (vars.includes(name) && nodes[`mcp:${mcp.name}`]) {
-        nodes[`mcp:${mcp.name}`].marks.push({ kind: "missing-env", label: "Falta una variable", detail: `La variable ${name} no está definida ni en el almacén de Reins ni en tu entorno.` });
+        nodes[`mcp:${mcp.name}`].marks.push({ kind: "missing-env", label: tr("Falta una variable", "A variable is missing"), detail: tr(`La variable ${name} no está definida ni en el almacén de Reins ni en tu entorno.`, `The variable ${name} is not defined in Reins' store or in your environment.`) });
       }
     }
   }
@@ -480,7 +483,7 @@ export function buildModel(
   for (const [provider, report] of Object.entries(verify) as [Provider, VerifyReport][]) {
     for (const item of report.items.filter((i) => i.outcome === "missing")) {
       const id = item.kind === "agent" ? `agent:${item.name}` : item.kind === "skill" ? `skill:${item.name}` : `mcp:${item.name}`;
-      nodes[id]?.marks.push({ kind: "not-loaded", label: "No cargado", detail: `${providerName[provider]} no lo ve.${item.detail ? ` ${item.detail}` : ""}` });
+      nodes[id]?.marks.push({ kind: "not-loaded", label: tr("No cargado", "Not loaded"), detail: tr(`${providerName[provider]} no lo ve.${item.detail ? ` ${item.detail}` : ""}`, `${providerName[provider]} does not see it.${item.detail ? ` ${item.detail}` : ""}`) });
     }
   }
 
@@ -519,19 +522,19 @@ function buildEdges(nodes: Record<string, GraphNode>, order: string[], conflicts
     let label: [string, string?] | undefined;
     switch (n.kind) {
       case "instructions":
-        label = ["Lo lee al empezar"];
+        label = [tr("Lo lee al empezar", "Reads it at the start")];
         break;
       case "agent":
-        label = n.data.kind === "agent" ? ["Delega cuando…", n.data.agent.description] : undefined;
+        label = n.data.kind === "agent" ? [tr("Delega cuando…", "Delegates when…"), n.data.agent.description] : undefined;
         break;
       case "mcp":
-        label = ["Puede usar sus herramientas"];
+        label = [tr("Puede usar sus herramientas", "Can use its tools")];
         break;
       case "group":
-        label = n.data.kind === "group" && n.data.of === "skills" ? ["Las carga cuando encajan con su descripción"] : ["Se ejecutan en eventos del cliente"];
+        label = n.data.kind === "group" && n.data.of === "skills" ? [tr("Las carga cuando encajan con su descripción", "Loads them when they match their description")] : [tr("Se ejecutan en eventos del cliente", "They run on client events")];
         break;
       case "plugin":
-        label = ["Plugin instalado fuera de Reins"];
+        label = [tr("Plugin instalado fuera de Reins", "Plugin installed outside Reins")];
         break;
     }
     // Un MCP exclusivo de un subagente cuelga de ese subagente, no del agente principal.
@@ -544,10 +547,10 @@ function buildEdges(nodes: Record<string, GraphNode>, order: string[], conflicts
     if (n.kind !== "agent" || n.data.kind !== "agent") continue;
     const agent = n.data.agent;
     for (const target of agent.delegates ?? []) {
-      if (nodes[`agent:${target}`]) edges.push({ id: `d:${id}>${target}`, from: id, to: `agent:${target}`, kind: "delegate", label: ["Delega en", target] });
+      if (nodes[`agent:${target}`]) edges.push({ id: `d:${id}>${target}`, from: id, to: `agent:${target}`, kind: "delegate", label: [tr("Delega en", "Delegates to"), target] });
     }
     for (const name of agent.mcp ?? []) {
-      if (nodes[`mcp:${name}`]) edges.push({ id: `u:${id}>mcp:${name}`, from: id, to: `mcp:${name}`, kind: "use", label: ["Usa sus herramientas"] });
+      if (nodes[`mcp:${name}`]) edges.push({ id: `u:${id}>mcp:${name}`, from: id, to: `mcp:${name}`, kind: "use", label: [tr("Usa sus herramientas", "Uses its tools")] });
     }
   }
   for (const id of order) {
@@ -752,21 +755,21 @@ export function boundingBox(model: GraphModel, pos: Positions, ids: string[]): B
 /** Nombre accesible de un nodo: nombre, tipo, excepciones y si se instala en el filtro. */
 export function ariaLabel(node: GraphNode, dimmedOut: boolean): string {
   const kind: Record<NodeKind, string> = {
-    main: "agente principal",
-    instructions: "instrucciones",
-    agent: "subagente",
-    mcp: "servidor MCP",
-    group: "grupo",
+    main: tr("agente principal", "main agent"),
+    instructions: tr("instrucciones", "instructions"),
+    agent: tr("subagente", "subagent"),
+    mcp: tr("servidor MCP", "MCP server"),
+    group: tr("grupo", "group"),
     skill: "skill",
     hook: "hook",
-    "foreign-hook": "evento con hooks fuera de Reins",
-    plugin: "plugin no gestionado",
+    "foreign-hook": tr("evento con hooks fuera de Reins", "event with hooks outside Reins"),
+    plugin: tr("plugin no gestionado", "unmanaged plugin"),
   };
   const parts = [node.name, kind[node.kind]];
-  if (node.data.kind === "external") parts.push("fuera de Reins");
+  if (node.data.kind === "external") parts.push(tr("fuera de Reins", "outside Reins"));
   if (node.marks[0]) parts.push(node.marks[0].label);
-  if (node.proposal) parts.push(`propuesta ${node.proposal}`);
-  if (node.overridden) parts.push("gana la política");
-  if (dimmedOut) parts.push("no se instala en este cliente");
+  if (node.proposal) parts.push(tr(`propuesta ${node.proposal}`, `proposal ${node.proposal}`));
+  if (node.overridden) parts.push(tr("gana la política", "the policy wins"));
+  if (dimmedOut) parts.push(tr("no se instala en este cliente", "not installed in this client"));
   return parts.join(", ");
 }

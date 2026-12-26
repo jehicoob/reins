@@ -14,6 +14,8 @@
 //! Lo que no se importa, se dice; lo ya aceptado no se vuelve a preguntar; y con `dry_run` se
 //! ve el resultado sin escribir nada (ver `docs/spec/23-importacion-segura.md`).
 
+use crate::i18n::{Text, pick};
+use crate::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -165,6 +167,14 @@ pub struct Index {
     pub approvals: BTreeMap<String, Approval>,
 }
 
+/// Lo que se añade al origen de una skill aprobada desde la cuarentena.
+const REVIEWED: Text = Text::new(" (aprobada tras revisión)", " (approved after review)");
+
+/// Origen de una skill sin la marca de aprobada, en cualquiera de los dos idiomas.
+pub(crate) fn plain_source(source: &str) -> &str {
+    REVIEWED.strip_from(source)
+}
+
 /// Origen de una importación.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "lowercase")]
@@ -189,7 +199,7 @@ pub enum ImportSource {
 impl ImportSource {
     fn label(&self) -> String {
         match self {
-            ImportSource::Folder { path } => format!("carpeta {}", path.display()),
+            ImportSource::Folder { path } => tr!("carpeta {}", "folder {}", path.display()),
             ImportSource::Zip { path } => format!("zip {}", path.display()),
             ImportSource::Url { url } => url.clone(),
         }
@@ -334,7 +344,15 @@ fn index_file(paths: &Paths) -> PathBuf {
 pub fn load_index(paths: &Paths) -> Result<Index> {
     let path = index_file(paths);
     match read_optional(&path)? {
-        Some(text) => serde_json::from_str(&text).map_err(|e| Error::parse(&path, e.to_string())),
+        Some(text) => {
+            let mut index: Index =
+                serde_json::from_str(&text).map_err(|e| Error::parse(&path, e.to_string()))?;
+            let items = index.quarantine.values_mut();
+            items
+                .flat_map(|item| &mut item.findings)
+                .for_each(crate::scan::localize);
+            Ok(index)
+        }
         None => Ok(Index::default()),
     }
 }
@@ -428,7 +446,11 @@ pub(crate) fn import_with(
             .is_some_and(|expected| *expected != content_sha256)
         {
             return Err(Error::Refused(
-                "el origen ha cambiado desde la vista previa: vuelve a ver qué trae".into(),
+                pick(
+                    "el origen ha cambiado desde la vista previa: vuelve a ver qué trae",
+                    "the source has changed since the preview: check again what it contains",
+                )
+                .into(),
             ));
         }
         let surroundings = match (source, &origin) {
@@ -496,8 +518,9 @@ fn obtain(
     match source {
         ImportSource::Folder { path } => {
             if !path.is_dir() {
-                return Err(Error::Refused(format!(
+                return Err(Error::Refused(tr!(
                     "no existe la carpeta {}",
+                    "the folder {} does not exist",
                     path.display()
                 )));
             }
@@ -508,15 +531,21 @@ fn obtain(
             extract_zip(&bytes, content)?;
         }
         ImportSource::Url { url } if !url.starts_with("https://") => {
-            return Err(Error::Refused("solo se admiten URLs https://".into()));
+            return Err(Error::Refused(
+                pick(
+                    "solo se admiten URLs https://",
+                    "only https:// URLs are supported",
+                )
+                .into(),
+            ));
         }
         ImportSource::Url { url } => match GithubOrigin::from_url(url) {
             Some(mut origin) => {
                 // Se descarga un commit concreto: así se sabe qué versión se importó.
                 match github::resolve_commit(&origin, &origin.reference, fetch) {
                     Ok(commit) => origin.commit = Some(commit),
-                    Err(err) => notes.push(format!(
-                        "no se pudo averiguar el commit, así que Reins no podrá buscar versiones nuevas: {err}"
+                    Err(err) => notes.push(tr!("no se pudo averiguar el commit, así que Reins no podrá buscar versiones nuevas: {err}", "could not find out the commit, so Reins will not be able to look for new \
+                     versions: {err}"
                     )),
                 }
                 let fetched = github::fetch_into(&origin, content, fetch)?;
@@ -536,11 +565,22 @@ fn store_download(bytes: Vec<u8>, content: &Path) -> Result<()> {
     if bytes.starts_with(b"PK\x03\x04") {
         return extract_zip(&bytes, content);
     }
-    let text = String::from_utf8(bytes)
-        .map_err(|_| Error::Refused("la URL no devuelve un .zip ni un SKILL.md de texto".into()))?;
+    let text = String::from_utf8(bytes).map_err(|_| {
+        Error::Refused(
+            pick(
+                "la URL no devuelve un .zip ni un SKILL.md de texto",
+                "the URL does not return a .zip or a text SKILL.md",
+            )
+            .into(),
+        )
+    })?;
     if !text.trim_start().starts_with("---") {
         return Err(Error::Refused(
-            "la URL no devuelve un .zip ni un SKILL.md con frontmatter".into(),
+            pick(
+                "la URL no devuelve un .zip ni un SKILL.md con frontmatter",
+                "the URL does not return a .zip or a SKILL.md with frontmatter",
+            )
+            .into(),
         ));
     }
     write_atomic(&content.join("SKILL.md"), text.as_bytes())
@@ -617,11 +657,17 @@ impl Import<'_> {
         let found = discover(&self.root);
         if found.skills.is_empty() && found.plugins.is_empty() {
             return Err(Error::Refused(match found.hidden.first() {
-                Some(hidden) => format!(
+                Some(hidden) => tr!(
                     "solo hay skills en carpetas ocultas; indica una de ellas, por ejemplo «{}»",
+                    "there are only skills in hidden folders; point to one of them, for example \
+                     “{}”",
                     self.relative(hidden)
                 ),
-                None => "no se encontró ninguna skill (carpeta con SKILL.md)".into(),
+                None => pick(
+                    "no se encontró ninguna skill (carpeta con SKILL.md)",
+                    "no skill was found (a folder with SKILL.md)",
+                )
+                .into(),
             }));
         }
         let total = found.skills.len();
@@ -632,9 +678,13 @@ impl Import<'_> {
             .as_deref()
             .filter(|_| candidates.len() == 1);
         if self.options.rename.is_some() && rename.is_none() {
-            report
-                .notes
-                .push("el nombre nuevo solo se aplica cuando se importa una única skill".into());
+            report.notes.push(
+                pick(
+                    "el nombre nuevo solo se aplica cuando se importa una única skill",
+                    "the new name only applies when a single skill is imported",
+                )
+                .into(),
+            );
         }
         let mut seen = BTreeMap::new();
         let mut missing: BTreeMap<String, Vec<String>> = BTreeMap::new();
@@ -659,15 +709,16 @@ impl Import<'_> {
             self.plugin_parts(dir, &mut report)?;
         }
         if !found.hidden.is_empty() {
-            report.notes.push(format!(
-                "hay {} skills en carpetas ocultas que no se importan (por ejemplo, «{}»); para traerlas, indica esa carpeta",
+            report.notes.push(tr!("hay {} skills en carpetas ocultas que no se importan (por ejemplo, «{}»); para traerlas, indica esa carpeta", "there are {} skills in hidden folders that are not imported (for example, \
+             “{}”); to bring them in, point to that folder",
                 found.hidden.len(),
                 self.relative(&found.hidden[0])
             ));
         }
         for (program, skills) in missing {
-            report.notes.push(format!(
+            report.notes.push(tr!(
                 "«{program}» no está instalado; parece usarlo: {}",
+                "“{program}” is not installed; it seems to be used by: {}",
                 skills.join(", ")
             ));
         }
@@ -741,13 +792,18 @@ impl Import<'_> {
             out.push(Candidate { dir, path, plugin });
         }
         for wanted in unused {
-            report.notes.push(format!(
-                "«{wanted}» no coincide con ninguna skill del origen"
+            report.notes.push(tr!(
+                "«{wanted}» no coincide con ninguna skill del origen",
+                "“{wanted}” does not match any skill in the source"
             ));
         }
         if had_any && out.is_empty() {
             return Err(Error::Refused(
-                "ninguna skill del origen coincide con la selección".into(),
+                pick(
+                    "ninguna skill del origen coincide con la selección",
+                    "no skill in the source matches the selection",
+                )
+                .into(),
             ));
         }
         Ok(out)
@@ -785,15 +841,19 @@ impl Import<'_> {
         }
         if let Some(new_name) = rename {
             if !is_kebab_case(new_name) {
-                return Err(Error::Refused(format!(
-                    "el nombre nuevo «{new_name}» debe ser kebab-case"
+                return Err(Error::Refused(tr!(
+                    "el nombre nuevo «{new_name}» debe ser kebab-case",
+                    "the new name “{new_name}” must be kebab-case"
                 )));
             }
             rewrite_name(dir, new_name)?;
             item.name = new_name.to_string();
         }
         if let Some(first) = seen.get(&item.name) {
-            let reason = format!("nombre repetido en el origen: se usa el de «{first}»");
+            let reason = tr!(
+                "nombre repetido en el origen: se usa el de «{first}»",
+                "name repeated in the source: the one from “{first}” is used"
+            );
             return Ok(skip(item, reason, report));
         }
         seen.insert(item.name.clone(), candidate.path.clone());
@@ -842,8 +902,9 @@ impl Import<'_> {
         report: &mut ImportReport,
     ) -> Option<AgentReview> {
         let Some(reviewer) = self.reviewer else {
-            report.notes.push(format!(
-                "{name}: revisión con agente activada pero no hay agente disponible"
+            report.notes.push(tr!(
+                "{name}: revisión con agente activada pero no hay agente disponible",
+                "{name}: agent review is on but no agent is available"
             ));
             return None;
         };
@@ -856,16 +917,21 @@ impl Import<'_> {
                         file: "SKILL.md".into(),
                         line: None,
                         excerpt: String::new(),
-                        message: format!("el agente recomienda revisar: {}", result.summary),
+                        message: tr!(
+                            "el agente recomienda revisar: {}",
+                            "the agent recommends reviewing: {}",
+                            result.summary
+                        ),
                         accepted: false,
                     });
                 }
                 Some(result)
             }
             Err(err) => {
-                report
-                    .notes
-                    .push(format!("{name}: la revisión con agente falló: {err}"));
+                report.notes.push(tr!(
+                    "{name}: la revisión con agente falló: {err}",
+                    "{name}: the agent review failed: {err}"
+                ));
                 None
             }
         }
@@ -981,8 +1047,9 @@ impl Import<'_> {
         for server in &parts.mcp {
             let program = server.command.as_deref();
             if let Some(program) = program.and_then(|c| commands::missing_command(c, self.paths)) {
-                report.notes.push(format!(
+                report.notes.push(tr!(
                     "«{program}» no está instalado; lo necesita el MCP {}",
+                    "“{program}” is not installed; the MCP {} needs it",
                     server.name
                 ));
             }
@@ -991,8 +1058,8 @@ impl Import<'_> {
             return Ok(());
         }
         let Some(profile_id) = &self.options.attach_to else {
-            report.notes.push(format!(
-                "el plugin {} trae {} subagentes y {} servidores MCP; elige un perfil de destino para añadirlos",
+            report.notes.push(tr!("el plugin {} trae {} subagentes y {} servidores MCP; elige un perfil de destino para añadirlos", "the plugin {} brings {} subagents and {} MCP servers; choose a target profile \
+             to add them",
                 plugin::identity(dir).name,
                 parts.agents.len(),
                 parts.mcp.len()
@@ -1002,8 +1069,15 @@ impl Import<'_> {
         // La política también es un destino válido: se lee y se guarda con sus funciones.
         let to_policy = profile_id == profile::POLICY_TARGET;
         let mut layer = if to_policy {
-            profile::load_policy(self.paths)?
-                .ok_or_else(|| Error::Refused("no hay política corporativa".into()))?
+            profile::load_policy(self.paths)?.ok_or_else(|| {
+                Error::Refused(
+                    pick(
+                        "no hay política corporativa",
+                        "there is no corporate policy",
+                    )
+                    .into(),
+                )
+            })?
         } else {
             profile::load(self.paths, profile_id)?
         };
@@ -1012,14 +1086,15 @@ impl Import<'_> {
             if layer.agents.iter().any(|a| a.name == agent.name)
                 || report.agents_added.contains(&agent.name)
             {
-                report.notes.push(format!(
+                report.notes.push(tr!(
                     "subagente {} omitido: el perfil ya tiene uno con ese nombre",
+                    "subagent {} skipped: the profile already has one with that name",
                     agent.name
                 ));
             } else {
                 report.agents_added.push(agent.name.clone());
                 report.details.push(PartDetail {
-                    kind: "subagente",
+                    kind: pick("subagente", "subagent"),
                     name: agent.name.clone(),
                     lines: plugin::agent_details(&agent),
                 });
@@ -1030,8 +1105,9 @@ impl Import<'_> {
             if layer.mcp.iter().any(|m| m.name == server.name)
                 || report.mcp_added.contains(&server.name)
             {
-                report.notes.push(format!(
+                report.notes.push(tr!(
                     "MCP {} omitido: el perfil ya tiene uno con ese nombre",
+                    "MCP {} skipped: the profile already has one with that name",
                     server.name
                 ));
             } else {
@@ -1085,12 +1161,19 @@ fn free_quarantine_id(paths: &Paths, index: &Index, name: &str) -> String {
 fn conflict(index: &Index, scope: Scope, name: &str, hash: &str, replace: bool) -> Option<String> {
     let existing = index.skills.get(&key(scope, name))?;
     if existing.sha256 == hash {
-        Some("ya existe con el mismo contenido".into())
+        Some(
+            pick(
+                "ya existe con el mismo contenido",
+                "it already exists with the same content",
+            )
+            .into(),
+        )
     } else if replace {
         None
     } else {
         Some(
-            "ya existe otra versión con ese nombre; elige reemplazar o importar con otro nombre"
+            pick("ya existe otra versión con ese nombre; elige reemplazar o importar con otro nombre", "another version with that name already exists; choose to replace it or import \
+             it under another name")
                 .into(),
         )
     }
@@ -1228,7 +1311,11 @@ pub fn attach_skill(paths: &Paths, profile_id: &str, name: &str) -> Result<()> {
     if profile_id == profile::POLICY_TARGET {
         let Some(mut policy) = profile::load_policy(paths)? else {
             return Err(Error::Refused(
-                "no hay política corporativa a la que añadir la skill".into(),
+                pick(
+                    "no hay política corporativa a la que añadir la skill",
+                    "there is no corporate policy to add the skill to",
+                )
+                .into(),
             ));
         };
         if !policy.skills.iter().any(|s| s.name == name) {
@@ -1270,11 +1357,12 @@ pub fn approve(
 ) -> Result<String> {
     let lock = lock_index(paths)?;
     let mut index = load_index(paths)?;
-    let item = index
-        .quarantine
-        .get(id)
-        .cloned()
-        .ok_or_else(|| Error::Refused(format!("no hay nada en cuarentena con el id «{id}»")))?;
+    let item = index.quarantine.get(id).cloned().ok_or_else(|| {
+        Error::Refused(tr!(
+            "no hay nada en cuarentena con el id «{id}»",
+            "there is nothing in quarantine with the id “{id}”"
+        ))
+    })?;
     let dir = quarantine_dir(paths, id);
     let hash = dir_hash(&dir)?;
     let replace = item.replaces || on_conflict == OnConflict::Replace;
@@ -1315,7 +1403,7 @@ pub fn approve(
         name: item.name.clone(),
         description: item.description,
         scope: item.scope,
-        source: format!("{} (aprobada tras revisión)", item.source),
+        source: format!("{}{}", item.source, REVIEWED.get()),
         sha256: hash,
         imported_at: now_secs(),
         modified: item.modified,
@@ -1340,8 +1428,9 @@ pub fn reject(paths: &Paths, id: &str) -> Result<()> {
     let _lock = lock_index(paths)?;
     let mut index = load_index(paths)?;
     if index.quarantine.remove(id).is_none() {
-        return Err(Error::Refused(format!(
-            "no hay nada en cuarentena con el id «{id}»"
+        return Err(Error::Refused(tr!(
+            "no hay nada en cuarentena con el id «{id}»",
+            "there is nothing in quarantine with the id “{id}”"
         )));
     }
     save_index(paths, &index)?;
@@ -1355,10 +1444,12 @@ pub fn reject(paths: &Paths, id: &str) -> Result<()> {
 pub fn set_review(paths: &Paths, id: &str, review: AgentReview) -> Result<()> {
     let _lock = lock_index(paths)?;
     let mut index = load_index(paths)?;
-    let item = index
-        .quarantine
-        .get_mut(id)
-        .ok_or_else(|| Error::Refused(format!("no hay nada en cuarentena con el id «{id}»")))?;
+    let item = index.quarantine.get_mut(id).ok_or_else(|| {
+        Error::Refused(tr!(
+            "no hay nada en cuarentena con el id «{id}»",
+            "there is nothing in quarantine with the id “{id}”"
+        ))
+    })?;
     item.review = Some(review);
     save_index(paths, &index)
 }
@@ -1370,10 +1461,12 @@ pub fn set_review(paths: &Paths, id: &str, review: AgentReview) -> Result<()> {
 pub fn set_cleanup(paths: &Paths, id: &str, proposal: Option<CleanupProposal>) -> Result<()> {
     let _lock = lock_index(paths)?;
     let mut index = load_index(paths)?;
-    let item = index
-        .quarantine
-        .get_mut(id)
-        .ok_or_else(|| Error::Refused(format!("no hay nada en cuarentena con el id «{id}»")))?;
+    let item = index.quarantine.get_mut(id).ok_or_else(|| {
+        Error::Refused(tr!(
+            "no hay nada en cuarentena con el id «{id}»",
+            "there is nothing in quarantine with the id “{id}”"
+        ))
+    })?;
     item.cleanup = proposal;
     save_index(paths, &index)
 }
@@ -1392,14 +1485,21 @@ pub fn accept_cleanup(
     let _lock = lock_index(paths)?;
     let mut index = load_index(paths)?;
     let approvals = index.approvals.clone();
-    let item = index
-        .quarantine
-        .get_mut(id)
-        .ok_or_else(|| Error::Refused(format!("no hay nada en cuarentena con el id «{id}»")))?;
-    let proposal = item
-        .cleanup
-        .take()
-        .ok_or_else(|| Error::Refused("no hay una propuesta de limpieza pendiente".into()))?;
+    let item = index.quarantine.get_mut(id).ok_or_else(|| {
+        Error::Refused(tr!(
+            "no hay nada en cuarentena con el id «{id}»",
+            "there is nothing in quarantine with the id “{id}”"
+        ))
+    })?;
+    let proposal = item.cleanup.take().ok_or_else(|| {
+        Error::Refused(
+            pick(
+                "no hay una propuesta de limpieza pendiente",
+                "there is no pending cleanup proposal",
+            )
+            .into(),
+        )
+    })?;
     let dir = quarantine_dir(paths, id);
     for change in &proposal.changes {
         let target = safe_join(&dir, &change.path)?;
@@ -1480,12 +1580,13 @@ pub fn remove(paths: &Paths, scope: Scope, name: &str) -> Result<()> {
             .collect(),
         Scope::Corporate => profile::load_policy(paths)?
             .filter(|l| l.skills.iter().any(uses))
-            .map(|_| vec!["política corporativa".to_string()])
+            .map(|_| vec![pick("política corporativa", "corporate policy").to_string()])
             .unwrap_or_default(),
     };
     if !users.is_empty() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "la skill «{name}» está en uso en: {}",
+            "the skill “{name}” is in use in: {}",
             users.join(", ")
         )));
     }
@@ -1510,8 +1611,8 @@ fn declared_license(dir: &Path) -> Option<String> {
 
 /// Lee `name` y `description` del `SKILL.md`. El error explica qué falta.
 fn read_manifest(dir: &Path) -> std::result::Result<(String, String), String> {
-    let text =
-        std::fs::read_to_string(dir.join("SKILL.md")).map_err(|_| "falta SKILL.md".to_string())?;
+    let text = std::fs::read_to_string(dir.join("SKILL.md"))
+        .map_err(|_| pick("falta SKILL.md", "SKILL.md is missing").to_string())?;
     manifest_from_text(&text)
 }
 
@@ -1527,15 +1628,20 @@ pub fn manifest_from_text(text: &str) -> std::result::Result<(String, String), S
             .find(|(key, _)| key == k)
             .map(|(_, v)| v.clone())
     };
-    let name = get("name")
-        .filter(|n| !n.is_empty())
-        .ok_or("SKILL.md no declara `name`")?;
+    let name = get("name").filter(|n| !n.is_empty()).ok_or(pick(
+        "SKILL.md no declara `name`",
+        "SKILL.md does not declare `name`",
+    ))?;
     if !is_kebab_case(&name) {
-        return Err(format!("el nombre «{name}» no es kebab-case"));
+        return Err(tr!(
+            "el nombre «{name}» no es kebab-case",
+            "the name “{name}” is not kebab-case"
+        ));
     }
-    let description = get("description")
-        .filter(|d| !d.is_empty())
-        .ok_or("SKILL.md no declara `description`")?;
+    let description = get("description").filter(|d| !d.is_empty()).ok_or(pick(
+        "SKILL.md no declara `description`",
+        "SKILL.md does not declare `description`",
+    ))?;
     Ok((name, description))
 }
 
@@ -1637,8 +1743,9 @@ pub(crate) fn strip_single_top_dir(root: &Path) -> PathBuf {
 pub(crate) fn check_limits(root: &Path) -> Result<()> {
     let files = list_files(root)?;
     if files.len() > MAX_FILES {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "demasiados archivos ({}); el máximo es {MAX_FILES}",
+            "too many files ({}); the maximum is {MAX_FILES}",
             files.len()
         )));
     }
@@ -1648,7 +1755,13 @@ pub(crate) fn check_limits(root: &Path) -> Result<()> {
         .map(|m| m.len())
         .sum();
     if total > MAX_BYTES {
-        return Err(Error::Refused("el contenido supera los 50 MB".into()));
+        return Err(Error::Refused(
+            pick(
+                "el contenido supera los 50 MB",
+                "the content is larger than 50 MB",
+            )
+            .into(),
+        ));
     }
     Ok(())
 }
@@ -1664,7 +1777,10 @@ pub fn safe_join(base: &Path, relative: &str) -> Result<PathBuf> {
             .components()
             .all(|c| matches!(c, std::path::Component::Normal(_)));
     if !ok {
-        return Err(Error::Refused(format!("ruta no permitida: {relative}")));
+        return Err(Error::Refused(tr!(
+            "ruta no permitida: {relative}",
+            "path not allowed: {relative}"
+        )));
     }
     Ok(base.join(rel))
 }
@@ -1678,10 +1794,11 @@ pub fn safe_join(base: &Path, relative: &str) -> Result<PathBuf> {
 /// Devuelve error si el archivo no es un ZIP válido o incumple las reglas.
 pub fn extract_zip(bytes: &[u8], dest: &Path) -> Result<()> {
     let mut archive = zip::ZipArchive::new(std::io::Cursor::new(bytes))
-        .map_err(|e| Error::Refused(format!("ZIP no válido: {e}")))?;
+        .map_err(|e| Error::Refused(tr!("ZIP no válido: {e}", "invalid ZIP: {e}")))?;
     if archive.len() > MAX_FILES {
-        return Err(Error::Refused(format!(
-            "el ZIP tiene demasiados archivos (máximo {MAX_FILES})"
+        return Err(Error::Refused(tr!(
+            "el ZIP tiene demasiados archivos (máximo {MAX_FILES})",
+            "the ZIP has too many files (maximum {MAX_FILES})"
         )));
     }
     let mut total = 0u64;
@@ -1689,10 +1806,14 @@ pub fn extract_zip(bytes: &[u8], dest: &Path) -> Result<()> {
     for i in 0..archive.len() {
         let mut entry = archive
             .by_index(i)
-            .map_err(|e| Error::Refused(format!("ZIP no válido: {e}")))?;
+            .map_err(|e| Error::Refused(tr!("ZIP no válido: {e}", "invalid ZIP: {e}")))?;
         let Some(relative) = entry.enclosed_name() else {
             return Err(Error::Refused(
-                "el ZIP contiene rutas fuera de su carpeta".into(),
+                pick(
+                    "el ZIP contiene rutas fuera de su carpeta",
+                    "the ZIP contains paths outside its folder",
+                )
+                .into(),
             ));
         };
         let text = relative.to_string_lossy();
@@ -1700,8 +1821,9 @@ pub fn extract_zip(bytes: &[u8], dest: &Path) -> Result<()> {
             continue;
         }
         if entry.is_symlink() {
-            return Err(Error::Refused(format!(
-                "el ZIP contiene un enlace simbólico: {text}"
+            return Err(Error::Refused(tr!(
+                "el ZIP contiene un enlace simbólico: {text}",
+                "the ZIP contains a symbolic link: {text}"
             )));
         }
         let target = dest.join(&relative);
@@ -1712,7 +1834,11 @@ pub fn extract_zip(bytes: &[u8], dest: &Path) -> Result<()> {
         total += entry.size();
         if total > MAX_BYTES {
             return Err(Error::Refused(
-                "el ZIP supera los 50 MB descomprimido".into(),
+                pick(
+                    "el ZIP supera los 50 MB descomprimido",
+                    "the ZIP is larger than 50 MB when unpacked",
+                )
+                .into(),
             ));
         }
         let mut data = Vec::new();

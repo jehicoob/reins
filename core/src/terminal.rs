@@ -3,6 +3,7 @@
 //!
 //! Reins no controla esa sesión: solo la lanza. Ver `docs/spec/14-mapa-y-pruebas.md`.
 
+use crate::tr;
 use std::path::Path;
 use std::process::Command;
 
@@ -52,8 +53,9 @@ pub fn open(paths: &Paths, provider: Provider, dir: &Path) -> Result<()> {
 /// Se niega si la carpeta no existe o el CLI no está instalado.
 fn command_for(paths: &Paths, provider: Provider, dir: &Path, os: &str) -> Result<Command> {
     if !dir.is_dir() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "{} no es una carpeta",
+            "{} is not a folder",
             dir.display()
         )));
     }

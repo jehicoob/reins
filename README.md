@@ -1,8 +1,12 @@
 # Reins
 
+**Español** · [English](README.en.md)
+
 Aplicación de escritorio y CLI para **configurar y gobernar los harnesses de agentes de
 IA** (Claude Code y Codex) desde perfiles: una **política corporativa**, que prevalece
 siempre, y un **perfil personal activo**.
+
+![Lienzo de Reins: el agente principal conectado con sus instrucciones, subagentes, MCP, skills y hooks](docs/img/reins.png)
 
 > Para macOS, Windows (también con WSL2) y Linux. La especificación está en
 > [`docs/spec/`](docs/spec/README.md) y los cambios en [CHANGELOG.md](CHANGELOG.md).
@@ -66,6 +70,8 @@ abrirla a mano ([cómo](docs/DISTRIBUCION.md#primera-instalación-sin-firma-de-p
 - **Hooks**: gestiona los suyos en ambos clientes sin tocar los de otras herramientas.
 - **Plan, aplicar y revertir**: traduce el perfil al formato de cada cliente, nunca pisa lo
   que no es suyo, detecta la deriva y guarda un respaldo antes de escribir.
+- **Español e inglés**: la app, el CLI y los errores siguen el idioma del sistema o el que elijas en
+  Ajustes, donde también están el tema y el tamaño de la interfaz.
 
 Los agentes solo devuelven texto: no pueden usar herramientas ni escribir configuración.
 
@@ -83,7 +89,7 @@ reins library add <origen> --dry-run          # vista previa; --only, --exclude 
 reins library outdated | update <nombre> [--explain]   # versiones nuevas, con sus cambios o un resumen
 reins library review <id>… --agent claude     # opinión del agente sobre algo en cuarentena
 reins library clean <id> --agent codex        # propuesta de limpieza, con confirmación
-reins settings show | set <ajuste> <valor>
+reins settings show | set <ajuste> <valor>   # por ejemplo: set language en
 reins adopt [--corporate-prefix acme-] [--set id=destino] [--apply]
 reins env list | set <NOMBRE> | unset <NOMBRE> | use-file <archivo> | shell
 reins assistant --agent claude "añade un subagente revisor con sonnet" [--save]
@@ -125,7 +131,7 @@ cargo test --workspace
 cd app && pnpm typecheck && pnpm build
 ```
 
-La prueba visual, la verificación con agentes reales y sus límites están en
+La prueba visual y la verificación con agentes reales están en
 [docs/PRUEBAS.md](docs/PRUEBAS.md). Cómo se publican las versiones, los secretos y las
 actualizaciones de la app: [docs/DISTRIBUCION.md](docs/DISTRIBUCION.md).
 

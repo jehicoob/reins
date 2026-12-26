@@ -3,6 +3,7 @@
 //! Gracias a este registro Reins solo modifica lo que es suyo y detecta cuando alguien
 //! editó a mano algo que gestiona (deriva).
 
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -86,7 +87,11 @@ impl State {
         if state.version != STATE_VERSION {
             return Err(Error::parse(
                 path,
-                format!("versión de estado {} no admitida", state.version),
+                tr!(
+                    "versión de estado {} no admitida",
+                    "state version {} is not supported",
+                    state.version
+                ),
             ));
         }
         Ok(state)

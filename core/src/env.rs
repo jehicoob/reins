@@ -9,6 +9,8 @@
 //! `${VAR}` en sus MCP y Codex lee `bearer_token_env_var`, `env_http_headers` y `env_vars`.
 //! Por eso la shell debe cargar el archivo; [`shell_snippet`] da la línea necesaria.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -154,13 +156,18 @@ pub fn stored_values(paths: &Paths, names: &BTreeSet<String>) -> Result<BTreeMap
 /// Se niega si el nombre no es válido o el archivo no es seguro.
 pub fn set_value(paths: &Paths, name: &str, value: &str) -> Result<()> {
     if !is_env_name(name) {
-        return Err(Error::Refused(format!(
-            "nombre de variable inválido: {name}"
+        return Err(Error::Refused(tr!(
+            "nombre de variable inválido: {name}",
+            "invalid variable name: {name}"
         )));
     }
     if value.contains('\n') {
         return Err(Error::Refused(
-            "el valor no puede tener saltos de línea".into(),
+            pick(
+                "el valor no puede tener saltos de línea",
+                "the value cannot contain line breaks",
+            )
+            .into(),
         ));
     }
     let path = store_path(paths)?;
@@ -225,8 +232,9 @@ fn write_private(path: &Path, text: &str) -> Result<()> {
 /// Problema de seguridad del archivo de valores, si lo hay.
 fn store_problem(path: &Path) -> Option<String> {
     if is_symlink(path) {
-        return Some(format!(
+        return Some(tr!(
             "{} es un enlace simbólico; usa el archivo real",
+            "{} is a symbolic link; use the real file",
             path.display()
         ));
     }
@@ -235,8 +243,9 @@ fn store_problem(path: &Path) -> Option<String> {
         use std::os::unix::fs::{MetadataExt, PermissionsExt};
         let meta = std::fs::metadata(path).ok()?;
         if meta.permissions().mode() & 0o077 != 0 {
-            return Some(format!(
+            return Some(tr!(
                 "{} lo pueden leer otros usuarios; ejecuta `chmod 600` sobre él",
+                "other users can read {}; run `chmod 600` on it",
                 path.display()
             ));
         }
@@ -246,7 +255,11 @@ fn store_problem(path: &Path) -> Option<String> {
             && let Ok(home_meta) = std::fs::metadata(home)
             && home_meta.uid() != meta.uid()
         {
-            return Some(format!("{} pertenece a otro usuario", path.display()));
+            return Some(tr!(
+                "{} pertenece a otro usuario",
+                "{} belongs to another user",
+                path.display()
+            ));
         }
     }
     None

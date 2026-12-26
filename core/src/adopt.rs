@@ -9,6 +9,8 @@
 //! perder ningún campo; los hooks solo se adoptan si su forma coincide exactamente con la que
 //! genera Reins.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
@@ -240,7 +242,11 @@ fn scan_mcp(
             let mut it = item(
                 ItemKind::Mcp,
                 name,
-                "no se puede representar sin perder datos".into(),
+                pick(
+                    "no se puede representar sin perder datos",
+                    "it cannot be represented without losing data",
+                )
+                .into(),
                 Destination::Ignore,
             );
             it.providers = providers;
@@ -251,7 +257,8 @@ fn scan_mcp(
         if let (Some(a), Some(b)) = (&from_claude, &from_codex) {
             if a.url != b.url || a.command != b.command || a.args != b.args {
                 notes.push(
-                    "la definición difiere entre Claude Code y Codex; se usa la de Claude Code"
+                    pick("la definición difiere entre Claude Code y Codex; se usa la de Claude Code", "the definition differs between Claude Code and Codex; the Claude Code one is \
+                     used")
                         .into(),
                 );
             }
@@ -262,7 +269,13 @@ fn scan_mcp(
             }
         }
         if !is_kebab_case(name) {
-            notes.push("el nombre no es kebab-case; renómbralo para poder adoptarlo".into());
+            notes.push(
+                pick(
+                    "el nombre no es kebab-case; renómbralo para poder adoptarlo",
+                    "the name is not kebab-case; rename it to be able to adopt it",
+                )
+                .into(),
+            );
         }
         if claude.contains_key(name) && from_claude.is_none()
             || codex.contains_key(name) && from_codex.is_none()
@@ -286,7 +299,13 @@ fn scan_mcp(
             suggest(name, prefix)
         };
         if disabled {
-            notes.push("desactivado; puede gestionarlo otra aplicación".into());
+            notes.push(
+                pick(
+                    "desactivado; puede gestionarlo otra aplicación",
+                    "turned off; another application may manage it",
+                )
+                .into(),
+            );
         }
         let summary = match server.kind {
             McpType::Http => server.url.clone().unwrap_or_default(),
@@ -348,7 +367,8 @@ fn mcp_from_claude(name: &str, value: &Json, notes: &mut Vec<String>) -> Option<
                 {
                     server.header_env.insert(header.clone(), var.to_string());
                 } else {
-                    notes.push(format!("Claude Code: la cabecera {header} tiene un valor literal, que Reins no guarda"));
+                    notes.push(tr!("Claude Code: la cabecera {header} tiene un valor literal, que Reins no guarda", "Claude Code: the header {header} has a literal value, which Reins does not \
+                     store"));
                     return None;
                 }
             }
@@ -370,8 +390,9 @@ fn mcp_from_claude(name: &str, value: &Json, notes: &mut Vec<String>) -> Option<
                 if text == format!("${{{key}}}") {
                     server.env_vars.push(key.clone());
                 } else if crate::layer::looks_secret(key) {
-                    notes.push(format!(
-                        "Claude Code: {key} tiene un valor literal que parece un secreto"
+                    notes.push(tr!(
+                        "Claude Code: {key} tiene un valor literal que parece un secreto",
+                        "Claude Code: {key} has a literal value that looks like a secret"
                     ));
                     return None;
                 } else {
@@ -380,7 +401,10 @@ fn mcp_from_claude(name: &str, value: &Json, notes: &mut Vec<String>) -> Option<
             }
         }
         other => {
-            notes.push(format!("Claude Code: transporte «{other}» no admitido"));
+            notes.push(tr!(
+                "Claude Code: transporte «{other}» no admitido",
+                "Claude Code: transport “{other}” is not supported"
+            ));
             return None;
         }
     }
@@ -424,7 +448,11 @@ fn mcp_from_codex(name: &str, value: &Json, notes: &mut Vec<String>) -> Option<M
         }
         if value.get("http_headers").is_some() {
             notes.push(
-                "Codex: tiene cabeceras literales (http_headers), que Reins no guarda".into(),
+                pick(
+                    "Codex: tiene cabeceras literales (http_headers), que Reins no guarda",
+                    "Codex: it has literal headers (http_headers), which Reins does not store",
+                )
+                .into(),
             );
             return None;
         }
@@ -440,8 +468,9 @@ fn mcp_from_codex(name: &str, value: &Json, notes: &mut Vec<String>) -> Option<M
             .flatten()
         {
             if crate::layer::looks_secret(key) {
-                notes.push(format!(
-                    "Codex: {key} tiene un valor literal que parece un secreto"
+                notes.push(tr!(
+                    "Codex: {key} tiene un valor literal que parece un secreto",
+                    "Codex: {key} has a literal value that looks like a secret"
                 ));
                 return None;
             }
@@ -450,7 +479,7 @@ fn mcp_from_codex(name: &str, value: &Json, notes: &mut Vec<String>) -> Option<M
                 .insert(key.clone(), v.as_str().unwrap_or("").to_string());
         }
     } else {
-        notes.push("Codex: sin url ni command".into());
+        notes.push(pick("Codex: sin url ni command", "Codex: no url or command").into());
         return None;
     }
     server.enabled = value.get("enabled").and_then(|e| e.as_bool());
@@ -550,15 +579,26 @@ fn scan_agents(
         );
         it.providers = files.keys().copied().collect();
         if !is_kebab_case(&name) {
-            it.notes
-                .push("el nombre no es kebab-case; no se puede adoptar".into());
+            it.notes.push(
+                pick(
+                    "el nombre no es kebab-case; no se puede adoptar",
+                    "the name is not kebab-case; it cannot be adopted",
+                )
+                .into(),
+            );
             it.suggested = Destination::Ignore;
         }
         if description.trim().is_empty() {
-            it.notes.push("no tiene descripción".into());
+            it.notes
+                .push(pick("no tiene descripción", "it has no description").into());
         }
-        it.notes
-            .push("se adopta como archivo nativo: se instala tal cual, sin reescribirlo".into());
+        it.notes.push(
+            pick(
+                "se adopta como archivo nativo: se instala tal cual, sin reescribirlo",
+                "adopted as a native file: it is installed as is, without rewriting it",
+            )
+            .into(),
+        );
         out.push((it, Payload::Agent { description, files }));
     }
     Ok(())
@@ -596,15 +636,25 @@ fn scan_skills(paths: &Paths, prefix: Option<&str>, out: &mut Vec<(DiscoveredIte
         );
         it.providers = providers.clone();
         if !real.join("SKILL.md").is_file() {
-            it.notes
-                .push("no contiene SKILL.md; no parece una skill".into());
+            it.notes.push(
+                pick(
+                    "no contiene SKILL.md; no parece una skill",
+                    "it does not contain SKILL.md; it does not look like a skill",
+                )
+                .into(),
+            );
             it.suggested = Destination::Ignore;
             out.push((it, Payload::LocalSkill(real)));
             continue;
         }
         if !is_kebab_case(&name) {
-            it.notes
-                .push("el nombre no es kebab-case; no se puede adoptar".into());
+            it.notes.push(
+                pick(
+                    "el nombre no es kebab-case; no se puede adoptar",
+                    "the name is not kebab-case; it cannot be adopted",
+                )
+                .into(),
+            );
             it.suggested = Destination::Ignore;
         }
         it.env = env::env_refs_in_dir(&real)
@@ -627,7 +677,11 @@ fn scan_skills(paths: &Paths, prefix: Option<&str>, out: &mut Vec<(DiscoveredIte
             }
             Some(target) => {
                 it.notes.push(
-                    "los clientes apuntan a carpetas distintas; se usa la de Claude Code".into(),
+                    pick(
+                        "los clientes apuntan a carpetas distintas; se usa la de Claude Code",
+                        "the clients point to different folders; the Claude Code one is used",
+                    )
+                    .into(),
                 );
                 let skill = Skill {
                     name: name.clone(),
@@ -638,7 +692,8 @@ fn scan_skills(paths: &Paths, prefix: Option<&str>, out: &mut Vec<(DiscoveredIte
                 out.push((it, Payload::Skill(skill)));
             }
             None => {
-                it.notes.push("es una carpeta propia (no un enlace): se copiará a la biblioteca y pasará la validación".into());
+                it.notes.push(pick("es una carpeta propia (no un enlace): se copiará a la biblioteca y pasará la validación", "it is a folder of its own (not a link): it will be copied to the library and \
+                 validated").into());
                 out.push((it, Payload::LocalSkill(real)));
             }
         }
@@ -679,7 +734,8 @@ fn scan_hooks(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) -> Result
                     Destination::Ignore,
                 );
                 it.providers = vec![provider];
-                it.notes.push("los hooks suelen instalarlos otras aplicaciones; adóptalo solo si quieres que Reins lo gestione".into());
+                it.notes.push(pick("los hooks suelen instalarlos otras aplicaciones; adóptalo solo si quieres que Reins lo gestione", "hooks are usually installed by other applications; adopt it only if you want \
+                 Reins to manage it").into());
                 let hook = Hook {
                     name: name.clone(),
                     event: event.clone(),
@@ -704,7 +760,11 @@ fn scan_hooks(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) -> Result
                     out.push((it, Payload::Hook(hook)));
                 } else {
                     it.notes.push(
-                        "su formato no se puede representar sin cambios; queda como está".into(),
+                        pick(
+                            "su formato no se puede representar sin cambios; queda como está",
+                            "its format cannot be represented without changes; it stays as it is",
+                        )
+                        .into(),
                     );
                     out.push((
                         it,
@@ -746,6 +806,7 @@ fn scan_instructions(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) {
                 a.display().to_string(),
                 Destination::Personal,
             );
+            it.name = pick("instrucciones", "instructions").into();
             it.providers = vec![Provider::Claude, Provider::Codex];
             out.push((it, Payload::Instructions(a)));
         }
@@ -756,6 +817,7 @@ fn scan_instructions(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) {
                 a.display().to_string(),
                 Destination::Personal,
             );
+            it.name = pick("instrucciones", "instructions").into();
             it.providers = Provider::ALL
                 .iter()
                 .copied()
@@ -765,7 +827,7 @@ fn scan_instructions(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) {
                 })
                 .collect();
             it.notes.push(
-                "solo un cliente usa este enlace; al adoptarlo, ambos apuntarán al mismo archivo"
+                pick("solo un cliente usa este enlace; al adoptarlo, ambos apuntarán al mismo archivo", "only one client uses this link; when adopted, both will point to the same file")
                     .into(),
             );
             out.push((it, Payload::Instructions(a)));
@@ -775,10 +837,12 @@ fn scan_instructions(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) {
                 let mut it = item(
                     ItemKind::Instructions,
                     "instrucciones",
-                    "archivos propios".into(),
+                    pick("archivos propios", "your own files").into(),
                     Destination::Ignore,
                 );
-                it.notes.push("son archivos propios: se conservan y Reins solo añadirá su bloque si defines instrucciones".into());
+                it.name = pick("instrucciones", "instructions").into();
+                it.notes.push(pick("son archivos propios: se conservan y Reins solo añadirá su bloque si defines instrucciones", "these are your own files: they are kept and Reins will only add its block if \
+                 you define instructions").into());
                 out.push((it, Payload::Instructions(PathBuf::new())));
             }
         }
@@ -827,6 +891,7 @@ fn scan_orchestrator(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) ->
         summary,
         Destination::Personal,
     );
+    it.name = pick("modelo", "model").into();
     it.providers = choices.keys().copied().collect();
     out.push((it, Payload::Orchestrator(choices)));
     Ok(())
@@ -840,12 +905,19 @@ fn scan_envfile(paths: &Paths, out: &mut Vec<(DiscoveredItem, Payload)>) -> Resu
         let mut it = item(
             ItemKind::Envfile,
             &file.display().to_string(),
-            "archivo de variables que ya carga tu shell".into(),
+            pick(
+                "archivo de variables que ya carga tu shell",
+                "variables file your shell already loads",
+            )
+            .into(),
             Destination::Personal,
         );
         it.notes.push(
-            "Reins guardará y comprobará aquí los valores de las variables; nunca los muestra"
-                .into(),
+            pick(
+                "Reins guardará y comprobará aquí los valores de las variables; nunca los muestra",
+                "Reins will store and check the variables' values here; it never shows them",
+            )
+            .into(),
         );
         out.push((it, Payload::Envfile(file)));
     }
@@ -906,7 +978,7 @@ pub fn apply(
             name: request
                 .policy_name
                 .clone()
-                .unwrap_or_else(|| "Política corporativa".into()),
+                .unwrap_or_else(|| pick("Política corporativa", "Corporate policy").into()),
             description: None,
             version: None,
         }),
@@ -985,7 +1057,7 @@ pub fn apply(
                 let options = ImportOptions {
                     scope: Some(scope),
                     on_conflict: OnConflict::Keep,
-                    source_label: Some(format!("adoptada de {}", dir.display())),
+                    source_label: Some(tr!("adoptada de {}", "adopted from {}", dir.display())),
                     ..Default::default()
                 };
                 let result = library::import(
@@ -1003,8 +1075,9 @@ pub fn apply(
                 };
                 upsert(&mut layer.skills, skill, |s| &s.name);
                 if !result.quarantined.is_empty() {
-                    report.notes.push(format!(
+                    report.notes.push(tr!(
                         "skill {} copiada a la biblioteca pero en cuarentena: revísala",
+                        "skill {} copied to the library but in quarantine: review it",
                         it.name
                     ));
                 }
@@ -1033,8 +1106,9 @@ pub fn apply(
                 true
             }
             _ => {
-                report.notes.push(format!(
+                report.notes.push(tr!(
                     "{} no se puede adoptar: {}",
+                    "{} cannot be adopted: {}",
                     it.id,
                     it.notes.join("; ")
                 ));

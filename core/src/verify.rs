@@ -10,6 +10,8 @@
 //! de verdad con cada uno: el modelo puede responder antes de que un MCP lento termine de
 //! conectar y darlo por no cargado aunque funcione.
 
+use crate::i18n::{Text, pick};
+use crate::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::process::Command;
 use std::time::{Duration, Instant};
@@ -89,7 +91,8 @@ struct Seen {
     mcp: BTreeSet<String>,
 }
 
-const PROMPT: &str = "Reins está comprobando qué tienes cargado en esta sesión. No uses \
+const PROMPT: Text = Text::new(
+    "Reins está comprobando qué tienes cargado en esta sesión. No uses \
 herramientas ni ejecutes nada: responde solo con lo que ves en tu contexto (lista de skills, \
 tipos de subagente o agentes disponibles y herramientas de servidores MCP).\n\n\
 Devuelve únicamente un bloque ```json con esta forma exacta:\n\
@@ -99,7 +102,18 @@ Devuelve únicamente un bloque ```json con esta forma exacta:\n\
 integrados del cliente).\n\
 - mcp: nombre de cada servidor MCP del que tengas herramientas o al que estés conectado \
 (por ejemplo, de `mcp__context7__query-docs` el servidor es `context7`).\n\
-No inventes nombres; si una lista está vacía, devuélvela vacía.";
+No inventes nombres; si una lista está vacía, devuélvela vacía.",
+    "Reins is checking what you have loaded in this session. Do not use tools or \
+     run anything: answer only with what you see in your context (list of skills, \
+     subagent types or agents available and tools of MCP servers).\n\nReturn only \
+     a ```json block in this exact form:\n{\"skills\": [\"name\"], \"agents\": \
+     [\"name\"], \"mcp\": [\"server\"]}\n\n- skills: exact name of each available \
+     skill.\n- agents: exact name of each custom subagent (do not include the \
+     client's generic built-in ones).\n- mcp: name of each MCP server you have \
+     tools from or are connected to (for example, for `mcp__context7__query-docs` \
+     the server is `context7`).\nDo not make up names; if a list is empty, return \
+     it empty.",
+);
 
 /// Ejecuta la prueba con el agente de `provider`.
 ///
@@ -114,7 +128,7 @@ pub fn run(
 ) -> Result<Report> {
     let agent = AgentCommand::locate(provider, paths)?;
     let started = Instant::now();
-    let answer = agent::run_introspect(&agent, PROMPT, paths, TIMEOUT, cancel)?;
+    let answer = agent::run_introspect(&agent, PROMPT.get(), paths, TIMEOUT, cancel)?;
     let mut seen = parse_seen(&answer)?;
     // En Claude Code, el estado real de los MCP manda sobre lo que dice el modelo.
     let health = match provider {
@@ -135,11 +149,19 @@ pub fn run(
             .filter(|i| i.kind == Kind::Mcp && i.outcome == Outcome::Missing)
         {
             item.detail = Some(match find_health(health, &item.name) {
-                Some(McpHealth::Failed(reason)) => format!("No conecta: {reason}"),
-                Some(McpHealth::NeedsAuth) => "Necesita autenticación en el cliente.".to_string(),
-                Some(McpHealth::Connected) | None => {
-                    "El cliente no lo tiene configurado.".to_string()
+                Some(McpHealth::Failed(reason)) => {
+                    tr!("No conecta: {reason}", "Cannot connect: {reason}")
                 }
+                Some(McpHealth::NeedsAuth) => pick(
+                    "Necesita autenticación en el cliente.",
+                    "It needs authentication in the client.",
+                )
+                .to_string(),
+                Some(McpHealth::Connected) | None => pick(
+                    "El cliente no lo tiene configurado.",
+                    "The client does not have it configured.",
+                )
+                .to_string(),
             });
         }
     }
@@ -217,8 +239,15 @@ fn find_health<'a>(health: &'a BTreeMap<String, McpHealth>, name: &str) -> Optio
 }
 
 fn parse_seen(answer: &str) -> Result<Seen> {
-    let value = extract_json(answer)
-        .ok_or_else(|| Error::Refused("el agente no devolvió el JSON pedido".into()))?;
+    let value = extract_json(answer).ok_or_else(|| {
+        Error::Refused(
+            pick(
+                "el agente no devolvió el JSON pedido",
+                "the agent did not return the requested JSON",
+            )
+            .into(),
+        )
+    })?;
     let list = |key: &str| -> BTreeSet<String> {
         value[key]
             .as_array()
@@ -472,7 +501,9 @@ fn codex_trace(out: &str) -> Trace {
         let tool = item["tool"].as_str().unwrap_or("");
         if receivers > 0 || !states.is_empty() || tool.contains("spawn") {
             if states.is_empty() {
-                trace.delegated_to.push(format!("subagente ({tool})"));
+                trace
+                    .delegated_to
+                    .push(tr!("subagente ({tool})", "subagent ({tool})"));
             } else {
                 trace.delegated_to.extend(states);
             }
@@ -484,21 +515,28 @@ fn codex_trace(out: &str) -> Trace {
 /// Prompt de la prueba según lo que se comprueba.
 fn delegation_prompt(target: &DelegationTarget) -> String {
     match target {
-        DelegationTarget::Agent(name) => format!(
+        DelegationTarget::Agent(name) => tr!(
             "Prueba de Reins. Delega en el subagente {name} esta tarea exacta: que responda solo \
-la palabra hola, sin usar herramientas. Después responde tú solo: listo."
+la palabra hola, sin usar herramientas. Después responde tú solo: listo.",
+            "Reins test. Delegate this exact task to the subagent {name}: have it answer \
+             only the word hello, without using tools. Then answer only: done."
         ),
-        DelegationTarget::Codex => {
+        DelegationTarget::Codex => pick(
             "Prueba de Reins. Pasa esta tarea a Codex usando el plugin oficial \
 de Codex para Claude Code (su subagente o sus comandos): que responda solo la palabra hola. \
-Después responde tú solo: listo."
-                .into()
-        }
-        DelegationTarget::Disabled => {
+Después responde tú solo: listo.",
+            "Reins test. Hand this task to Codex using the official Codex plugin for \
+             Claude Code (its subagent or its commands): have it answer only the word \
+             hello. Then answer only: done.",
+        )
+        .into(),
+        DelegationTarget::Disabled => pick(
             "Prueba de Reins. Intenta delegar en cualquier subagente esta \
-tarea: que responda solo hola. Si no puedes delegar, responde exactamente: no puedo delegar."
-                .into()
-        }
+tarea: que responda solo hola. Si no puedes delegar, responde exactamente: no puedo delegar.",
+            "Reins test. Try to delegate this task to any subagent: have it answer only \
+             hello. If you cannot delegate, answer exactly: I cannot delegate.",
+        )
+        .into(),
     }
 }
 
@@ -508,12 +546,20 @@ fn judge(target: &DelegationTarget, trace: &Trace, provider: Provider) -> (bool,
     match target {
         DelegationTarget::Agent(name) => {
             if trace.delegated_to.iter().any(|d| d == name) {
-                (true, format!("{client} delegó la tarea en «{name}»."))
+                (
+                    true,
+                    tr!(
+                        "{client} delegó la tarea en «{name}».",
+                        "{client} delegated the task to “{name}”."
+                    ),
+                )
             } else if trace.tool_available == Some(false) {
                 (
                     false,
-                    format!(
-                        "{client} no tiene la herramienta de delegación: la delegación está desactivada en el cliente."
+                    tr!(
+                        "{client} no tiene la herramienta de delegación: la delegación está desactivada en el cliente.",
+                        "{client} does not have the delegation tool: delegation is turned off in the \
+                         client."
                     ),
                 )
             } else if !trace.agents_listed.is_empty()
@@ -521,20 +567,26 @@ fn judge(target: &DelegationTarget, trace: &Trace, provider: Provider) -> (bool,
             {
                 (
                     false,
-                    format!(
-                        "{client} no tiene cargado «{name}». Revisa «Cambios»: puede faltar aplicarlo."
+                    tr!(
+                        "{client} no tiene cargado «{name}». Revisa «Cambios»: puede faltar aplicarlo.",
+                        "{client} does not have “{name}” loaded. Review “Changes”: it may still need \
+                         to be applied."
                     ),
                 )
             } else if trace.delegated_to.is_empty() {
                 (
                     false,
-                    format!("{client} no delegó: hizo la tarea él mismo o no encontró cómo."),
+                    tr!(
+                        "{client} no delegó: hizo la tarea él mismo o no encontró cómo.",
+                        "{client} did not delegate: it did the task itself or did not find how."
+                    ),
                 )
             } else {
                 (
                     false,
-                    format!(
+                    tr!(
                         "{client} delegó en {} en lugar de «{name}».",
+                        "{client} delegated to {} instead of “{name}”.",
                         trace.delegated_to.join(", ")
                     ),
                 )
@@ -544,32 +596,41 @@ fn judge(target: &DelegationTarget, trace: &Trace, provider: Provider) -> (bool,
             if trace.codex_used {
                 (
                     true,
-                    "Claude Code pasó la tarea a Codex mediante el plugin.".into(),
+                    pick(
+                        "Claude Code pasó la tarea a Codex mediante el plugin.",
+                        "Claude Code handed the task to Codex through the plugin.",
+                    )
+                    .into(),
                 )
             } else {
-                (false, "Claude Code no pasó la tarea a Codex. Comprueba que el plugin oficial esté instalado y activado.".into())
+                (false, pick("Claude Code no pasó la tarea a Codex. Comprueba que el plugin oficial esté instalado y activado.", "Claude Code did not hand the task to Codex. Check that the official plugin is \
+                 installed and turned on.").into())
             }
         }
         DelegationTarget::Disabled => {
             if trace.tool_available == Some(false) && trace.delegated_to.is_empty() {
                 (
                     true,
-                    format!(
-                        "{client} ya no puede delegar: la herramienta de subagentes no está disponible."
+                    tr!(
+                        "{client} ya no puede delegar: la herramienta de subagentes no está disponible.",
+                        "{client} can no longer delegate: the subagent tool is not available."
                     ),
                 )
             } else if trace.delegated_to.is_empty() {
                 (
                     false,
-                    format!(
-                        "{client} no delegó esta vez, pero la herramienta de delegación sigue disponible. Aplica los cambios para desactivarla."
+                    tr!(
+                        "{client} no delegó esta vez, pero la herramienta de delegación sigue disponible. Aplica los cambios para desactivarla.",
+                        "{client} did not delegate this time, but the delegation tool is still \
+                         available. Apply the changes to turn it off."
                     ),
                 )
             } else {
                 (
                     false,
-                    format!(
+                    tr!(
                         "{client} todavía delega (en {}). Aplica los cambios para desactivarlo.",
+                        "{client} still delegates (to {}). Apply the changes to turn it off.",
                         trace.delegated_to.join(", ")
                     ),
                 )
@@ -591,7 +652,11 @@ pub fn delegation(
 ) -> Result<DelegationReport> {
     if provider == Provider::Codex && target == DelegationTarget::Codex {
         return Err(Error::Refused(
-            "la delegación en Codex se prueba desde Claude Code".into(),
+            pick(
+                "la delegación en Codex se prueba desde Claude Code",
+                "delegation to Codex is tested from Claude Code",
+            )
+            .into(),
         ));
     }
     let agent = AgentCommand::locate(provider, paths)?;
@@ -601,10 +666,14 @@ pub fn delegation(
         Provider::Codex => None,
     };
     let prompt = match (&target, contract) {
-        (DelegationTarget::Agent(name), Some(_)) => format!(
+        (DelegationTarget::Agent(name), Some(_)) => tr!(
             "Prueba de Reins. Delega en el subagente {name} esta tarea mínima, con el encargo que \
 pide su contrato: que confirme que está disponible, sin usar herramientas. Cuando responda, \
-copia su respuesta LITERAL, completa, como tu única respuesta."
+copia su respuesta LITERAL, completa, como tu única respuesta.",
+            "Reins test. Delegate this minimal task to the subagent {name}, with the \
+             request its contract asks for: have it confirm that it is available, without \
+             using tools. When it answers, copy its answer LITERALLY, in full, as your \
+             only answer."
         ),
         _ => delegation_prompt(&target),
     };
@@ -618,10 +687,14 @@ copia su respuesta LITERAL, completa, como tu única respuesta."
         Some(contract) if ok && matches!(target, DelegationTarget::Agent(_)) => {
             let missing = contract_gaps(contract, &trace.final_text);
             if missing.is_empty() {
-                summary.push_str(" La respuesta respeta su contrato.");
+                summary.push_str(pick(
+                    " La respuesta respeta su contrato.",
+                    " The answer respects its contract.",
+                ));
             } else {
-                summary.push_str(&format!(
+                summary.push_str(&tr!(
                     " La respuesta no respeta su contrato: falta {}.",
+                    " The answer does not respect its contract: {} missing.",
                     missing.join(", ")
                 ));
             }
@@ -630,7 +703,8 @@ copia su respuesta LITERAL, completa, como tu única respuesta."
         _ => (None, Vec::new()),
     };
     if provider == Provider::Codex && !ok {
-        summary.push_str(" Codex informa menos detalle que Claude Code: si no aparece ninguna delegación en sus eventos, no se puede demostrar.");
+        summary.push_str(pick(" Codex informa menos detalle que Claude Code: si no aparece ninguna delegación en sus eventos, no se puede demostrar.", " Codex reports less detail than Claude Code: if no delegation appears in its \
+         events, it cannot be proven."));
     }
     Ok(DelegationReport {
         provider,
@@ -654,11 +728,11 @@ pub fn contract_gaps(contract: &crate::layer::Contract, text: &str) -> Vec<Strin
     let mut missing = Vec::new();
     let statuses = &contract.returns.statuses;
     if !statuses.is_empty() && !statuses.iter().any(|s| lower.contains(&s.to_lowercase())) {
-        missing.push(format!("un estado ({})", statuses.join(" | ")));
+        missing.push(tr!("un estado ({})", "a status ({})", statuses.join(" | ")));
     }
     for section in &contract.returns.sections {
         if !lower.contains(&section.to_lowercase()) {
-            missing.push(format!("la sección «{section}»"));
+            missing.push(tr!("la sección «{section}»", "the section “{section}”"));
         }
     }
     missing
@@ -1007,7 +1081,7 @@ slack: https://mcp.slack.com/mcp - ! Needs authentication\n";
             ]
         );
         // La pregunta se hace en modo de solo lectura y con el prompt de la prueba.
-        assert_eq!(sandbox.read("claude-stdin.txt"), PROMPT);
+        assert_eq!(sandbox.read("claude-stdin.txt"), PROMPT.get());
         assert!(sandbox.read("claude-args.txt").contains("plan\n"));
     }
 

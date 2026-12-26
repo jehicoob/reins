@@ -7,29 +7,30 @@ import { api, errorText, providerName } from "../api";
 import type { AssistantGuarantee, AssistantPermission, AssistantRule, AssistantSettings, EffectiveAssistant, Layer, Provider } from "../types";
 import { Icon } from "./Icon";
 import { Sheet } from "./Sheet";
+import { tr } from "../i18n";
 
 const KEBAB = /^[a-z0-9]+(-[a-z0-9]+)*$/;
 
 /** Áreas que puede cambiar, en orden, con su valor por defecto. */
 const PERMISSIONS: { key: AssistantPermission; label: string; fallback: boolean }[] = [
-  { key: "profile", label: "El perfil o la política (TOML), incluidas las variables declaradas", fallback: true },
-  { key: "skills", label: "Archivos de las skills (SKILL.md y demás)", fallback: true },
-  { key: "agent_files", label: "Archivos nativos de los subagentes", fallback: true },
-  { key: "instructions", label: "Archivo base de instrucciones (CLAUDE.md / AGENTS.md)", fallback: true },
-  { key: "hook_scripts", label: "Scripts de los hooks", fallback: true },
-  { key: "library", label: "Biblioteca: importar, aprobar o rechazar la cuarentena y quitar skills", fallback: true },
-  { key: "profiles", label: "Perfiles: crear, activar, borrar y restaurar versiones de la política", fallback: true },
-  { key: "security", label: "Ajustes de seguridad", fallback: false },
-  { key: "apply", label: "Aplicar a Claude Code y Codex", fallback: false },
+  { key: "profile", label: tr("El perfil o la política (TOML), incluidas las variables declaradas", "The profile or the policy (TOML), including declared variables"), fallback: true },
+  { key: "skills", label: tr("Archivos de las skills (SKILL.md y demás)", "Skill files (SKILL.md and the rest)"), fallback: true },
+  { key: "agent_files", label: tr("Archivos nativos de los subagentes", "Native subagent files"), fallback: true },
+  { key: "instructions", label: tr("Archivo base de instrucciones (CLAUDE.md / AGENTS.md)", "Base instructions file (CLAUDE.md / AGENTS.md)"), fallback: true },
+  { key: "hook_scripts", label: tr("Scripts de los hooks", "Hook scripts"), fallback: true },
+  { key: "library", label: tr("Biblioteca: importar, aprobar o rechazar la cuarentena y quitar skills", "Library: import, approve or reject quarantined skills and remove skills"), fallback: true },
+  { key: "profiles", label: tr("Perfiles: crear, activar, borrar y restaurar versiones de la política", "Profiles: create, activate, delete and restore policy versions"), fallback: true },
+  { key: "security", label: tr("Ajustes de seguridad", "Security settings"), fallback: false },
+  { key: "apply", label: tr("Aplicar a Claude Code y Codex", "Apply to Claude Code and Codex"), fallback: false },
 ];
 
 /** Garantías configurables y qué implica desactivarlas. */
 const GUARANTEES: { key: AssistantGuarantee; label: string; risk: string }[] = [
-  { key: "confirm", label: "Pedir confirmación antes de guardar", risk: "Sin ella, las propuestas sin problemas se guardan solas (con respaldo)." },
-  { key: "hide_secrets", label: "Ver solo nombres de variables, nunca valores", risk: "Sin ella, los valores guardados en Reins viajan al proveedor del agente." },
-  { key: "content_as_data", label: "Tratar como datos lo que lee (perfiles, skills, páginas, imágenes)", risk: "Sin ella, puede seguir instrucciones escondidas en lo que lee." },
-  { key: "backup", label: "Guardar un respaldo antes de escribir", risk: "Sin ella, lo que escriba el asistente (archivos y aplicación directa) no se puede deshacer." },
-  { key: "preview", label: "Aplicar a Claude Code y Codex solo tras la vista previa de «Cambios»", risk: "Sin ella, la acción «aplicar» escribe en los clientes sin enseñarte antes qué cambia." },
+  { key: "confirm", label: tr("Pedir confirmación antes de guardar", "Ask for confirmation before saving"), risk: tr("Sin ella, las propuestas sin problemas se guardan solas (con respaldo).", "Without it, proposals with no problems are saved on their own (with a backup).") },
+  { key: "hide_secrets", label: tr("Ver solo nombres de variables, nunca valores", "See only variable names, never values"), risk: tr("Sin ella, los valores guardados en Reins viajan al proveedor del agente.", "Without it, the values stored in Reins are sent to the agent's provider.") },
+  { key: "content_as_data", label: tr("Tratar como datos lo que lee (perfiles, skills, páginas, imágenes)", "Treat what it reads as data (profiles, skills, pages, images)"), risk: tr("Sin ella, puede seguir instrucciones escondidas en lo que lee.", "Without it, it may follow instructions hidden in what it reads.") },
+  { key: "backup", label: tr("Guardar un respaldo antes de escribir", "Save a backup before writing"), risk: tr("Sin ella, lo que escriba el asistente (archivos y aplicación directa) no se puede deshacer.", "Without it, what the assistant writes (files and direct applies) cannot be undone.") },
+  { key: "preview", label: tr("Aplicar a Claude Code y Codex solo tras la vista previa de «Cambios»", "Apply to Claude Code and Codex only after the “Changes” preview"), risk: tr("Sin ella, la acción «aplicar» escribe en los clientes sin enseñarte antes qué cambia.", "Without it, the “apply” action writes to the clients without showing you first what changes.") },
 ];
 const MAX = 500;
 
@@ -55,7 +56,7 @@ function slug(text: string): string {
       .replace(/[̀-ͯ]/g, "")
       .replace(/[^a-z0-9]+/g, "-")
       .replace(/^-+|-+$/g, "")
-      .slice(0, 40) || "regla"
+      .slice(0, 40) || tr("regla", "rule")
   );
 }
 
@@ -90,7 +91,7 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
         {isLocked && (
           <span className="lz-muted">
             {" "}
-            · <Icon name="lock" /> Fijado por la política
+            · <Icon name="lock" />{tr(" Fijado por la política", " Set by the policy")}
           </span>
         )}
         {risk && !value && <span className="lz-risk">{risk}</span>}
@@ -114,7 +115,7 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
     if (!layer) return;
     const problems = own.filter((r) => !KEBAB.test(r.name) || !r.text.trim() || r.text.length > MAX);
     if (problems.length) {
-      setError(`Revisa: ${problems.map((r) => r.name).join(", ")} (texto vacío o de más de ${MAX} caracteres).`);
+      setError(tr(`Revisa: ${problems.map((r) => r.name).join(", ")} (texto vacío o de más de ${MAX} caracteres).`, `Check: ${problems.map((r) => r.name).join(", ")} (empty text or more than ${MAX} characters).`));
       return;
     }
     setSaving(true);
@@ -141,7 +142,7 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
           {isLocked && (
             <span className="lz-muted">
               {" "}
-              · <Icon name="lock" /> Fijado por la política
+              · <Icon name="lock" />{tr(" Fijado por la política", " Set by the policy")}
             </span>
           )}
         </span>
@@ -151,7 +152,7 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
   };
 
   return (
-    <Sheet title="Reglas del asistente" meta={targetName} onClose={onClose}>
+    <Sheet title={tr("Reglas del asistente", "Assistant rules")} meta={targetName} onClose={onClose}>
       {error && (
         <div className="lz-note err" role="alert">
           <Icon name="error" />
@@ -160,19 +161,19 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
       )}
       <div className="lz-rules">
         <section>
-          <h3>Qué comprueba en cada propuesta</h3>
-          {flag("check_security", "Analizar la seguridad (red, scripts, permisos)", true)}
-          {flag("check_conflicts", "Analizar conflictos con lo que ya tienes", true)}
+          <h3>{tr("Qué comprueba en cada propuesta", "What it checks in each proposal")}</h3>
+          {flag("check_security", tr("Analizar la seguridad (red, scripts, permisos)", "Analyze security (network, scripts, permissions)"), true)}
+          {flag("check_conflicts", tr("Analizar conflictos con lo que ya tienes", "Analyze conflicts with what you already have"), true)}
         </section>
         <section>
-          <h3>Qué puede hacer</h3>
-          {flag("web", "Leer enlaces y buscar en la web (solo lectura)", false)}
+          <h3>{tr("Qué puede hacer", "What it can do")}</h3>
+          {flag("web", tr("Leer enlaces y buscar en la web (solo lectura)", "Read links and search the web (read-only)"), false)}
           <div className="lz-rl">
             <span className="txt">
-              Agente por defecto
-              {locked("agent") && <span className="lz-muted"> · <Icon name="lock" /> Fijado por la política</span>}
+              {tr("Agente por defecto", "Default agent")}
+              {locked("agent") && <span className="lz-muted"> · <Icon name="lock" />{tr(" Fijado por la política", " Set by the policy")}</span>}
             </span>
-            <div className="lz-radios" role="radiogroup" aria-label="Agente por defecto">
+            <div className="lz-radios" role="radiogroup" aria-label={tr("Agente por defecto", "Default agent")}>
               {/* Sin preferencia guardada se marca el que usará el asistente: la política o el primero detectado. */}
               {(agents.length ? agents : (["claude", "codex"] as Provider[])).map((p) => (
                 <label key={p}>
@@ -192,7 +193,7 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
         {policyRules.length > 0 && (
           <section>
             <h3>
-              Reglas de la política <span className="lz-muted">no se pueden desactivar desde tu perfil</span>
+              {tr("Reglas de la política ", "Policy rules ")}<span className="lz-muted">{tr("no se pueden desactivar desde tu perfil", "cannot be turned off from your profile")}</span>
             </h3>
             {policyRules.map((r) => (
               <div key={r.name} className="lz-rl lock">
@@ -203,20 +204,20 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
           </section>
         )}
         <section>
-          <h3>{isPolicy ? "Reglas del equipo" : "Tus reglas"}</h3>
-          {own.length === 0 && <p className="lz-hint" style={{ marginTop: 0 }}>Sin reglas propias. Escribe una en lenguaje llano.</p>}
+          <h3>{isPolicy ? tr("Reglas del equipo", "Team rules") : tr("Tus reglas", "Your rules")}</h3>
+          {own.length === 0 && <p className="lz-hint" style={{ marginTop: 0 }}>{tr("Sin reglas propias. Escribe una en lenguaje llano.", "No rules of your own. Write one in plain language.")}</p>}
           {own.map((r, i) => (
             <div key={r.name} className="lz-rl" style={{ alignItems: "flex-start" }}>
               <div className="txt lz-form">
                 <label htmlFor={`lz-rule-${i}`} className="lz-sr">
-                  Regla {r.name}
+                  {tr("Regla ", "Rule ")}{r.name}
                 </label>
                 <textarea id={`lz-rule-${i}`} value={r.text} maxLength={MAX} rows={2} onChange={(e) => setRule(i, { text: e.target.value })} />
               </div>
               <div style={{ display: "grid", gap: 6, justifyItems: "end" }}>
-                <input type="checkbox" role="switch" className="lz-switch" aria-label={`Activar ${r.name}`} checked={r.enabled !== false} onChange={(e) => setRule(i, { enabled: e.target.checked })} />
+                <input type="checkbox" role="switch" className="lz-switch" aria-label={tr(`Activar ${r.name}`, `Turn on ${r.name}`)} checked={r.enabled !== false} onChange={(e) => setRule(i, { enabled: e.target.checked })} />
                 <button type="button" className="lz-link muted" onClick={() => setSettings((s) => ({ ...s, rules: (s.rules ?? []).filter((_, j) => j !== i) }))}>
-                  Quitar
+                  {tr("Quitar", "Remove")}
                 </button>
               </div>
             </div>
@@ -230,18 +231,18 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
             }}
           >
             <label htmlFor="lz-rule-new" className="lz-sr">
-              Nueva regla
+              {tr("Nueva regla", "New rule")}
             </label>
-            <input id="lz-rule-new" placeholder="Por ejemplo: «Explica a qué dominios llama una skill antes de proponerla»" value={newRule} maxLength={MAX} onChange={(e) => setNewRule(e.target.value)} />
+            <input id="lz-rule-new" placeholder={tr("Por ejemplo: «Explica a qué dominios llama una skill antes de proponerla»", "For example: “Explain which domains a skill calls before proposing it”")} value={newRule} maxLength={MAX} onChange={(e) => setNewRule(e.target.value)} />
             <button type="submit" className="lz-btn line" disabled={!newRule.trim()}>
-              Añadir
+              {tr("Añadir", "Add")}
             </button>
           </form>
         </section>
         <section>
-          <h3>Qué puede cambiar</h3>
+          <h3>{tr("Qué puede cambiar", "What it can change")}</h3>
           <p className="lz-hint" style={{ marginTop: 0 }}>
-            Propone y Reins valida cada cambio contra estos permisos, también al guardar.
+            {tr("Propone y Reins valida cada cambio contra estos permisos, también al guardar.", "It proposes and Reins checks every change against these permissions, also when saving.")}
           </p>
           {PERMISSIONS.map(({ key, label, fallback }) => {
             const isLocked = lockedIn(effective.permissions ?? {}, key);
@@ -251,7 +252,7 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
         </section>
         <section>
           <h3>
-            Garantías <span className="lz-muted">desactivarlas tiene riesgos</span>
+            {tr("Garantías ", "Safeguards ")}<span className="lz-muted">{tr("desactivarlas tiene riesgos", "turning them off carries risks")}</span>
           </h3>
           {GUARANTEES.map(({ key, label, risk }) => {
             const isLocked = lockedIn(effective.guarantees ?? {}, key);
@@ -262,10 +263,10 @@ export function RulesSheet({ target, targetName, effective, agents, onSaved, onC
       </div>
       <div className="lz-actions lz-sheet-foot">
         <button type="button" className="lz-btn primary" disabled={!layer || saving} onClick={save}>
-          {saving ? "Guardando…" : "Guardar reglas"}
+          {saving ? tr("Guardando…", "Saving…") : tr("Guardar reglas", "Save rules")}
         </button>
         <button type="button" className="lz-btn line" onClick={onClose}>
-          Cancelar
+          {tr("Cancelar", "Cancel")}
         </button>
       </div>
     </Sheet>

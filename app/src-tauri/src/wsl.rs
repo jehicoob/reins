@@ -20,6 +20,8 @@
 //! El módulo se compila en todas las plataformas para poder probarlo; la app solo lo activa
 //! en Windows ([`Bridge::system`]).
 
+use reins_core::i18n::pick;
+use reins_core::tr;
 use std::collections::HashMap;
 use std::ffi::{OsStr, OsString};
 use std::io::{ErrorKind, Write};
@@ -122,7 +124,10 @@ pub fn check_distro(name: &str) -> Result<(), String> {
     if valid {
         Ok(())
     } else {
-        Err(format!("nombre de distribución de WSL no válido: «{name}»"))
+        Err(tr!(
+            "nombre de distribución de WSL no válido: «{name}»",
+            "invalid WSL distribution name: “{name}”"
+        ))
     }
 }
 
@@ -267,25 +272,36 @@ impl Bridge {
             // tubería se rompe: el error útil es el del proceso, que se informa abajo.
             match stdin.write_all(input) {
                 Err(e) if e.kind() != ErrorKind::BrokenPipe => {
-                    return Err(format!("no se pudo escribir en wsl.exe: {e}"));
+                    return Err(tr!(
+                        "no se pudo escribir en wsl.exe: {e}",
+                        "could not write to wsl.exe: {e}"
+                    ));
                 }
                 _ => {}
             }
         }
-        child
-            .wait_with_output()
-            .map_err(|e| format!("wsl.exe terminó de forma inesperada: {e}"))
+        child.wait_with_output().map_err(|e| {
+            tr!(
+                "wsl.exe terminó de forma inesperada: {e}",
+                "wsl.exe ended unexpectedly: {e}"
+            )
+        })
     }
 
     /// Mensaje para un fallo al lanzar `wsl.exe`.
     fn spawn_error(&self, err: &std::io::Error) -> String {
         if err.kind() == ErrorKind::NotFound {
-            "WSL no está instalado: no se encuentra wsl.exe. Instálalo con «wsl --install» y \
-             vuelve a abrir Reins."
-                .to_string()
+            pick(
+                "WSL no está instalado: no se encuentra wsl.exe. Instálalo con «wsl --install» y \
+             vuelve a abrir Reins.",
+                "WSL is not installed: wsl.exe was not found. Install it with “wsl --install” \
+                 and open Reins again.",
+            )
+            .to_string()
         } else {
-            format!(
+            tr!(
                 "no se pudo lanzar {}: {err}",
+                "could not start {}: {err}",
                 Path::new(&self.program).display()
             )
         }
@@ -298,14 +314,20 @@ impl Bridge {
             decode(&output.stderr),
             decode(&output.stdout)
         ));
-        let code = output
-            .status
-            .code()
-            .map_or_else(|| "sin código".to_string(), |c| c.to_string());
+        let code = output.status.code().map_or_else(
+            || pick("sin código", "no code").to_string(),
+            |c| c.to_string(),
+        );
         if detail.is_empty() {
-            format!("{what} en {distro} falló (código {code})")
+            tr!(
+                "{what} en {distro} falló (código {code})",
+                "{what} in {distro} failed (code {code})"
+            )
         } else {
-            format!("{what} en {distro} falló (código {code}): {detail}")
+            tr!(
+                "{what} en {distro} falló (código {code}): {detail}",
+                "{what} in {distro} failed (code {code}): {detail}"
+            )
         }
     }
 
@@ -341,7 +363,7 @@ impl Bridge {
         );
         let output = self.run(command, &[])?;
         if !output.status.success() {
-            return Err(self.failed("Comprobar Reins", distro, &output));
+            return Err(self.failed(pick("Comprobar Reins", "Checking Reins"), distro, &output));
         }
         let text = decode(&output.stdout);
         let mut lines = text.lines().map(str::trim);
@@ -349,8 +371,9 @@ impl Bridge {
         let home = lines.next().unwrap_or_default().to_string();
         let version = lines.next().unwrap_or_default().to_string();
         if !home.starts_with('/') {
-            return Err(format!(
+            return Err(tr!(
                 "no se pudo leer la carpeta personal de {distro} (respuesta: «{}»)",
+                "could not read the home folder of {distro} (answer: “{}”)",
                 tail(&text)
             ));
         }
@@ -397,9 +420,11 @@ impl Bridge {
             return Ok((cli, false));
         }
         let target = linux_target(&probe.machine).ok_or_else(|| {
-            format!(
+            tr!(
                 "{distro} usa la arquitectura «{}», y Reins solo trae el CLI de Linux para x86_64 \
                  y aarch64",
+                "{distro} uses the architecture “{}”, and Reins only includes the Linux CLI \
+                 for x86_64 and aarch64",
                 probe.machine
             )
         })?;
@@ -409,10 +434,13 @@ impl Bridge {
             None => PathBuf::from("wsl").join(&name),
         };
         let bytes = std::fs::read(&binary).map_err(|_| {
-            format!(
+            tr!(
                 "falta el CLI de Linux ({name}) en los recursos de la app: {}. En desarrollo, \
                  compílalo para {target}-unknown-linux-musl y cópialo ahí, o indica su carpeta \
                  con {RESOURCES_OVERRIDE}.",
+                "the Linux CLI ({name}) is missing from the app's resources: {}. In development, \
+                 build it for {target}-unknown-linux-musl and copy it there, or set its folder \
+                 with {RESOURCES_OVERRIDE}.",
                 binary.display()
             )
         })?;
@@ -422,13 +450,15 @@ impl Bridge {
         );
         let output = self.run(command, &bytes)?;
         if !output.status.success() {
-            return Err(self.failed("Instalar Reins", distro, &output));
+            return Err(self.failed(pick("Instalar Reins", "Installing Reins"), distro, &output));
         }
         let after = self.probe(distro)?;
         if after.version != expected {
-            return Err(format!(
+            return Err(tr!(
                 "tras copiar el CLI en {distro}, «reins --version» respondió «{}» y se esperaba \
                  «{expected}»",
+                "after copying the CLI to {distro}, “reins --version” answered “{}” and \
+                 “{expected}” was expected",
                 after.version
             ));
         }
@@ -441,7 +471,7 @@ impl Bridge {
         lock(&self.prepared)
             .get(distro)
             .cloned()
-            .ok_or_else(|| format!("{distro} no está preparada"))
+            .ok_or_else(|| tr!("{distro} no está preparada", "{distro} is not prepared"))
     }
 
     /// Ejecuta `command` del despachador en la distribución con `reins --login-env rpc`.
@@ -474,7 +504,12 @@ impl Bridge {
         }
         let output = child.wait_with_output();
         lock(&self.running).remove(&id);
-        let output = output.map_err(|e| format!("wsl.exe terminó de forma inesperada: {e}"))?;
+        let output = output.map_err(|e| {
+            tr!(
+                "wsl.exe terminó de forma inesperada: {e}",
+                "wsl.exe ended unexpectedly: {e}"
+            )
+        })?;
         let reply = decode(&output.stdout);
         let parsed = reply
             .lines()
@@ -491,7 +526,7 @@ impl Bridge {
                 .to_string()),
             _ => {
                 lock(&self.prepared).remove(distro);
-                Err(self.failed(&format!("«{command}»"), distro, &output))
+                Err(self.failed(&tr!("«{command}»", "“{command}”"), distro, &output))
             }
         }
     }
@@ -526,9 +561,14 @@ impl Bridge {
         let output = self.run(command, &[])?;
         let translated = decode(&output.stdout).trim().to_string();
         if !output.status.success() || translated.is_empty() {
-            return Err(format!(
+            return Err(tr!(
                 "{} (¿está montada la unidad en /mnt?)",
-                self.failed(&format!("Traducir «{path}»"), distro, &output)
+                "{} (is the drive mounted in /mnt?)",
+                self.failed(
+                    &tr!("Traducir «{path}»", "Translating “{path}”"),
+                    distro,
+                    &output
+                )
             ));
         }
         Ok(translated)
@@ -552,12 +592,17 @@ impl Bridge {
         );
         let output = self.run(command, &[])?;
         if !output.status.success() {
-            return Err(self.failed("Detectar los clientes", distro, &output));
+            return Err(self.failed(
+                pick("Detectar los clientes", "Detecting the clients"),
+                distro,
+                &output,
+            ));
         }
         match serde_json::from_slice::<Value>(&output.stdout) {
             Ok(Value::Array(list)) => Ok(list),
-            _ => Err(format!(
+            _ => Err(tr!(
                 "la detección en {distro} devolvió una respuesta ilegible: {}",
+                "detection in {distro} returned an unreadable answer: {}",
                 tail(&decode(&output.stdout))
             )),
         }

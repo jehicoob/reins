@@ -28,6 +28,7 @@ la parte correspondiente.
 | `22-distribucion-y-actualizaciones.md` | ¿Cómo se publica Reins y cómo se actualiza la app? | implementado (0.7) |
 | `23-importacion-segura.md` | ¿Cómo se importa sin perder nada en silencio, se recuerdan las decisiones y se actualiza lo importado? | implementado (0.8) |
 | `24-resolucion-de-problemas.md` | ¿Qué se ofrece ante cada problema, cuándo interviene un agente y cómo se sabe que quedó resuelto? | implementado (0.8) |
+| `25-idioma-y-tamano.md` | ¿En qué idioma hablan la app, el CLI y lo que Reins escribe, y cómo se ajusta el tamaño de la interfaz? | implementado (0.8) |
 
 ## Plan de versiones
 

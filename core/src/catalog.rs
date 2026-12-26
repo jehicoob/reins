@@ -5,6 +5,7 @@
 //! (`corporate/<id>/catalog/`). Un catálogo solo almacena: lo que se instala lo decide la
 //! composición de cada perfil. Ninguna pieza apunta fuera de `$REINS_HOME`.
 
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -303,8 +304,10 @@ impl Catalog {
             if dir_hash(&target)? == dir_hash(source)? {
                 return Ok(target);
             }
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "ya hay otra skill «{name}» en el catálogo con un contenido distinto ({})",
+                "there is already another skill “{name}” in the catalog with different content \
+                 ({})",
                 source.display()
             )));
         }
@@ -394,8 +397,13 @@ impl Catalog {
 
 /// Lee un TOML como tabla.
 fn read_table(file: &Path) -> Result<toml::Table> {
-    let text = read_optional(file)?
-        .ok_or_else(|| Error::Refused(format!("falta la pieza {}", file.display())))?;
+    let text = read_optional(file)?.ok_or_else(|| {
+        Error::Refused(tr!(
+            "falta la pieza {}",
+            "the piece {} is missing",
+            file.display()
+        ))
+    })?;
     toml::from_str(&text).map_err(|e| Error::parse(file, e.to_string()))
 }
 

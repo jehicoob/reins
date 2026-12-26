@@ -3,6 +3,7 @@
 //! Los ajustes de seguridad del usuario se combinan con los de la política corporativa:
 //! cada campo que define la política gana y queda bloqueado para el usuario.
 
+use crate::tr;
 use serde::{Deserialize, Serialize};
 
 use crate::error::{Error, Result};
@@ -23,6 +24,8 @@ pub struct Settings {
     /// Archivo donde se guardan los valores de las variables de entorno (por defecto,
     /// `$REINS_HOME/env`). Puede ser un `.env` que ya cargue tu shell.
     pub env_file: Option<std::path::PathBuf>,
+    /// Idioma de los mensajes; ausente, el del sistema.
+    pub language: Option<crate::i18n::Lang>,
     /// Ajustes de seguridad del usuario.
     #[serde(default, skip_serializing_if = "SecurityPolicy::is_empty")]
     pub security: SecurityPolicy,
@@ -145,8 +148,9 @@ pub fn update_security(
         .filter(|field| field_differs(field, previous, &new))
         .collect();
     if !changed_locked.is_empty() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "la política corporativa fija estos ajustes: {}",
+            "the corporate policy sets these settings: {}",
             changed_locked
                 .iter()
                 .map(|s| s.as_str())

@@ -45,15 +45,19 @@ import { Profiles } from "./views/Profiles";
 import { Settings } from "./views/Settings";
 import { Variables } from "./views/Variables";
 import { UpdateNotice, useUpdater } from "./Updater";
+import { tr } from "./i18n";
+import { Appearance } from "./views/Appearance";
+import type { ThemePref } from "./views/Appearance";
+import { windowLanguage } from "./window";
 
 /** Vistas a las que se puede ir desde las vistas alojadas (compatibilidad con `Summary`). */
 /** Tipo de pieza en «Ir a…», en lenguaje de la interfaz. */
 const KIND_HINT: Record<string, string> = {
-  main: "Agente principal",
-  instructions: "Instrucciones",
-  agent: "Subagente",
+  main: tr("Agente principal", "Main agent"),
+  instructions: tr("Instrucciones", "Instructions"),
+  agent: tr("Subagente", "Subagent"),
   mcp: "MCP",
-  group: "Grupo",
+  group: tr("Grupo", "Group"),
   skill: "Skill",
   hook: "Hook",
   plugin: "Plugin",
@@ -63,7 +67,6 @@ export type View = "overview" | "profiles" | "editor" | "library" | "variables" 
 
 type Panel = "piece" | "assistant" | "apply" | "files" | "compare" | null;
 type SheetId = "profiles" | "editor" | "library" | "variables" | "adopt" | "settings" | "health" | "history" | "rules" | "command" | null;
-type ThemePref = "system" | "light" | "dark";
 
 /** Lee y guarda preferencias; si el almacenamiento falla, sigue sin ellas. Son del entorno
  * actual (spec 21), salvo el tema, que es de la ventana. */
@@ -85,6 +88,8 @@ function savePref(key: string, value: unknown) {
 }
 
 const NARROW = 1100;
+/** Por debajo, el filtro de clientes pasa debajo de la barra (lienzo.css). */
+const COMPACT = 720;
 const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 interface AppProps {
@@ -108,8 +113,8 @@ function elsewhereText(list: ElsewhereClient[]): string {
   return [...byEnv.values()]
     .map((group) => {
       const names = group.map((c) => providerName[c.provider]);
-      const verb = names.length > 1 ? "están" : "está";
-      return `${names.join(" y ")} ${verb} en WSL (${shortLabel(group[0].env)})`;
+      const verb = names.length > 1 ? tr("están", "are") : tr("está", "is");
+      return tr(`${names.join(" y ")} ${verb} en WSL (${shortLabel(group[0].env)})`, `${names.join(" and ")} ${verb} in WSL (${shortLabel(group[0].env)})`);
     })
     .join("; ");
 }
@@ -188,7 +193,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
 
   const activeId = profiles.find((p) => p.active)?.id ?? status?.active_profile?.[0] ?? null;
   const target = scope === "policy" ? POLICY_ID : activeId;
-  const targetName = scope === "policy" ? `${status?.policy ?? "Política"}${policyVersion ? ` v${policyVersion}` : ""}` : status?.active_profile?.[1] ?? "Sin perfil";
+  const targetName = scope === "policy" ? `${status?.policy ?? tr("Política", "Policy")}${policyVersion ? ` v${policyVersion}` : ""}` : status?.active_profile?.[1] ?? tr("Sin perfil", "No profile");
   const agents: Provider[] = useMemo(() => (status ? status.detections.filter((d) => d.binary !== null).map((d) => d.provider) : []), [status]);
   // Agente fijado por la política: no se cambia por otro aunque falte (spec 24, 7).
   const assistantAgent = status?.effective.assistant?.agent ?? null;
@@ -197,9 +202,9 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
     status === null
       ? null
       : agents.length === 0
-        ? "El asistente necesita Claude Code o Codex instalado."
+        ? tr("El asistente necesita Claude Code o Codex instalado.", "The assistant needs Claude Code or Codex installed.")
         : lockedAgent && !agents.includes(lockedAgent)
-          ? `La política fija ${providerName[lockedAgent]} y no está instalado.`
+          ? tr(`La política fija ${providerName[lockedAgent]} y no está instalado.`, `The policy requires ${providerName[lockedAgent]}, which is not installed.`)
           : null;
   const probes = useMemo(() => Object.values(verify), [verify]);
   const narrow = width < NARROW;
@@ -340,22 +345,22 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
     const count = (kind: string) => got.filter((n) => n.kind === kind).length;
     const events = new Set(got.flatMap((n) => (n.data.kind === "hook" ? [n.data.hook.event] : n.data.kind === "foreign-hook" ? [n.data.event] : [])));
     const parts = [
-      `${count("agent")} ${count("agent") === 1 ? "subagente" : "subagentes"}`,
+      tr(`${count("agent")} ${count("agent") === 1 ? "subagente" : "subagentes"}`, `${count("agent")} ${count("agent") === 1 ? "subagent" : "subagents"}`),
       `${count("mcp")} MCP`,
       `${count("skill")} skills`,
     ];
     if (count("plugin")) parts.push(`${count("plugin")} plugins`);
-    const received = `${parts.join(", ")} y hooks en ${events.size} ${events.size === 1 ? "evento" : "eventos"}`;
+    const received = tr(`${parts.join(", ")} y hooks en ${events.size} ${events.size === 1 ? "evento" : "eventos"}`, `${parts.join(", ")} and hooks on ${events.size} ${events.size === 1 ? "event" : "events"}`);
     // Fuera de Reins: piezas instaladas sin pasar por Reins y eventos con hooks ajenos.
     const foreign = (kind: string) => got.filter((n) => n.foreign && n.kind === kind).length;
     const out = [
-      foreign("agent") && `${foreign("agent")} ${foreign("agent") === 1 ? "subagente" : "subagentes"}`,
+      foreign("agent") && tr(`${foreign("agent")} ${foreign("agent") === 1 ? "subagente" : "subagentes"}`, `${foreign("agent")} ${foreign("agent") === 1 ? "subagent" : "subagents"}`),
       foreign("mcp") && `${foreign("mcp")} MCP`,
       foreign("skill") && `${foreign("skill")} ${foreign("skill") === 1 ? "skill" : "skills"}`,
-      foreign("foreign-hook") && `hooks en ${foreign("foreign-hook")} ${foreign("foreign-hook") === 1 ? "evento" : "eventos"}`,
+      foreign("foreign-hook") && tr(`hooks en ${foreign("foreign-hook")} ${foreign("foreign-hook") === 1 ? "evento" : "eventos"}`, `hooks on ${foreign("foreign-hook")} ${foreign("foreign-hook") === 1 ? "event" : "events"}`),
     ].filter(Boolean) as string[];
-    const outText = out.length ? ` Fuera de Reins: ${out.length > 1 ? `${out.slice(0, -1).join(", ")} y ${out[out.length - 1]}` : out[0]}.` : "";
-    return `${providerName[filter]} recibe ${received}.${outText}`;
+    const outText = out.length ? tr(` Fuera de Reins: ${out.length > 1 ? `${out.slice(0, -1).join(", ")} y ${out[out.length - 1]}` : out[0]}.`, ` Outside Reins: ${out.length > 1 ? `${out.slice(0, -1).join(", ")} and ${out[out.length - 1]}` : out[0]}.`) : "";
+    return tr(`${providerName[filter]} recibe ${received}.${outText}`, `${providerName[filter]} receives ${received}.${outText}`);
   }, [model, filter]);
   // Sitio para la barra del asistente: centrada, sin pisar el grupo de zoom de la derecha,
   // cuyo ancho cambia («Ordenar» aparece si hay posiciones guardadas).
@@ -403,7 +408,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const persist = useCallback(
     (next: Positions) => {
       if (!target) return;
-      api.saveCanvas(target, { version: 1, nodes: next }).catch((err) => setToast(`No se guardó la posición: ${errorText(err)}`));
+      api.saveCanvas(target, { version: 1, nodes: next }).catch((err) => setToast(tr(`No se guardó la posición: ${errorText(err)}`, `The position was not saved: ${errorText(err)}`)));
     },
     [target],
   );
@@ -429,7 +434,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const region = useCallback((): Box => {
     const W = window.innerWidth;
     const H = window.innerHeight - 48;
-    const R: Box = { l: 0, t: 0, r: W, b: H - 92 };
+    const R: Box = { l: 0, t: W < COMPACT ? 52 : 0, r: W, b: H - 92 };
     if (panel === "apply") {
       if (narrow) R.b = H - Math.min(H * 0.5, 420) - 24;
       else R.r = W - 400 - 24;
@@ -601,9 +606,9 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           refresh();
           // En la política, una pieza personal se copia al catálogo del corporativo.
           const copied = target === POLICY_ID && !piece.corporate;
-          showToast(copied ? `«${piece.name}» copiado al catálogo corporativo y añadido al agente principal.` : `«${piece.name}» añadido al agente principal.`, {
-            label: "Pedir al asistente que ajuste las instrucciones",
-            run: () => openAssistant({ draft: `Acabo de añadir ${piece.kind === "instructions" ? "las instrucciones" : piece.kind === "skill" ? "la skill" : piece.kind === "mcp" ? "el MCP" : "el hook"} «${piece.name}» al agente principal. Revisa si las instrucciones del orquestador de esta capa deben mencionarlo o ajustarse, sin duplicar lo que ya dicen, y propón el cambio mínimo.` }),
+          showToast(copied ? tr(`«${piece.name}» copiado al catálogo corporativo y añadido al agente principal.`, `“${piece.name}” copied to the corporate catalog and added to the main agent.`) : tr(`«${piece.name}» añadido al agente principal.`, `“${piece.name}” added to the main agent.`), {
+            label: tr("Pedir al asistente que ajuste las instrucciones", "Ask the assistant to adjust the instructions"),
+            run: () => openAssistant({ draft: tr(`Acabo de añadir ${piece.kind === "instructions" ? "las instrucciones" : piece.kind === "skill" ? "la skill" : piece.kind === "mcp" ? "el MCP" : "el hook"} «${piece.name}» al agente principal. Revisa si las instrucciones del orquestador de esta capa deben mencionarlo o ajustarse, sin duplicar lo que ya dicen, y propón el cambio mínimo.`, `I just added ${piece.kind === "instructions" ? "the instructions" : piece.kind === "skill" ? "the skill" : piece.kind === "mcp" ? "the MCP" : "the hook"} “${piece.name}” to the main agent. Check whether this layer's orchestrator instructions should mention it or be adjusted, without repeating what they already say, and propose the smallest change.`) }),
           });
         } catch (err) {
           showToast(errorText(err));
@@ -611,7 +616,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         return;
       }
       if (!nodeId.startsWith("agent:")) {
-        showToast("Suelta la pieza sobre el agente principal o sobre un subagente.");
+        showToast(tr("Suelta la pieza sobre el agente principal o sobre un subagente.", "Drop the piece on the main agent or on a subagent."));
         return;
       }
       // Solo se conectan piezas a subagentes de lo que se está editando: en la política, los
@@ -620,8 +625,8 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       if (node && !editableHere(node.origin)) {
         showToast(
           scope === "policy"
-            ? `«${node.name}» es de tu perfil personal. Cambia a él para conectarle piezas.`
-            : `«${node.name}» viene de la política corporativa. Cambia a ella para conectarle piezas.`,
+            ? tr(`«${node.name}» es de tu perfil personal. Cambia a él para conectarle piezas.`, `“${node.name}” belongs to your personal profile. Switch to it to connect pieces.`)
+            : tr(`«${node.name}» viene de la política corporativa. Cambia a ella para conectarle piezas.`, `“${node.name}” comes from the corporate policy. Switch to it to connect pieces.`),
         );
         return;
       }
@@ -650,16 +655,16 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const unsafeNow = useRef({ applying: false, agent: false });
   unsafeNow.current = { applying, agent: phase.phase === "running" || probe?.phase === "running" };
   const updateBlocker = useCallback((): string | null => {
-    if (unsafeNow.current.applying) return "Se están aplicando cambios: espera a que termine para actualizar.";
-    if (pieceDirty.current) return "Hay cambios sin guardar en una pieza: guárdalos o descártalos para actualizar.";
-    if (unsafeNow.current.agent) return "Hay un agente en marcha: espera a que termine o cancélalo para actualizar.";
+    if (unsafeNow.current.applying) return tr("Se están aplicando cambios: espera a que termine para actualizar.", "Changes are being applied: wait until that finishes to update.");
+    if (pieceDirty.current) return tr("Hay cambios sin guardar en una pieza: guárdalos o descártalos para actualizar.", "A piece has unsaved changes: save or discard them to update.");
+    if (unsafeNow.current.agent) return tr("Hay un agente en marcha: espera a que termine o cancélalo para actualizar.", "An agent is running: wait until it finishes or cancel it to update.");
     return null;
   }, []);
   const checkUpdates = useCallback(async () => {
     const result = await updater.checkNow();
     if (result.kind === "available") updater.setOpen(true);
-    else if (result.kind === "current") showToast(result.version ? `Estás al día: Reins ${result.version} es la última versión.` : "Estás al día.");
-    else showToast(`No se pudo buscar actualizaciones. ${result.message}`, { label: "Reintentar", run: () => void checkUpdates() });
+    else if (result.kind === "current") showToast(result.version ? tr(`Estás al día: Reins ${result.version} es la última versión.`, `You're up to date: Reins ${result.version} is the latest version.`) : tr("Estás al día.", "You're up to date."));
+    else showToast(tr(`No se pudo buscar actualizaciones. ${result.message}`, `Could not check for updates. ${result.message}`), { label: tr("Reintentar", "Try again"), run: () => void checkUpdates() });
   }, [updater, showToast]);
 
   const onPhase = useCallback((p: AssistantPhase, agent: Provider | null, startedAt: number | null) => setPhase({ phase: p, agent, startedAt }), []);
@@ -749,7 +754,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       case "keep_disk":
         setSheet(null);
         openPiece(action.subject, {
-          incoming: { patches: [], body: null, disk: action.provider, note: `Traído de ${providerName[action.provider]}, sin guardar. Al guardar la pieza, el cambio pasa a ser la versión de Reins.` },
+          incoming: { patches: [], body: null, disk: action.provider, note: tr(`Traído de ${providerName[action.provider]}, sin guardar. Al guardar la pieza, el cambio pasa a ser la versión de Reins.`, `Brought in from ${providerName[action.provider]}, not saved. Once you save the piece, the change becomes Reins' version.`) },
         });
         return;
       case "adopt":
@@ -760,18 +765,18 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         if (target)
           void done(
             api.editComposition(target, { op: "set_providers", kind: action.piece, name: action.name, providers: action.providers }),
-            `«${action.name}» se instala solo en ${action.providers.map((p) => providerName[p]).join(" y ")}.`,
+            tr(`«${action.name}» se instala solo en ${action.providers.map((p) => providerName[p]).join(" y ")}.`, `“${action.name}” is installed only in ${action.providers.map((p) => providerName[p]).join(" and ")}.`),
           );
         return;
       case "remove_from_profile":
-        if (target) void done(api.removeFromProfile(target, action.piece, action.name), `«${action.name}» quitado del perfil. Sigue en el catálogo si estaba.`);
+        if (target) void done(api.removeFromProfile(target, action.piece, action.name), tr(`«${action.name}» quitado del perfil. Sigue en el catálogo si estaba.`, `“${action.name}” removed from the profile. It stays in the catalog if it was there.`));
         return;
       case "remove_reference":
-        if (target) void done(api.setInstructionsFile(target, null), "El perfil ya no usa ese archivo.");
+        if (target) void done(api.setInstructionsFile(target, null), tr("El perfil ya no usa ese archivo.", "The profile no longer uses that file."));
         return;
       case "choose_file":
         void openFile({ multiple: false, directory: false, filters: [{ name: "Markdown", extensions: ["md"] }] }).then((file) => {
-          if (file && target) void done(api.setInstructionsFile(target, file), "Archivo de instrucciones cambiado.");
+          if (file && target) void done(api.setInstructionsFile(target, file), tr("Archivo de instrucciones cambiado.", "Instructions file changed."));
         });
         return;
       case "reveal":
@@ -789,13 +794,13 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         return;
       case "check_again":
         refresh();
-        showToast("Comprobando de nuevo…");
+        showToast(tr("Comprobando de nuevo…", "Checking again…"));
         return;
       case "copy_command":
         navigator.clipboard
           .writeText(action.command)
-          .then(() => showToast("Orden copiada. Pégala en Claude Code."))
-          .catch(() => showToast(`No se pudo copiar. La orden es: ${action.command}`));
+          .then(() => showToast(tr("Orden copiada. Pégala en Claude Code.", "Command copied. Paste it in Claude Code.")))
+          .catch(() => showToast(tr(`No se pudo copiar. La orden es: ${action.command}`, `Could not copy. The command is: ${action.command}`)));
         return;
       case "open_docs":
         api.openDocs(action.url).catch((err) => showToast(errorText(err)));
@@ -808,7 +813,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         openPanel("apply");
         return;
       case "probe":
-        showToast(`Probando con ${providerName[action.provider]}…`);
+        showToast(tr(`Probando con ${providerName[action.provider]}…`, `Testing with ${providerName[action.provider]}…`));
         void runProbe([action.provider]);
     }
   };
@@ -842,7 +847,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       const problem = problems?.find((p) => p.id.endsWith(`:${op.id}`));
       const id = nodeForOp(op);
       const node = id ? model?.nodes[id] : undefined;
-      if (problem) resolveProblem(problem, { do: "compare", op: op.id, label: "Comparar" }, node ? { label: node.name, id: node.id } : undefined);
+      if (problem) resolveProblem(problem, { do: "compare", op: op.id, label: tr("Comparar", "Compare") }, node ? { label: node.name, id: node.id } : undefined);
     },
     resolve: (problem, action, from) => resolveProblem(problem, action, from),
     changed: (message) => {
@@ -924,7 +929,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
 
   // ---------- menús
   const profileItems: MenuItem[] = [
-    { kind: "heading", label: "Perfiles" },
+    { kind: "heading", label: tr("Perfiles", "Profiles") },
     ...profiles.map(
       (p): MenuItem => ({
         kind: "radio",
@@ -942,17 +947,17 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           }),
       }),
     ),
-    ...(profiles.length === 0 ? [{ kind: "item", label: "Crear un perfil…", run: () => openSheet("profiles") } as MenuItem] : []),
+    ...(profiles.length === 0 ? [{ kind: "item", label: tr("Crear un perfil…", "Create a profile…"), run: () => openSheet("profiles") } as MenuItem] : []),
     ...(status?.policy
-      ? [{ kind: "separator" } as MenuItem, { kind: "radio", label: `${status.policy}${policyVersion ? ` · v${policyVersion}` : ""}`, hint: "política", checked: scope === "policy", run: () => guard(() => setScope("policy")) } as MenuItem]
+      ? [{ kind: "separator" } as MenuItem, { kind: "radio", label: `${status.policy}${policyVersion ? ` · v${policyVersion}` : ""}`, hint: tr("política", "policy"), checked: scope === "policy", run: () => guard(() => setScope("policy")) } as MenuItem]
       : []),
     { kind: "separator" },
-    { kind: "item", label: "Ajustes del perfil", disabled: !target, run: () => openSettings() },
-    { kind: "item", label: "Gestionar perfiles…", run: () => openSheet("profiles") },
+    { kind: "item", label: tr("Ajustes del perfil", "Profile settings"), disabled: !target, run: () => openSettings() },
+    { kind: "item", label: tr("Gestionar perfiles…", "Manage profiles…"), run: () => openSheet("profiles") },
   ];
   const activeCorporate = corporates.find((c) => c.active) ?? null;
   const corporateItems: MenuItem[] = [
-    { kind: "heading", label: "Corporativo activo" },
+    { kind: "heading", label: tr("Corporativo activo", "Active corporate profile") },
     ...corporates.map(
       (c): MenuItem => ({
         kind: "radio",
@@ -971,7 +976,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
     ),
     {
       kind: "radio",
-      label: "Ninguno",
+      label: tr("Ninguno", "None"),
       checked: !activeCorporate,
       run: async () => {
         try {
@@ -984,59 +989,59 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       },
     },
     { kind: "separator" },
-    { kind: "item", label: "Editar el corporativo", disabled: !activeCorporate, run: () => guard(() => setScope("policy")) },
-    { kind: "item", label: "Gestionar perfiles y corporativos…", run: () => openSheet("profiles") },
+    { kind: "item", label: tr("Editar el corporativo", "Edit the corporate profile"), disabled: !activeCorporate, run: () => guard(() => setScope("policy")) },
+    { kind: "item", label: tr("Gestionar perfiles y corporativos…", "Manage profiles and corporate profiles…"), run: () => openSheet("profiles") },
   ];
   const moreItems: MenuItem[] = [
     {
       kind: "item",
-      label: "Archivos",
+      label: tr("Archivos", "Files"),
       run: () => {
         setDrawer({ kind: "generated", node: null });
         openPanel("files");
       },
     },
-    { kind: "item", label: "Ajustes del perfil", disabled: !target, run: () => openSettings() },
-    { kind: "item", label: "Biblioteca", hint: status?.library.quarantine ? `${status.library.quarantine} en cuarentena` : undefined, run: () => openSheet("library") },
-    { kind: "item", label: "Variables", hint: status?.env.missing.length ? `${status.env.missing.length} faltan` : undefined, run: () => openSheet("variables") },
-    { kind: "item", label: "Adopción", run: () => openSheet("adopt") },
-    { kind: "item", label: "Historial", run: () => openSheet("history") },
-    { kind: "item", label: "Reglas del asistente", disabled: !target, run: () => openSheet("rules") },
-    { kind: "item", label: "Clientes y avisos", run: () => openSheet("health") },
-    { kind: "item", label: "Ajustes", hint: "⌘,", run: () => openSheet("settings") },
-    { kind: "item", label: "Buscar actualizaciones", disabled: updater.state.kind === "checking", run: () => void checkUpdates() },
+    { kind: "item", label: tr("Ajustes del perfil", "Profile settings"), disabled: !target, run: () => openSettings() },
+    { kind: "item", label: tr("Biblioteca", "Library"), hint: status?.library.quarantine ? tr(`${status.library.quarantine} en cuarentena`, `${status.library.quarantine} in quarantine`) : undefined, run: () => openSheet("library") },
+    { kind: "item", label: "Variables", hint: status?.env.missing.length ? tr(`${status.env.missing.length} faltan`, `${status.env.missing.length} missing`) : undefined, run: () => openSheet("variables") },
+    { kind: "item", label: tr("Adopción", "Adoption"), run: () => openSheet("adopt") },
+    { kind: "item", label: tr("Historial", "History"), run: () => openSheet("history") },
+    { kind: "item", label: tr("Reglas del asistente", "Assistant rules"), disabled: !target, run: () => openSheet("rules") },
+    { kind: "item", label: tr("Clientes y avisos", "Clients and warnings"), run: () => openSheet("health") },
+    { kind: "item", label: tr("Ajustes", "Settings"), hint: "⌘,", run: () => openSheet("settings") },
+    { kind: "item", label: tr("Buscar actualizaciones", "Check for updates"), disabled: updater.state.kind === "checking", run: () => void checkUpdates() },
     { kind: "separator" },
-    { kind: "checkbox", label: "Capas", hint: "C", checked: layers, run: () => setLayers((v) => !v) },
-    { kind: "checkbox", label: "Ver como lista", hint: "L", checked: listMode, run: () => setListMode((v) => !v) },
-    { kind: "item", label: "Ordenar", hint: "O", run: orderLayout },
+    { kind: "checkbox", label: tr("Capas", "Layers"), hint: "C", checked: layers, run: () => setLayers((v) => !v) },
+    { kind: "checkbox", label: tr("Ver como lista", "View as list"), hint: "L", checked: listMode, run: () => setListMode((v) => !v) },
+    { kind: "item", label: tr("Ordenar", "Arrange"), hint: "O", run: orderLayout },
   ];
 
   const commands: Command[] = [
-    ...(model ? model.order.filter((id) => model.nodes[id].kind !== "foreign-hook").map((id): Command => ({ group: "Piezas", label: model.nodes[id].name, hint: KIND_HINT[model.nodes[id].kind] ?? "", run: () => select(id) })) : []),
-    { group: "Pantallas", label: "Biblioteca", run: () => openSheet("library") },
-    { group: "Pantallas", label: "Variables", run: () => openSheet("variables") },
-    { group: "Pantallas", label: "Perfiles y política", run: () => openSheet("profiles") },
-    { group: "Pantallas", label: "Ajustes del perfil", hint: "Editor del perfil", run: () => openSettings() },
-    { group: "Pantallas", label: "Reglas del asistente", run: () => openSheet("rules") },
-    { group: "Pantallas", label: "Historial", run: () => openSheet("history") },
-    { group: "Pantallas", label: "Clientes y avisos", run: () => openSheet("health") },
-    { group: "Pantallas", label: "Adopción", run: () => openSheet("adopt") },
-    { group: "Pantallas", label: "Ajustes", hint: "⌘,", run: () => openSheet("settings") },
-    { group: "Acciones", label: "Revisar y aplicar cambios", run: () => openPanel("apply") },
-    { group: "Acciones", label: "Buscar actualizaciones", run: () => void checkUpdates() },
+    ...(model ? model.order.filter((id) => model.nodes[id].kind !== "foreign-hook").map((id): Command => ({ group: "pieces", label: model.nodes[id].name, hint: KIND_HINT[model.nodes[id].kind] ?? "", run: () => select(id) })) : []),
+    { group: "screens", label: tr("Biblioteca", "Library"), run: () => openSheet("library") },
+    { group: "screens", label: "Variables", run: () => openSheet("variables") },
+    { group: "screens", label: tr("Perfiles y política", "Profiles and policy"), run: () => openSheet("profiles") },
+    { group: "screens", label: tr("Ajustes del perfil", "Profile settings"), hint: tr("Editor del perfil", "Profile editor"), run: () => openSettings() },
+    { group: "screens", label: tr("Reglas del asistente", "Assistant rules"), run: () => openSheet("rules") },
+    { group: "screens", label: tr("Historial", "History"), run: () => openSheet("history") },
+    { group: "screens", label: tr("Clientes y avisos", "Clients and warnings"), run: () => openSheet("health") },
+    { group: "screens", label: tr("Adopción", "Adoption"), run: () => openSheet("adopt") },
+    { group: "screens", label: tr("Ajustes", "Settings"), hint: "⌘,", run: () => openSheet("settings") },
+    { group: "actions", label: tr("Revisar y aplicar cambios", "Review and apply changes"), run: () => openPanel("apply") },
+    { group: "actions", label: tr("Buscar actualizaciones", "Check for updates"), run: () => void checkUpdates() },
     {
-      group: "Acciones",
-      label: "Archivos que escribe Reins",
+      group: "actions",
+      label: tr("Archivos que escribe Reins", "Files Reins writes"),
       run: () => {
         setDrawer({ kind: "generated", node: null });
         openPanel("files");
       },
     },
-    ...agents.map((p): Command => ({ group: "Acciones", label: `Probar con ${providerName[p]}`, run: () => runProbe([p]) })),
-    { group: "Acciones", label: "Volver a detectar los clientes", run: refresh },
-    { group: "Acciones", label: "Ordenar el lienzo", hint: "O", run: orderLayout },
-    { group: "Acciones", label: layers ? "Ocultar capas" : "Ver capas", hint: "C", run: () => setLayers((v) => !v) },
-    { group: "Acciones", label: listMode ? "Ver como lienzo" : "Ver como lista", hint: "L", run: () => setListMode((v) => !v) },
+    ...agents.map((p): Command => ({ group: "actions", label: tr(`Probar con ${providerName[p]}`, `Test with ${providerName[p]}`), run: () => runProbe([p]) })),
+    { group: "actions", label: tr("Volver a detectar los clientes", "Detect clients again"), run: refresh },
+    { group: "actions", label: tr("Ordenar el lienzo", "Arrange the canvas"), hint: "O", run: orderLayout },
+    { group: "actions", label: layers ? tr("Ocultar capas", "Hide layers") : tr("Ver capas", "Show layers"), hint: "C", run: () => setLayers((v) => !v) },
+    { group: "actions", label: listMode ? tr("Ver como lienzo", "View as canvas") : tr("Ver como lista", "View as list"), hint: "L", run: () => setListMode((v) => !v) },
   ];
 
   // ---------- cálculos de la barra superior
@@ -1089,9 +1094,9 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
   const back = (() => {
     if (inspect?.type !== "piece" || !inspect.from) return null;
     const from = inspect.from;
-    if (from.kind === "settings") return { label: "Ajustes del perfil", run: () => openSettings(from.tab) };
-    if (from.kind === "assistant") return { label: "Asistente", run: () => openPanel("assistant") };
-    if (from.kind === "apply") return { label: "Aplicar", run: () => openPanel("apply") };
+    if (from.kind === "settings") return { label: tr("Ajustes del perfil", "Profile settings"), run: () => openSettings(from.tab) };
+    if (from.kind === "assistant") return { label: tr("Asistente", "Assistant"), run: () => openPanel("assistant") };
+    if (from.kind === "apply") return { label: tr("Aplicar", "Apply"), run: () => openPanel("apply") };
     return { label: from.label, run: () => openPiece(from.id) };
   })();
   const pieceEnv: PieceEnv | null =
@@ -1147,25 +1152,25 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           <button type="button" className="lz-btn" aria-haspopup="menu" aria-expanded={menu?.kind === "profile"} onClick={(e) => setMenu(menu?.kind === "profile" ? null : { kind: "profile", anchor: e.currentTarget })}>
             {scope === "policy" ? (
               <>
-                <span className="lz-name">{status?.policy ?? "Política"}</span>
+                <span className="lz-name">{status?.policy ?? tr("Política", "Policy")}</span>
                 {policyVersion && <span className="lz-ver">v{policyVersion}</span>}
               </>
             ) : (
-              <span className="lz-name">{status?.active_profile?.[1] ?? "Sin perfil"}</span>
+              <span className="lz-name">{status?.active_profile?.[1] ?? tr("Sin perfil", "No profile")}</span>
             )}
             <Icon name="chev" />
           </button>
-          <button type="button" className="lz-btn" aria-haspopup="menu" aria-expanded={menu?.kind === "corporate"} aria-label="Corporativo activo" onClick={(e) => setMenu(menu?.kind === "corporate" ? null : { kind: "corporate", anchor: e.currentTarget })}>
-            <span className="lz-muted">+</span> <span className="lz-name">{activeCorporate ? activeCorporate.name : "Sin corporativo"}</span>
+          <button type="button" className="lz-btn" aria-haspopup="menu" aria-expanded={menu?.kind === "corporate"} aria-label={tr("Corporativo activo", "Active corporate profile")} onClick={(e) => setMenu(menu?.kind === "corporate" ? null : { kind: "corporate", anchor: e.currentTarget })}>
+            <span className="lz-muted">+</span> <span className="lz-name">{activeCorporate ? activeCorporate.name : tr("Sin corporativo", "No corporate profile")}</span>
             <Icon name="chev" />
           </button>
         </div>
         <div>
           {clientsAvailable.length > 1 && (
-            <div className="lz-seg" role="group" aria-label="Filtrar por cliente">
+            <div className="lz-seg" role="group" aria-label={tr("Filtrar por cliente", "Filter by client")}>
               {(["both", "claude", "codex"] as const).map((f) => (
                 <button key={f} type="button" aria-pressed={filter === f} onClick={() => setFilter(f)}>
-                  {f === "both" ? "Ambos" : providerName[f]}
+                  {f === "both" ? tr("Ambos", "Both") : providerName[f]}
                 </button>
               ))}
             </div>
@@ -1174,17 +1179,17 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         <div className="lz-top-right">
           <UpdateNotice updater={updater} blocker={updateBlocker} />
           {attention > 0 && (
-            <button type="button" className="lz-btn lz-attention" onClick={() => openSheet("health")} aria-label={`Avisos: ${attention}`}>
+            <button type="button" className="lz-btn lz-attention" onClick={() => openSheet("health")} aria-label={tr(`Avisos: ${attention}`, `Warnings: ${attention}`)}>
               <Icon name="tri" />
-              <span className="long">{noClients ? "Sin clientes" : `${errorCount} ${errorCount === 1 ? "error" : "errores"}`}</span>
+              <span className="long">{noClients ? tr("Sin clientes", "No clients") : `${errorCount} ${errorCount === 1 ? "error" : tr("errores", "errors")}`}</span>
             </button>
           )}
           {(pending > 0 || drift > 0) && scope === "profile" && (
             <button type="button" className="lz-btn primary" onClick={() => openPanel("apply")}>
-              {pending > 0 ? `Aplicar ${pending} ${pending === 1 ? "cambio" : "cambios"}` : "Revisar cambios"}
+              {pending > 0 ? tr(`Aplicar ${pending} ${pending === 1 ? "cambio" : "cambios"}`, `Apply ${pending} ${pending === 1 ? "change" : "changes"}`) : tr("Revisar cambios", "Review changes")}
             </button>
           )}
-          <button type="button" className="lz-btn icon" aria-label="Más" aria-haspopup="menu" aria-expanded={menu?.kind === "more"} onClick={(e) => setMenu(menu?.kind === "more" ? null : { kind: "more", anchor: e.currentTarget })}>
+          <button type="button" className="lz-btn icon" aria-label={tr("Más", "More")} aria-haspopup="menu" aria-expanded={menu?.kind === "more"} onClick={(e) => setMenu(menu?.kind === "more" ? null : { kind: "more", anchor: e.currentTarget })}>
             <Icon name="dots" size={16} />
           </button>
         </div>
@@ -1192,72 +1197,72 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
 
       {error && !status && (
         <div className="lz-center">
-          <h2>No se pudo leer tu configuración</h2>
+          <h2>{tr("No se pudo leer tu configuración", "Could not read your configuration")}</h2>
           <p>{error}</p>
           <div className="lz-actions">
             <button type="button" className="lz-btn primary" onClick={refresh}>
-              Reintentar
+              {tr("Reintentar", "Try again")}
             </button>
           </div>
         </div>
       )}
       {!status && !error && (
         <div className="lz-center" role="status">
-          <p>Leyendo tu configuración…</p>
+          <p>{tr("Leyendo tu configuración…", "Reading your configuration…")}</p>
         </div>
       )}
       {error && status && (
         <div className="lz-banner err" role="alert">
-          No se pudo actualizar: {error}
+          {tr("No se pudo actualizar: ", "Could not refresh: ")}{error}
           <button type="button" className="lz-link" onClick={refresh}>
-            Reintentar
+            {tr("Reintentar", "Try again")}
           </button>
         </div>
       )}
       {status && elsewhere.length > 0 && !error && onSwitchEnv && (
         <div className="lz-banner" role="status">
-          {elsewhereText(elsewhere)}: cámbiate a ese entorno para gestionarlo.
+          {elsewhereText(elsewhere)}{tr(": cámbiate a ese entorno para gestionarlo.", ": switch to that environment to manage it.")}
           <button type="button" className="lz-link" onClick={() => guard(() => onSwitchEnv(elsewhere[0].env.id))}>
-            Cambiar a {shortLabel(elsewhere[0].env)}
+            {tr("Cambiar a ", "Switch to ")}{shortLabel(elsewhere[0].env)}
           </button>
         </div>
       )}
       {envNoticeOpen && envNotice && !(status && (noClients || elsewhere.length > 0)) && (
         <div className="lz-banner" role="status">
           {envNotice}
-          <button type="button" className="lz-btn icon" aria-label="Cerrar aviso" onClick={() => setEnvNoticeOpen(false)}>
+          <button type="button" className="lz-btn icon" aria-label={tr("Cerrar aviso", "Close notice")} onClick={() => setEnvNoticeOpen(false)}>
             <Icon name="x" />
           </button>
         </div>
       )}
       {status && noClients && elsewhere.length === 0 && !error && (
         <div className="lz-banner">
-          No se detecta Claude Code ni Codex. Puedes preparar tu perfil; aplicar necesita al menos uno.
+          {tr("No se detecta Claude Code ni Codex. Puedes preparar tu perfil; aplicar necesita al menos uno.", "Neither Claude Code nor Codex was detected. You can prepare your profile; applying needs at least one.")}
           <button type="button" className="lz-link" onClick={refresh}>
-            Volver a detectar
+            {tr("Volver a detectar", "Detect again")}
           </button>
         </div>
       )}
       {planError && status && !error && (
         <div className="lz-banner err" role="alert">
-          No se pudieron calcular los cambios: {planError}
+          {tr("No se pudieron calcular los cambios: ", "Could not work out the changes: ")}{planError}
           <button type="button" className="lz-link" onClick={() => openSheet("health")}>
-            Ver el problema
+            {tr("Ver el problema", "View the problem")}
           </button>
         </div>
       )}
       {filterSummary && (
         <div className={(layers && scope === "profile" && !listMode) || (status && (noClients || elsewhere.length > 0) && !error) ? "lz-layerbar lz-filterbar low" : "lz-layerbar lz-filterbar"} role="status">
           {filterSummary}
-          <button type="button" className="lz-btn icon" aria-label="Ver los dos clientes" onClick={() => setFilter("both")}>
+          <button type="button" className="lz-btn icon" aria-label={tr("Ver los dos clientes", "View both clients")} onClick={() => setFilter("both")}>
             <Icon name="x" />
           </button>
         </div>
       )}
       {layers && scope === "profile" && !listMode && (
         <div className="lz-layerbar" role="status">
-          {layerSummary > 0 ? `La política gana en ${layerSummary} ${layerSummary === 1 ? "valor" : "valores"}.` : "La política no anula ningún valor de tu perfil."}
-          <button type="button" className="lz-btn icon" aria-label="Cerrar capas" onClick={() => setLayers(false)}>
+          {layerSummary > 0 ? tr(`La política gana en ${layerSummary} ${layerSummary === 1 ? "valor" : "valores"}.`, `The policy wins in ${layerSummary} ${layerSummary === 1 ? "value" : "values"}.`) : tr("La política no anula ningún valor de tu perfil.", "The policy does not override any value in your profile.")}
+          <button type="button" className="lz-btn icon" aria-label={tr("Cerrar capas", "Close layers")} onClick={() => setLayers(false)}>
             <Icon name="x" />
           </button>
         </div>
@@ -1267,14 +1272,14 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         <>
           {onlyMain && !overlay ? (
             <div className="lz-center">
-              <h2>Tu harness está vacío</h2>
-              <p>Reins puede leer lo que ya tienes en Claude Code y Codex y repartirlo entre tu perfil y la política, sin reescribir nada. También puedes empezar pidiéndoselo al asistente.</p>
+              <h2>{tr("Tu harness está vacío", "Your harness is empty")}</h2>
+              <p>{tr("Reins puede leer lo que ya tienes en Claude Code y Codex y repartirlo entre tu perfil y la política, sin reescribir nada. También puedes empezar pidiéndoselo al asistente.", "Reins can read what you already have in Claude Code and Codex and split it between your profile and the policy, without rewriting anything. You can also start by asking the assistant.")}</p>
               <div className="lz-actions">
                 <button type="button" className="lz-btn primary" onClick={() => openSheet("adopt")}>
-                  Adoptar mi configuración actual
+                  {tr("Adoptar mi configuración actual", "Adopt my current configuration")}
                 </button>
                 <button type="button" className="lz-btn line" onClick={() => openAssistant()}>
-                  Empezar con el asistente
+                  {tr("Empezar con el asistente", "Start with the assistant")}
                 </button>
               </div>
             </div>
@@ -1306,7 +1311,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
           {listMode && !onlyMain && !fullPiece && (
             <div className={controlsAway ? "lz-zoom away" : "lz-zoom"} style={sideWidth !== null ? { right: sideWidth + 28 } : undefined}>
               <button type="button" className="lz-btn solo" onClick={() => setListMode(false)}>
-                Ver como lienzo
+                {tr("Ver como lienzo", "View as canvas")}
               </button>
             </div>
           )}
@@ -1317,23 +1322,23 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
               style={sideWidth !== null ? { right: sideWidth + 28 } : undefined}
             >
               <div className="lz-zgroup" role="group" aria-label="Zoom">
-                <button type="button" className="lz-btn" aria-label="Alejar" onClick={() => canvas.current?.zoomBy(1 / 1.2)}>
+                <button type="button" className="lz-btn" aria-label={tr("Alejar", "Zoom out")} onClick={() => canvas.current?.zoomBy(1 / 1.2)}>
                   −
                 </button>
-                <button type="button" className="lz-btn pct" aria-label="Encajar todo" onClick={() => canvas.current?.fit(360)}>
-                  {Math.round(scale * 100)} %
+                <button type="button" className="lz-btn pct" aria-label={tr("Encajar todo", "Fit everything")} onClick={() => canvas.current?.fit(360)}>
+                  {Math.round(scale * 100)}{tr(" %", "%")}
                 </button>
-                <button type="button" className="lz-btn" aria-label="Acercar" onClick={() => canvas.current?.zoomBy(1.2)}>
+                <button type="button" className="lz-btn" aria-label={tr("Acercar", "Zoom in")} onClick={() => canvas.current?.zoomBy(1.2)}>
                   +
                 </button>
               </div>
               {Object.keys(saved).length > 0 && (
                 <button type="button" className="lz-btn solo" onClick={orderLayout}>
-                  Ordenar
+                  {tr("Ordenar", "Arrange")}
                 </button>
               )}
               <button type="button" className="lz-btn solo" onClick={() => setListMode(true)}>
-                Ver como lista
+                {tr("Ver como lista", "View as list")}
               </button>
             </div>
           )}
@@ -1377,7 +1382,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
             onSaved={() => {
               setRevision((r) => r + 1);
               refresh();
-              showToast("Guardado en Reins. Revisa y aplica cuando quieras.");
+              showToast(tr("Guardado en Reins. Revisa y aplica cuando quieras.", "Saved in Reins. Review and apply whenever you want."));
             }}
             onAdjust={async (id, text) => {
               try {
@@ -1461,7 +1466,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         <Menu
           anchor={menu.anchor}
           items={menu.kind === "profile" ? profileItems : menu.kind === "corporate" ? corporateItems : moreItems}
-          label={menu.kind === "profile" ? "Perfil" : menu.kind === "corporate" ? "Corporativo" : "Más"}
+          label={menu.kind === "profile" ? tr("Perfil", "Profile") : menu.kind === "corporate" ? tr("Corporativo", "Corporate") : tr("Más", "More")}
           align={menu.kind === "more" ? "end" : "start"}
           onClose={() => setMenu(null)}
         />
@@ -1479,7 +1484,7 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
       )}
       {!catalogOpen && model && status && !listMode && !fullPiece && !(pieceOpen && narrow) && (
         <button ref={addRef} type="button" className="lz-btn lz-addbtn" aria-keyshortcuts="A" onClick={() => setCatalogOpen(true)}>
-          <Icon name="plus" /> Añadir piezas
+          <Icon name="plus" />{tr(" Añadir piezas", " Add pieces")}
         </button>
       )}
       {toast && (
@@ -1504,12 +1509,12 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
 
       {sheet === "command" && <CommandMenu commands={commands} onClose={() => setSheet(null)} />}
       {sheet === "profiles" && (
-        <Sheet title="Perfiles y política" size="list" onClose={() => setSheet(null)}>
+        <Sheet title={tr("Perfiles y política", "Profiles and policy")} size="list" onClose={() => setSheet(null)}>
           <Profiles onChanged={refresh} onEdit={(id) => openEditor("general", null, id)} />
         </Sheet>
       )}
       {sheet === "editor" && (
-        <Sheet title="Ajustes del perfil" meta={targetName} size="editor" onClose={() => setSheet(null)}>
+        <Sheet title={tr("Ajustes del perfil", "Profile settings")} meta={targetName} size="editor" onClose={() => setSheet(null)}>
           <Editor
             key={`${editor.id}-${editor.tab}-${editor.incoming?.token ?? 0}`}
             initialId={editor.id}
@@ -1532,17 +1537,17 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         </Sheet>
       )}
       {sheet === "library" && (
-        <Sheet title="Biblioteca" meta={status?.library.quarantine ? `${status.library.quarantine} en cuarentena` : undefined} size="list" onClose={() => setSheet(null)}>
+        <Sheet title={tr("Biblioteca", "Library")} meta={status?.library.quarantine ? tr(`${status.library.quarantine} en cuarentena`, `${status.library.quarantine} in quarantine`) : undefined} size="list" onClose={() => setSheet(null)}>
           <Library key={sheetFocus ?? ""} attachTo={null} agents={agents} focus={sheetFocus} onChanged={refresh} />
         </Sheet>
       )}
       {sheet === "variables" && (
-        <Sheet title="Variables de entorno" meta={sheetFocus ? `Falta ${sheetFocus}` : undefined} size="list" onClose={() => setSheet(null)}>
+        <Sheet title={tr("Variables de entorno", "Environment variables")} meta={sheetFocus ? tr(`Falta ${sheetFocus}`, `${sheetFocus} is missing`) : undefined} size="list" onClose={() => setSheet(null)}>
           <Variables focus={sheetFocus} onChanged={refresh} />
         </Sheet>
       )}
       {sheet === "adopt" && (
-        <Sheet title="Adoptar la configuración actual" size="list" onClose={() => setSheet(null)}>
+        <Sheet title={tr("Adoptar la configuración actual", "Adopt the current configuration")} size="list" onClose={() => setSheet(null)}>
           <Adopt
             focus={adoptFocus}
             onDone={() => {
@@ -1554,26 +1559,20 @@ export function App({ environments = [], env = "local", onSwitchEnv, envNotice =
         </Sheet>
       )}
       {sheet === "settings" && (
-        <Sheet title="Ajustes" onClose={() => setSheet(null)}>
-          <div className="lz-rules" style={{ marginBottom: 16 }}>
-            <section>
-              <h3>Apariencia</h3>
-              <div className="lz-radios" role="radiogroup" aria-label="Tema">
-                {(
-                  [
-                    ["system", "Sistema"],
-                    ["light", "Claro"],
-                    ["dark", "Oscuro"],
-                  ] as const
-                ).map(([value, label]) => (
-                  <label key={value}>
-                    <input type="radio" name="lz-theme" checked={theme === value} onChange={() => setTheme(value)} />
-                    {label}
-                  </label>
-                ))}
-              </div>
-            </section>
-          </div>
+        <Sheet title={tr("Ajustes", "Settings")} onClose={() => setSheet(null)}>
+          <Appearance
+            theme={theme}
+            onTheme={setTheme}
+            onLanguage={(language) => {
+              setSheet(null);
+              guard(() =>
+                windowLanguage
+                  .set(language)
+                  .then(() => window.location.reload())
+                  .catch((err) => setError(errorText(err))),
+              );
+            }}
+          />
           <Settings agents={agents} />
         </Sheet>
       )}

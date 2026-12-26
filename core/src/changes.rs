@@ -1,6 +1,8 @@
 //! Resumen legible de lo que cambia entre dos versiones de un perfil, para explicar una
 //! propuesta del asistente sin obligar a leer el TOML.
 
+use crate::i18n::pick;
+use crate::tr;
 use serde::Serialize;
 
 use crate::layer::{Layer, ModelChoice, Provider};
@@ -32,10 +34,14 @@ fn client(provider: Provider) -> &'static str {
 
 fn choice_text(choice: &ModelChoice) -> String {
     match (&choice.model, choice.effort) {
-        (Some(model), Some(effort)) => format!("{model}, esfuerzo {}", effort.as_str()),
+        (Some(model), Some(effort)) => tr!(
+            "{model}, esfuerzo {}",
+            "{model}, effort {}",
+            effort.as_str()
+        ),
         (Some(model), None) => model.clone(),
-        (None, Some(effort)) => format!("esfuerzo {}", effort.as_str()),
-        (None, None) => "hereda".into(),
+        (None, Some(effort)) => tr!("esfuerzo {}", "effort {}", effort.as_str()),
+        (None, None) => pick("hereda", "inherits").into(),
     }
 }
 
@@ -78,30 +84,41 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
     if meta(old).name != meta(new).name {
         out.push(Change {
             op: Op::Changed,
-            text: format!("Nombre: «{}»", meta(new).name),
+            text: tr!("Nombre: «{}»", "Name: “{}”", meta(new).name),
         });
     }
     if meta(old).version != meta(new).version {
         out.push(Change {
             op: Op::Changed,
-            text: format!(
+            text: tr!(
                 "Versión: {}",
-                meta(new).version.unwrap_or_else(|| "sin versión".into())
+                "Version: {}",
+                meta(new)
+                    .version
+                    .unwrap_or_else(|| pick("sin versión", "no version").into())
             ),
         });
     }
     if old.instructions != new.instructions {
         out.push(Change {
             op: Op::Changed,
-            text: "Instrucciones comunes".into(),
+            text: pick("Instrucciones comunes", "Common instructions").into(),
         });
     }
     if old.instructions_file != new.instructions_file {
         out.push(Change {
             op: Op::Changed,
             text: match &new.instructions_file {
-                Some(file) => format!("Archivo base de instrucciones: {}", file.display()),
-                None => "Sin archivo base de instrucciones".into(),
+                Some(file) => tr!(
+                    "Archivo base de instrucciones: {}",
+                    "Base instructions file: {}",
+                    file.display()
+                ),
+                None => pick(
+                    "Sin archivo base de instrucciones",
+                    "No base instructions file",
+                )
+                .into(),
             },
         });
     }
@@ -111,10 +128,13 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
         if before != after {
             out.push(Change {
                 op: Op::Changed,
-                text: format!(
+                text: tr!(
                     "Agente principal en {}: {}",
+                    "Main agent in {}: {}",
                     client(provider),
-                    after.map(choice_text).unwrap_or_else(|| "hereda".into())
+                    after
+                        .map(choice_text)
+                        .unwrap_or_else(|| pick("hereda", "inherits").into())
                 ),
             });
         }
@@ -123,28 +143,41 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
         out.push(Change {
             op: Op::Changed,
             text: match new.delegation.enabled {
-                Some(true) => "Delegación en subagentes: sí".into(),
-                Some(false) => "Delegación en subagentes: no".into(),
-                None => "Delegación en subagentes: no se cambia".into(),
+                Some(true) => pick(
+                    "Delegación en subagentes: sí",
+                    "Delegation to subagents: yes",
+                )
+                .into(),
+                Some(false) => pick(
+                    "Delegación en subagentes: no",
+                    "Delegation to subagents: no",
+                )
+                .into(),
+                None => pick(
+                    "Delegación en subagentes: no se cambia",
+                    "Delegation to subagents: not changed",
+                )
+                .into(),
             },
         });
     }
     if old.delegation.claude_to_codex != new.delegation.claude_to_codex {
         out.push(Change {
             op: Op::Changed,
-            text: format!(
+            text: tr!(
                 "Claude Code pasa tareas a Codex: {}",
+                "Claude Code hands tasks to Codex: {}",
                 match new.delegation.claude_to_codex {
-                    Some(true) => "sí",
+                    Some(true) => pick("sí", "yes"),
                     Some(false) => "no",
-                    None => "no se cambia",
+                    None => pick("no se cambia", "not changed"),
                 }
             ),
         });
     }
     named(
         &mut out,
-        "Subagente",
+        pick("Subagente", "Subagent"),
         &old.agents,
         &new.agents,
         |a| &a.name,
@@ -163,7 +196,7 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
     );
     named(
         &mut out,
-        "Servidor MCP",
+        pick("Servidor MCP", "MCP server"),
         &old.mcp,
         &new.mcp,
         |m| &m.name,
@@ -199,7 +232,7 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
     );
     named(
         &mut out,
-        "Regla del asistente",
+        pick("Regla del asistente", "Assistant rule"),
         &old.assistant.rules,
         &new.assistant.rules,
         |r| &r.name,
@@ -207,7 +240,7 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
             if r.is_enabled() {
                 String::new()
             } else {
-                " (desactivada)".into()
+                pick(" (desactivada)", " (turned off)").into()
             }
         },
     );
@@ -217,13 +250,13 @@ pub fn between(old: &Layer, new: &Layer) -> Vec<Change> {
     {
         out.push(Change {
             op: Op::Changed,
-            text: "Ajustes del asistente".into(),
+            text: pick("Ajustes del asistente", "Assistant settings").into(),
         });
     }
     if old.privacy != new.privacy {
         out.push(Change {
             op: Op::Changed,
-            text: "Privacidad de los clientes".into(),
+            text: pick("Privacidad de los clientes", "Client privacy").into(),
         });
     }
     out

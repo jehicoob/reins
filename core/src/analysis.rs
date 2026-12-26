@@ -6,6 +6,7 @@
 //! Este módulo contiene los tipos y las comparaciones puras; quien reúne los datos (capas,
 //! planes, biblioteca) es [`crate::analyze_proposal`]. Nada se escribe.
 
+use crate::tr;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -108,7 +109,11 @@ pub fn file_impacts(current: &[Op], proposed: &[Op]) -> Vec<FileImpact> {
             out.push(FileImpact {
                 id: before.id.clone(),
                 provider: before.provider,
-                label: format!("{} (ya no se escribiría)", before.label),
+                label: tr!(
+                    "{} (ya no se escribiría)",
+                    "{} (would no longer be written)",
+                    before.label
+                ),
                 path: before.path.clone(),
                 op: OpKind::Remove,
                 preview: None,

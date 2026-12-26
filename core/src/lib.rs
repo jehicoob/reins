@@ -40,6 +40,7 @@ pub mod fsutil;
 pub mod github;
 pub mod graph;
 pub mod history;
+pub mod i18n;
 pub mod inventory;
 pub mod layer;
 pub mod library;
@@ -71,6 +72,7 @@ pub mod verify;
 #[cfg(test)]
 mod testutil;
 
+use crate::i18n::pick;
 use serde::Serialize;
 
 pub use error::{Error, Result};
@@ -275,7 +277,7 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
         .filter(|r| missing.contains(&r.name))
     {
         let users = if requirement.used_by.is_empty() {
-            "la configuración".to_string()
+            pick("la configuración", "the configuration").to_string()
         } else {
             requirement.used_by.join(", ")
         };
@@ -283,7 +285,10 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
             level: validate::Level::Warning,
             provider: None,
             subject: format!("env.{}", requirement.name),
-            message: format!("no está definida ni en el almacén ni en el entorno; la usa {users}"),
+            message: tr!(
+                "no está definida ni en el almacén ni en el entorno; la usa {users}",
+                "it is not defined in the store or in the environment; used by {users}"
+            ),
             cause: validate::Cause::MissingEnv,
         });
     }
@@ -296,7 +301,11 @@ fn context_from(paths: &Paths, detections: Vec<Detection>, layers: Layers) -> Re
             level: validate::Level::Warning,
             provider: None,
             subject: format!("commands.{}", command.name),
-            message: format!("no está instalado; lo usa {}", command.used_by.join(", ")),
+            message: tr!(
+                "no está instalado; lo usa {}",
+                "it is not installed; used by {}",
+                command.used_by.join(", ")
+            ),
             cause: validate::Cause::MissingCommand,
         });
     }
@@ -365,7 +374,7 @@ pub fn status_with(paths: &Paths, detections: Vec<Detection>) -> Result<Status> 
         l.meta
             .as_ref()
             .map(|m| m.name.clone())
-            .unwrap_or_else(|| "Política corporativa".to_string())
+            .unwrap_or_else(|| pick("Política corporativa", "Corporate policy").to_string())
     });
     Ok(Status {
         version: VERSION,
@@ -542,12 +551,23 @@ pub fn set_instructions_file(
     file: Option<&std::path::Path>,
 ) -> Result<()> {
     if let Some(file) = file.filter(|f| !f.is_file()) {
-        return Err(Error::Refused(format!("no existe {}", file.display())));
+        return Err(Error::Refused(tr!(
+            "no existe {}",
+            "{} does not exist",
+            file.display()
+        )));
     }
     let policy = target == profile::POLICY_TARGET;
     let mut layer = if policy {
-        profile::load_policy(paths)?
-            .ok_or_else(|| Error::Refused("no hay política corporativa".into()))?
+        profile::load_policy(paths)?.ok_or_else(|| {
+            Error::Refused(
+                pick(
+                    "no hay política corporativa",
+                    "there is no corporate policy",
+                )
+                .into(),
+            )
+        })?
     } else {
         profile::load(paths, target)?
     };
@@ -561,9 +581,12 @@ pub fn set_instructions_file(
 
 /// Operación con ese identificador.
 fn find_op<'a>(ops: &'a [plan::Op], id: &str) -> Result<&'a plan::Op> {
-    ops.iter()
-        .find(|op| op.id == id)
-        .ok_or_else(|| Error::Refused(format!("«{id}» ya no está en el plan")))
+    ops.iter().find(|op| op.id == id).ok_or_else(|| {
+        Error::Refused(tr!(
+            "«{id}» ya no está en el plan",
+            "“{id}” is no longer in the plan"
+        ))
+    })
 }
 
 /// Operación del plan actual con ese identificador.
@@ -780,7 +803,13 @@ pub fn copy_to_corporate_catalog(
     name: &str,
 ) -> Result<()> {
     if paths.active_corporate().is_none() {
-        return Err(Error::Refused("no hay corporativo activo".into()));
+        return Err(Error::Refused(
+            pick(
+                "no hay corporativo activo",
+                "there is no active corporate profile",
+            )
+            .into(),
+        ));
     }
     copy_piece(
         &profile::personal_catalog(paths),
@@ -802,8 +831,9 @@ fn copy_piece(
 ) -> Result<()> {
     use compose::PieceKind;
     if !layer::is_kebab_case(name) {
-        return Err(Error::Refused(format!(
-            "«{name}» no es un nombre de pieza válido"
+        return Err(Error::Refused(tr!(
+            "«{name}» no es un nombre de pieza válido",
+            "“{name}” is not a valid piece name"
         )));
     }
     let (source, dest) = match kind {
@@ -820,7 +850,10 @@ fn copy_piece(
         return fsutil::copy_dir(&source, &dest);
     }
     if !source.is_file() {
-        return Err(Error::Refused(format!("«{name}» no está en tu catálogo")));
+        return Err(Error::Refused(tr!(
+            "«{name}» no está en tu catálogo",
+            "“{name}” is not in your catalog"
+        )));
     }
     if let Some(parent) = dest.parent() {
         std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
@@ -946,7 +979,9 @@ pub fn import_skills(
     let agent = reviewer_agent(&security, paths);
     let review = |dir: &std::path::Path, findings: &[scan::ScanFinding]| match &agent {
         Some(agent) => ai::review_skill(agent, dir, findings, paths, cancel),
-        None => Err(Error::Refused("no hay agente disponible".into())),
+        None => Err(Error::Refused(
+            pick("no hay agente disponible", "no agent is available").into(),
+        )),
     };
     let reviewer: Option<library::Reviewer> = if agent.is_some() { Some(&review) } else { None };
     let fetch = |url: &str| fetch_unless_cancelled(url, cancel);
@@ -956,7 +991,9 @@ pub fn import_skills(
 /// Descarga `url` salvo que se haya cancelado: una carpeta son muchas descargas seguidas.
 fn fetch_unless_cancelled(url: &str, cancel: &Cancel) -> Result<Vec<u8>> {
     if cancel.is_cancelled() {
-        return Err(Error::Refused("descarga cancelada".into()));
+        return Err(Error::Refused(
+            pick("descarga cancelada", "download cancelled").into(),
+        ));
     }
     github::download(url)
 }
@@ -987,7 +1024,9 @@ pub fn update_skill(
     let agent = reviewer_agent(&security, paths);
     let review = |dir: &std::path::Path, findings: &[scan::ScanFinding]| match &agent {
         Some(agent) => ai::review_skill(agent, dir, findings, paths, cancel),
-        None => Err(Error::Refused("no hay agente disponible".into())),
+        None => Err(Error::Refused(
+            pick("no hay agente disponible", "no agent is available").into(),
+        )),
     };
     let reviewer: Option<library::Reviewer> = if agent.is_some() { Some(&review) } else { None };
     let fetch = |url: &str| fetch_unless_cancelled(url, cancel);
@@ -1041,7 +1080,9 @@ pub fn import_bundle(
     let agent = reviewer_agent(&security, paths);
     let review = |dir: &std::path::Path, findings: &[scan::ScanFinding]| match &agent {
         Some(agent) => ai::review_skill(agent, dir, findings, paths, cancel),
-        None => Err(Error::Refused("no hay agente disponible".into())),
+        None => Err(Error::Refused(
+            pick("no hay agente disponible", "no agent is available").into(),
+        )),
     };
     let reviewer: Option<library::Reviewer> = if agent.is_some() { Some(&review) } else { None };
     bundle::import(paths, file, &security, reviewer, allow_downgrade)
@@ -1058,10 +1099,12 @@ pub fn review_quarantined(
     cancel: &Cancel,
 ) -> Result<ai::AgentReview> {
     let index = library::load_index(paths)?;
-    let item = index
-        .quarantine
-        .get(id)
-        .ok_or_else(|| Error::Refused(format!("no hay nada en cuarentena con el id «{id}»")))?;
+    let item = index.quarantine.get(id).ok_or_else(|| {
+        Error::Refused(tr!(
+            "no hay nada en cuarentena con el id «{id}»",
+            "there is nothing in quarantine with the id “{id}”"
+        ))
+    })?;
     let agent = AgentCommand::locate(provider, paths)?;
     remember_agent(paths, provider);
     let review = ai::review_skill(
@@ -1087,10 +1130,12 @@ pub fn propose_cleanup(
     cancel: &Cancel,
 ) -> Result<ai::CleanupProposal> {
     let index = library::load_index(paths)?;
-    let item = index
-        .quarantine
-        .get(id)
-        .ok_or_else(|| Error::Refused(format!("no hay nada en cuarentena con el id «{id}»")))?;
+    let item = index.quarantine.get(id).ok_or_else(|| {
+        Error::Refused(tr!(
+            "no hay nada en cuarentena con el id «{id}»",
+            "there is nothing in quarantine with the id “{id}”"
+        ))
+    })?;
     let agent = AgentCommand::locate(provider, paths)?;
     remember_agent(paths, provider);
     let proposal = ai::propose_cleanup(
@@ -1143,7 +1188,11 @@ pub fn chat_profile(
 ) -> Result<ai::ChatReply> {
     if message.trim().is_empty() && attachments.images.is_empty() {
         return Err(Error::Refused(
-            "la petición está vacía: escribe qué quieres cambiar o preguntar".into(),
+            pick(
+                "la petición está vacía: escribe qué quieres cambiar o preguntar",
+                "the request is empty: write what you want to change or ask",
+            )
+            .into(),
         ));
     }
     let saved = editable_text(paths, profile_id)?;
@@ -1221,16 +1270,22 @@ pub fn chat_profile(
             Err(err) => proposal.problems = vec![err.to_string()],
         }
         if let Some(why) = redact::mark_problem(Some(&saved), &proposal.text) {
-            proposal.problems.push(format!("el perfil {why}"));
+            proposal
+                .problems
+                .push(tr!("el perfil {why}", "the profile {why}"));
         }
     }
     // Los permisos y la existencia de lo que nombran las acciones los comprueba el núcleo.
     if let Some(proposal) = reply.proposal.as_mut()
         && !assistant.allows(layer::Permission::Profile)
     {
-        proposal
-            .problems
-            .push("el permiso «profile» está desactivado".into());
+        proposal.problems.push(
+            pick(
+                "el permiso «profile» está desactivado",
+                "the permission “profile” is turned off",
+            )
+            .into(),
+        );
     }
     actions::review_actions(paths, &mut reply.actions)?;
     reply.denied = denied(&assistant, &reply);
@@ -1334,8 +1389,9 @@ pub fn analyze_proposal_with(
     let proposed = parse_target_text(paths, target, proposed_text)?;
     let problems = layer::check(&proposed);
     if !problems.is_empty() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "la propuesta no es válida: {}",
+            "the proposal is not valid: {}",
             problems.join("; ")
         )));
     }
@@ -1413,22 +1469,40 @@ fn skill_security(
         findings,
     };
     if let Some(path) = skill.path.as_ref().filter(|p| p.is_dir()) {
-        return Ok(report("carpeta externa", scan::scan_dir(path, settings)?));
+        return Ok(report(
+            pick("carpeta externa", "external folder"),
+            scan::scan_dir(path, settings)?,
+        ));
     }
     let index = library::load_index(paths)?;
     if let Some(item) = index.quarantine.values().find(|q| q.name == skill.name) {
-        return Ok(report("en cuarentena", item.findings.clone()));
+        return Ok(report(
+            pick("en cuarentena", "in quarantine"),
+            item.findings.clone(),
+        ));
     }
     for (scope, state) in [
-        (Scope::Personal, "en la biblioteca personal"),
-        (Scope::Corporate, "en la biblioteca de la política"),
+        (
+            Scope::Personal,
+            pick("en la biblioteca personal", "in the personal library"),
+        ),
+        (
+            Scope::Corporate,
+            pick("en la biblioteca de la política", "in the policy library"),
+        ),
     ] {
         let dir = library::skill_dir(paths, scope, &skill.name);
         if dir.is_dir() {
             return Ok(report(state, scan::scan_dir(&dir, settings)?));
         }
     }
-    Ok(report("sin analizar: impórtala primero", Vec::new()))
+    Ok(report(
+        pick(
+            "sin analizar: impórtala primero",
+            "not scanned: import it first",
+        ),
+        Vec::new(),
+    ))
 }
 
 /// Conflictos actuales de la configuración efectiva.
@@ -1476,23 +1550,30 @@ fn assistant_input(
     let assistant = &ctx.effective.assistant;
     let mut text = String::new();
     if target == profile::POLICY_TARGET {
-        text.push_str(
+        text.push_str(pick(
             "Conversas sobre la POLÍTICA corporativa: sus valores ganan sobre los perfiles.\n",
-        );
+            "You are discussing the corporate POLICY: its values win over the profiles.\n",
+        ));
     } else {
         match profile::load_policy_text(paths)? {
-            Some(policy) => text.push_str(&format!(
-                "Política corporativa en vigor (solo lectura; gana sobre el perfil):\n<<<POLITICA\n{policy}\nPOLITICA>>>\n"
+            Some(policy) => text.push_str(&tr!("Política corporativa en vigor (solo lectura; gana sobre el perfil):\n<<<POLITICA\n{policy}\nPOLITICA>>>\n", "Corporate policy in force (read-only; it wins over the \
+             profile):\n<<<POLITICA\n{policy}\nPOLITICA>>>\n"
             )),
-            None => text.push_str("No hay política corporativa.\n"),
+            None => text.push_str(pick("No hay política corporativa.\n", "There is no corporate policy.\n")),
         }
     }
     if !ctx.effective.overrides.is_empty() {
-        text.push_str("Valores del perfil que la política anula:\n");
+        text.push_str(pick(
+            "Valores del perfil que la política anula:\n",
+            "Profile values the policy overrides:\n",
+        ));
         for o in &ctx.effective.overrides {
-            text.push_str(&format!(
+            text.push_str(&tr!(
                 "- {}: gana {} (el perfil pedía {})\n",
-                o.subject, o.corporate, o.personal
+                "- {}: {} wins (the profile asked for {})\n",
+                o.subject,
+                o.corporate,
+                o.personal
             ));
         }
     }
@@ -1500,35 +1581,45 @@ fn assistant_input(
         .active_rules()
         .map(|r| {
             let origin = match r.origin {
-                Origin::Corporate => "política",
-                Origin::Personal => "perfil",
+                Origin::Corporate => pick("política", "policy"),
+                Origin::Personal => pick("perfil", "profile"),
             };
             format!("- [{origin}] {}: {}", r.value.name, r.value.text.trim())
         })
         .collect();
     if rules.is_empty() {
-        text.push_str("Reglas del asistente: ninguna.\n");
+        text.push_str(pick(
+            "Reglas del asistente: ninguna.\n",
+            "Assistant rules: none.\n",
+        ));
     } else {
-        text.push_str(&format!(
+        text.push_str(&tr!(
             "Reglas del asistente que DEBES cumplir:\n{}\n",
+            "Assistant rules you MUST follow:\n{}\n",
             rules.join("\n")
         ));
     }
     if ctx.conflicts.is_empty() {
-        text.push_str("Conflictos actuales: ninguno.\n");
+        text.push_str(pick(
+            "Conflictos actuales: ninguno.\n",
+            "Current conflicts: none.\n",
+        ));
     } else {
-        text.push_str(
+        text.push_str(pick(
             "Conflictos actuales detectados por Reins (cada pieza indica si la gestiona Reins; las \
 de Reins se pueden cambiar con reins-actions):\n",
-        );
+            "Current conflicts detected by Reins (each piece says whether Reins manages \
+             it; Reins' own can be changed with reins-actions):\n",
+        ));
         for c in &ctx.conflicts {
             let subjects: Vec<String> = c
                 .subjects
                 .iter()
                 .map(|s| actions::describe_subject(s, editables))
                 .collect();
-            text.push_str(&format!(
+            text.push_str(&tr!(
                 "- {} {} Piezas: {}.\n",
+                "- {} {} Pieces: {}.\n",
                 c.message,
                 c.hint,
                 subjects.join("; ")
@@ -1542,8 +1633,10 @@ de Reins se pueden cambiar con reins-actions):\n",
         }
         // Enteras: el asistente propone cambios sobre ellas y no debe ver solo un fragmento.
         let body = &preview.text;
-        text.push_str(&format!(
+        text.push_str(&tr!(
             "Instrucciones combinadas que leerá {}:\n<<<INSTRUCCIONES\n{body}\nINSTRUCCIONES>>>\n",
+            "Combined instructions {} will \
+             read:\n<<<INSTRUCCIONES\n{body}\nINSTRUCCIONES>>>\n",
             resolve::client_name(preview.provider)
         ));
     }
@@ -1563,8 +1656,8 @@ de Reins se pueden cambiar con reins-actions):\n",
         if agents.is_empty() && skills.is_empty() && mcp.is_empty() && inv.plugins.is_empty() {
             continue;
         }
-        text.push_str(&format!(
-            "Ya existe en {} y Reins no lo gestiona: subagentes [{}], skills [{}], MCP [{}], plugins [{}], eventos con hooks [{}].\n",
+        text.push_str(&tr!("Ya existe en {} y Reins no lo gestiona: subagentes [{}], skills [{}], MCP [{}], plugins [{}], eventos con hooks [{}].\n", "Already in {} and not managed by Reins: subagents [{}], skills [{}], MCP \
+         [{}], plugins [{}], events with hooks [{}].\n",
             resolve::client_name(inv.provider),
             agents.join(", "),
             skills.join(", "),
@@ -1587,7 +1680,10 @@ de Reins se pueden cambiar con reins-actions):\n",
 
 /// `true` si la conversación reciente pregunta por conflictos o solapes.
 fn talks_about_conflicts(texts: &[&str]) -> bool {
-    const WORDS: [&str; 6] = ["conflict", "solap", "choc", "choque", "interfer", "aviso"];
+    const WORDS: [&str; 10] = [
+        "conflict", "solap", "choc", "choque", "interfer", "aviso", "overlap", "clash", "warning",
+        "duplicat",
+    ];
     texts.iter().any(|text| {
         let text = text.to_lowercase();
         WORDS.iter().any(|w| text.contains(w))
@@ -1626,19 +1722,28 @@ fn skill_location(paths: &Paths, name: &str) -> Result<(String, std::path::PathB
         return Ok((
             name.to_string(),
             library::quarantine_dir(paths, &item.id),
-            "en cuarentena".into(),
+            pick("en cuarentena", "in quarantine").into(),
         ));
     }
     for (scope, state) in [
-        (Scope::Personal, "en la biblioteca personal"),
-        (Scope::Corporate, "en la biblioteca de la política"),
+        (
+            Scope::Personal,
+            pick("en la biblioteca personal", "in the personal library"),
+        ),
+        (
+            Scope::Corporate,
+            pick("en la biblioteca de la política", "in the policy library"),
+        ),
     ] {
         let dir = library::skill_dir(paths, scope, name);
         if dir.is_dir() {
             return Ok((name.to_string(), dir, state.into()));
         }
     }
-    Err(Error::Refused(format!("no encuentro la skill «{name}»")))
+    Err(Error::Refused(tr!(
+        "no encuentro la skill «{name}»",
+        "cannot find the skill “{name}”"
+    )))
 }
 
 /// «Probar»: compara lo que `provider` dice tener cargado con lo que declara Reins.
@@ -1706,8 +1811,15 @@ pub fn instructions_preview(
 /// Texto de un perfil o de la política, para el asistente.
 fn editable_text(paths: &Paths, id: &str) -> Result<String> {
     if id == profile::POLICY_TARGET {
-        return profile::load_policy_text(paths)?
-            .ok_or_else(|| Error::Refused("no hay política corporativa".into()));
+        return profile::load_policy_text(paths)?.ok_or_else(|| {
+            Error::Refused(
+                pick(
+                    "no hay política corporativa",
+                    "there is no corporate policy",
+                )
+                .into(),
+            )
+        });
     }
     profile::load_text(paths, id)
 }

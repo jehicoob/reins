@@ -429,6 +429,14 @@ dialog.lz-sheet::backdrop { background: var(--backdrop); }
   .lz-top-left .lz-btn { padding: 0 8px; }
   .lz-attention .long { display: none; }
 }
+/* Ventana mínima con la interfaz al 125 % o al 150 %. */
+@media (max-width: 719px) {
+  .lz-top { grid-template-columns: minmax(0, 1fr) auto; }
+  .lz-top .lz-seg { position: absolute; top: 52px; left: 12px; }
+  .lz-top-right { grid-area: 1 / 2; }
+  .lz-filterbar, .lz-filterbar.low { top: 100px; }
+  .lz-abar { left: 40%; }
+}
 
 /* ---------- Movimiento reducido: estado final sin desplazamientos */
 @media (prefers-reduced-motion: reduce) {

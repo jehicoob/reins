@@ -5,6 +5,7 @@
 import { type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { Provider } from "./types";
 import { providerName } from "./api";
+import { tr } from "./i18n";
 
 /** Paso de la cadena de herencia, del más concreto al más general. */
 export interface ChainStep {
@@ -20,18 +21,18 @@ export function resolveChain(chain: ChainStep[]): { value: string | null; index:
 
 /** Modelos de Claude Code con una línea en lenguaje llano (alias documentados). */
 const CLAUDE_MODELS: { id: string; name: string; note: string }[] = [
-  { id: "opus", name: "Opus", note: "El más capaz; más lento y consume más cuota" },
-  { id: "sonnet", name: "Sonnet", note: "Equilibrio entre calidad y velocidad" },
-  { id: "haiku", name: "Haiku", note: "Rápido y económico, para tareas sencillas" },
-  { id: "fable", name: "Fable", note: "Alias admitido por Claude Code" },
+  { id: "opus", name: "Opus", note: tr("El más capaz; más lento y consume más cuota", "The most capable; slower and uses more quota") },
+  { id: "sonnet", name: "Sonnet", note: tr("Equilibrio entre calidad y velocidad", "A balance of quality and speed") },
+  { id: "haiku", name: "Haiku", note: tr("Rápido y económico, para tareas sencillas", "Fast and economical, for simple tasks") },
+  { id: "fable", name: "Fable", note: tr("Alias admitido por Claude Code", "Alias supported by Claude Code") },
 ];
 
 export const EFFORT_LABEL: Record<string, string> = {
-  low: "Bajo",
-  medium: "Medio",
-  high: "Alto",
-  xhigh: "Muy alto",
-  max: "Máximo",
+  low: tr("Bajo", "Low"),
+  medium: tr("Medio", "Medium"),
+  high: tr("Alto", "High"),
+  xhigh: tr("Muy alto", "Very high"),
+  max: tr("Máximo", "Maximum"),
 };
 
 export const effortText = (value: string | null) => (value ? (EFFORT_LABEL[value] ?? value).toLowerCase() : null);
@@ -89,12 +90,12 @@ export function ModelPicker({
     {
       value: null,
       title: inheritTitle,
-      note: `${inherited ? `Usa ${inherited}` : "Usa el predeterminado del cliente"} · ${inheritedSource}`,
+      note: tr(`${inherited ? `Usa ${inherited}` : "Usa el predeterminado del cliente"} · ${inheritedSource}`, `${inherited ? `Uses ${inherited}` : "Uses the client's default"} · ${inheritedSource}`),
     },
-    ...builtIn.map((m) => ({ value: m.id, title: m.name, note: m.note, code: m.id, group: `Modelos de ${provider === "claude" ? "Claude Code" : "Codex"}` })),
+    ...builtIn.map((m) => ({ value: m.id, title: m.name, note: m.note, code: m.id, group: tr(`Modelos de ${provider === "claude" ? "Claude Code" : "Codex"}`, `${provider === "claude" ? "Claude Code" : "Codex"} models`) })),
     ...team
       .filter((m) => m !== "inherit" && !builtIn.some((b) => b.id === m))
-      .map((m) => ({ value: m, title: m, note: "Aparece en tu configuración", group: "Usados en tu equipo" })),
+      .map((m) => ({ value: m, title: m, note: tr("Aparece en tu configuración", "Appears in your configuration"), group: tr("Usados en tu equipo", "Used on your computer") })),
   ];
 
   useEffect(() => {
@@ -145,12 +146,12 @@ export function ModelPicker({
               id={id}
               className="mono-input"
               autoFocus={custom}
-              placeholder="Identificador completo del modelo"
+              placeholder={tr("Identificador completo del modelo", "Full model identifier")}
               value={value ?? ""}
               onChange={(e) => onChange(e.target.value.trim() === "" ? null : e.target.value)}
             />
-            <button type="button" onClick={() => setOpen(!open)} aria-label="Elegir de la lista">
-              Lista
+            <button type="button" onClick={() => setOpen(!open)} aria-label={tr("Elegir de la lista", "Choose from the list")}>
+              {tr("Lista", "List")}
             </button>
           </div>
         ) : (
@@ -166,13 +167,13 @@ export function ModelPicker({
             <span>
               {value === null ? (
                 <>
-                  {inheritTitle} · <strong>{inherited ?? "predeterminado"}</strong>
+                  {inheritTitle} · <strong>{inherited ?? tr("predeterminado", "default")}</strong>
                 </>
               ) : (
                 <strong>{current?.title ?? value}</strong>
               )}
             </span>
-            <span className="origin">{value === null ? inheritedSource : "fijado en este perfil"}</span>
+            <span className="origin">{value === null ? inheritedSource : tr("fijado en este perfil", "set in this profile")}</span>
           </button>
         )}
         {open && (
@@ -208,8 +209,8 @@ export function ModelPicker({
                   setOpen(false);
                 }}
               >
-                <strong>Otro identificador…</strong>
-                <small>Escribe un ID completo</small>
+                <strong>{tr("Otro identificador…", "Another identifier…")}</strong>
+                <small>{tr("Escribe un ID completo", "Type a full ID")}</small>
               </div>
             </li>
           </ul>
@@ -227,8 +228,8 @@ export function EffortPicker({
   onChange,
   before = [],
   after,
-  ownLabel = "Este perfil",
-  inheritTitle = "Heredar",
+  ownLabel = tr("Este perfil", "This profile"),
+  inheritTitle = tr("Heredar", "Inherit"),
 }: {
   label: string;
   value: string | null;
@@ -250,7 +251,7 @@ export function EffortPicker({
       <span id={id}>{label}</span>
       <div className="segmented" role="radiogroup" aria-labelledby={id}>
         <button type="button" role="radio" aria-checked={value === null} onClick={() => onChange(null)}>
-          {inheritTitle} <span className="resolved">· {effortText(resolved.value) ?? "desconocido"}</span>
+          {inheritTitle} <span className="resolved">· {effortText(resolved.value) ?? tr("desconocido", "unknown")}</span>
         </button>
         {levels.map((level) => (
           <button key={level} type="button" role="radio" aria-checked={value === level} onClick={() => onChange(level)}>
@@ -258,8 +259,8 @@ export function EffortPicker({
           </button>
         ))}
       </div>
-      <Resolved value={effortText(real.value)} chain={full} unknown="el predeterminado del modelo" />
-      <small className="field-hint">Cuánto piensa antes de responder: más esfuerzo es más lento y consume más cuota.</small>
+      <Resolved value={effortText(real.value)} chain={full} unknown={tr("el predeterminado del modelo", "the model's default")} />
+      <small className="field-hint">{tr("Cuánto piensa antes de responder: más esfuerzo es más lento y consume más cuota.", "How much it thinks before answering: more effort is slower and uses more quota.")}</small>
     </div>
   );
 }
@@ -270,21 +271,21 @@ export function Resolved({ value, chain, unknown }: { value: string | null; chai
   const winner = resolveChain(chain);
   return (
     <div className="resolved-line">
-      Valor real: <strong>{value ?? unknown}</strong>
+      {tr("Valor real: ", "Actual value: ")}<strong>{value ?? unknown}</strong>
       {winner.index >= 0 && <> ← {chain[winner.index].label.charAt(0).toLowerCase() + chain[winner.index].label.slice(1)}</>}
       {" · "}
       <button type="button" className="link-button" aria-expanded={open} onClick={() => setOpen(!open)}>
-        ver de dónde sale
+        {tr("ver de dónde sale", "see where it comes from")}
       </button>
       {open && (
         <ol className="chain">
           {chain.map((step, i) => (
             <li key={step.label} className={i === winner.index ? "wins" : undefined}>
-              {step.label}: {step.value ?? "sin definir"}
-              {i === winner.index ? " (se usa este)" : ""}
+              {step.label}: {step.value ?? tr("sin definir", "not defined")}
+              {i === winner.index ? tr(" (se usa este)", " (this one is used)") : ""}
             </li>
           ))}
-          {winner.index === -1 && <li className="wins">Predeterminado del cliente: desconocido para Reins (se usa este)</li>}
+          {winner.index === -1 && <li className="wins">{tr("Predeterminado del cliente: desconocido para Reins (se usa este)", "Client default: unknown to Reins (this one is used)")}</li>}
         </ol>
       )}
     </div>
@@ -319,7 +320,7 @@ export function Segmented<T extends string>({
 }
 
 /** Menú «Más»: una acción visible por fila y el resto aquí. */
-export function Menu({ label = "Más", items }: { label?: string; items: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }[] }) {
+export function Menu({ label = tr("Más", "More"), items }: { label?: string; items: { label: string; onClick: () => void; danger?: boolean; disabled?: boolean }[] }) {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   useEffect(() => {
@@ -366,7 +367,7 @@ export function Menu({ label = "Más", items }: { label?: string; items: { label
 }
 
 /** Casillas de providers: lista vacía significa «todos». */
-export function ProviderChecks({ value, onChange, legend = "Dónde se instala" }: { value: Provider[]; onChange: (providers: Provider[]) => void; legend?: string }) {
+export function ProviderChecks({ value, onChange, legend = tr("Dónde se instala", "Where it is installed") }: { value: Provider[]; onChange: (providers: Provider[]) => void; legend?: string }) {
   return (
     <fieldset className="checks">
       <legend>{legend}</legend>

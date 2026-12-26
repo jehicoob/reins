@@ -4,6 +4,7 @@
 import { Highlight, Prism, type PrismTheme } from "prism-react-renderer";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { tr } from "./i18n";
 
 export function Markdown({ text }: { text: string }) {
   return (
@@ -29,7 +30,7 @@ export function Markdown({ text }: { text: string }) {
           pre: ({ children }) => <>{children}</>,
           img: ({ alt, src }) => (
             <span className="muted" title={typeof src === "string" ? src : undefined}>
-              [imagen: {alt || "sin descripción"}]
+              {tr("[imagen: ", "[image: ")}{alt || tr("sin descripción", "no description")}]
             </span>
           ),
         }}

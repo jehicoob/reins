@@ -6,6 +6,8 @@
 //! Reins (guardado en el estado), porque es el que volvería si el perfil dejara de fijarlo.
 //! Ver `docs/spec/13-explorador-y-subagentes.md`.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::Path;
 
 use serde::Serialize;
@@ -73,7 +75,10 @@ pub fn native_defaults(paths: &Paths) -> NativeDefaults {
         &claude_settings,
         "effortLevel",
         claude_value("effortLevel"),
-        "por defecto del modelo en Claude Code",
+        pick(
+            "por defecto del modelo en Claude Code",
+            "the model's default in Claude Code",
+        ),
     );
     // La variable de entorno manda sobre settings.json (documentado por Claude Code).
     if let Ok(env) = std::env::var("CLAUDE_CODE_EFFORT_LEVEL")
@@ -83,7 +88,11 @@ pub fn native_defaults(paths: &Paths) -> NativeDefaults {
     {
         claude_effort = Inherited {
             value: Some(env),
-            source: "variable de entorno CLAUDE_CODE_EFFORT_LEVEL".into(),
+            source: pick(
+                "variable de entorno CLAUDE_CODE_EFFORT_LEVEL",
+                "environment variable CLAUDE_CODE_EFFORT_LEVEL",
+            )
+            .into(),
         };
     }
 
@@ -95,7 +104,7 @@ pub fn native_defaults(paths: &Paths) -> NativeDefaults {
                 &claude_settings,
                 "model",
                 claude_value("model"),
-                "por defecto de Claude Code",
+                pick("por defecto de Claude Code", "the Claude Code default"),
             ),
             effort: claude_effort,
         },
@@ -106,7 +115,7 @@ pub fn native_defaults(paths: &Paths) -> NativeDefaults {
                 &codex_config,
                 "model",
                 codex_value("model"),
-                "por defecto de Codex",
+                pick("por defecto de Codex", "the Codex default"),
             ),
             effort: inherited(
                 &state,
@@ -114,7 +123,10 @@ pub fn native_defaults(paths: &Paths) -> NativeDefaults {
                 &codex_config,
                 "model_reasoning_effort",
                 codex_value("model_reasoning_effort"),
-                "por defecto del modelo en Codex",
+                pick(
+                    "por defecto del modelo en Codex",
+                    "the model's default in Codex",
+                ),
             ),
         },
         codex_plugin: installed_codex_plugin(paths),
@@ -142,7 +154,10 @@ fn inherited(
             .map(str::to_string);
         return Inherited {
             source: match &previous {
-                Some(_) => format!("{shown}, antes de que Reins lo gestionara"),
+                Some(_) => tr!(
+                    "{shown}, antes de que Reins lo gestionara",
+                    "{shown}, before Reins managed it"
+                ),
                 None => fallback.to_string(),
             },
             value: previous,

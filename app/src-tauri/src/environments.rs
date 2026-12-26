@@ -12,6 +12,8 @@
 //!   entorno.
 //! - `env_clients({ env })` → los clientes (`claude`, `codex`) instalados en el entorno.
 
+use reins_core::i18n::pick;
+use reins_core::tr;
 use serde_json::{Value, json};
 use tauri::State;
 
@@ -47,11 +49,18 @@ impl Target {
             return Ok(Target::Local);
         }
         let Some(distro) = id.strip_prefix("wsl:") else {
-            return Err(format!("entorno desconocido: «{id}»"));
+            return Err(tr!(
+                "entorno desconocido: «{id}»",
+                "unknown environment: “{id}”"
+            ));
         };
         crate::wsl::check_distro(distro)?;
         if !bridge.enabled() {
-            return Err("los entornos de WSL solo existen en la app de Windows".into());
+            return Err(pick(
+                "los entornos de WSL solo existen en la app de Windows",
+                "WSL environments only exist in the Windows app",
+            )
+            .into());
         }
         Ok(Target::Wsl(distro.to_string()))
     }
@@ -81,8 +90,10 @@ pub fn environments(bridge: &Bridge) -> Vec<Value> {
         } else {
             (
                 false,
-                Some(format!(
+                Some(tr!(
                     "{0} usa WSL 1 y Reins necesita WSL 2. Conviértela con «wsl --set-version {0} 2».",
+                    "{0} uses WSL 1 and Reins needs WSL 2. Convert it with “wsl --set-version {0} \
+                     2”.",
                     distro.name
                 )),
             )
@@ -105,7 +116,12 @@ async fn bridge_task<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work)
         .await
-        .map_err(|e| format!("la tarea terminó de forma inesperada: {e}"))?
+        .map_err(|e| {
+            tr!(
+                "la tarea terminó de forma inesperada: {e}",
+                "the task ended unexpectedly: {e}"
+            )
+        })?
 }
 
 /// Entornos disponibles.

@@ -3,6 +3,8 @@
 //!
 //! Las funciones reciben la descarga como argumento ([`Fetch`]) para poder probarlas sin red.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::BTreeSet;
 use std::path::Path;
 use std::time::Duration;
@@ -123,13 +125,25 @@ pub fn resolve_commit(origin: &GithubOrigin, reference: &str, fetch: Fetch) -> R
         "https://api.github.com/repos/{}/commits/{reference}",
         origin.repository()
     );
-    let value: serde_json::Value = serde_json::from_slice(&fetch(&url)?)
-        .map_err(|e| Error::Refused(format!("respuesta de GitHub no reconocida: {e}")))?;
+    let value: serde_json::Value = serde_json::from_slice(&fetch(&url)?).map_err(|e| {
+        Error::Refused(tr!(
+            "respuesta de GitHub no reconocida: {e}",
+            "GitHub's answer was not recognized: {e}"
+        ))
+    })?;
     value["sha"]
         .as_str()
         .filter(|sha| is_commit(sha))
         .map(str::to_string)
-        .ok_or_else(|| Error::Refused("GitHub no devolvió el commit".into()))
+        .ok_or_else(|| {
+            Error::Refused(
+                pick(
+                    "GitHub no devolvió el commit",
+                    "GitHub did not return the commit",
+                )
+                .into(),
+            )
+        })
 }
 
 /// Descarga en `dest` lo que indica `origin`: solo su carpeta, si la hay (así funciona aunque
@@ -238,13 +252,21 @@ pub fn folder_shas(
 /// Interpreta la lista de archivos de GitHub. La rechaza si viene recortada: importar una
 /// parte parecería un éxito.
 fn parse_tree(bytes: &[u8]) -> Result<serde_json::Value> {
-    let tree: serde_json::Value = serde_json::from_slice(bytes)
-        .map_err(|e| Error::Refused(format!("respuesta de GitHub no reconocida: {e}")))?;
+    let tree: serde_json::Value = serde_json::from_slice(bytes).map_err(|e| {
+        Error::Refused(tr!(
+            "respuesta de GitHub no reconocida: {e}",
+            "GitHub's answer was not recognized: {e}"
+        ))
+    })?;
     if tree["truncated"] == true {
         return Err(Error::Refused(
-            "el repositorio es tan grande que GitHub devuelve su lista de archivos incompleta. \
-             Descárgalo y usa la carpeta local"
-                .into(),
+            pick(
+                "el repositorio es tan grande que GitHub devuelve su lista de archivos incompleta. \
+             Descárgalo y usa la carpeta local",
+                "the repository is so large that GitHub returns an incomplete list of its \
+                 files. Download it and use the local folder",
+            )
+            .into(),
         ));
     }
     Ok(tree)
@@ -256,8 +278,10 @@ fn size_hint(origin: &GithubOrigin, err: Error) -> Error {
     if !err.to_string().contains("limit") {
         return err;
     }
-    Error::Refused(format!(
+    Error::Refused(tr!(
         "el repositorio pesa más de {} MB. Indica la carpeta de la skill, por ejemplo https://github.com/{}/tree/<rama>/<carpeta>",
+        "the repository is larger than {} MB. Point to the skill's folder, for example \
+         https://github.com/{}/tree/<branch>/<folder>",
         MAX_BYTES / 1024 / 1024,
         origin.repository()
     ))
@@ -282,23 +306,27 @@ fn folder_files(tree: &[u8], origin: &GithubOrigin) -> Result<(String, Vec<(Stri
         .filter(|(path, _)| path.starts_with(&prefix))
         .collect();
     if files.is_empty() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "la carpeta «{}» no existe en {} ({}) o está vacía",
+            "the folder “{}” does not exist in {} ({}) or is empty",
             origin.path,
             origin.repository(),
             origin.reference
         )));
     }
     if files.len() > MAX_FOLDER_FILES {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "la carpeta tiene {} archivos (máximo {MAX_FOLDER_FILES}); indica una más concreta",
+            "the folder has {} files (maximum {MAX_FOLDER_FILES}); point to a more \
+             specific one",
             files.len()
         )));
     }
     let total: u64 = files.iter().map(|(_, size)| size).sum();
     if total > MAX_BYTES {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "la carpeta pesa más de {} MB; indica una más concreta",
+            "the folder is larger than {} MB; point to a more specific one",
             MAX_BYTES / 1024 / 1024
         )));
     }
@@ -323,13 +351,23 @@ fn download_within(url: &str, timeout: Duration) -> Result<Vec<u8>> {
         .get(url)
         .header("User-Agent", "reins")
         .call()
-        .map_err(|e| Error::Refused(format!("no se pudo descargar {url}: {e}")))?;
+        .map_err(|e| {
+            Error::Refused(tr!(
+                "no se pudo descargar {url}: {e}",
+                "could not download {url}: {e}"
+            ))
+        })?;
     response
         .body_mut()
         .with_config()
         .limit(MAX_BYTES)
         .read_to_vec()
-        .map_err(|e| Error::Refused(format!("no se pudo leer la descarga: {e}")))
+        .map_err(|e| {
+            Error::Refused(tr!(
+                "no se pudo leer la descarga: {e}",
+                "could not read the download: {e}"
+            ))
+        })
 }
 
 #[cfg(test)]

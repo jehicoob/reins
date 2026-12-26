@@ -77,6 +77,7 @@ impl Sandbox {
     /// Orden `reins --home <temporal> <args>` con un entorno controlado.
     fn command(&self, args: &[&str]) -> Command {
         let mut cmd = Command::new(env!("CARGO_BIN_EXE_reins"));
+        cmd.env("REINS_LANG", "es");
         cmd.arg("--home").arg(self.home()).args(args);
         cmd.current_dir(self.home())
             .env("HOME", self.home())
@@ -213,6 +214,7 @@ fn startup_errors_and_detection() {
 
     // Sin --home, HOME ni USERPROFILE (Windows) no se puede decidir dónde trabajar.
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_reins"));
+    cmd.env("REINS_LANG", "es");
     cmd.arg("status")
         .env_remove("HOME")
         .env_remove("USERPROFILE")
@@ -253,6 +255,7 @@ fn startup_errors_and_detection() {
 
     // Sin --home, las rutas salen de HOME (aquí, el temporal).
     let mut cmd = Command::new(env!("CARGO_BIN_EXE_reins"));
+    cmd.env("REINS_LANG", "es");
     cmd.args(["--json", "detect"])
         .env("HOME", sb.home())
         .env_remove("REINS_HOME")
@@ -1089,7 +1092,7 @@ fn library_quarantine_review_clean_and_remove() {
 fn settings_show_and_set() {
     let sb = Sandbox::new();
     let text = sb.ok(&["settings", "show"]);
-    assert!(text.contains("Nivel:             Standard"), "{text}");
+    assert!(text.contains("Nivel:                Standard"), "{text}");
     assert!(text.contains("Revisor:              —"));
 
     for (key, value) in [
@@ -1139,7 +1142,7 @@ fn settings_show_and_set() {
     );
     sb.ok(&["policy", "save", file.to_str().unwrap()]);
     let text = sb.ok(&["settings", "show"]);
-    assert!(text.contains("Nivel:             Strict"), "{text}");
+    assert!(text.contains("Nivel:                Strict"), "{text}");
     assert!(text.contains("Fijados por la política: level"), "{text}");
 }
 

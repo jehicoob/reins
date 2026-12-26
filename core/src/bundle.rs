@@ -4,6 +4,8 @@
 //! contiene secretos: los MCP solo guardan nombres de variables. Al importar, las skills
 //! pasan por las mismas capas de validación que cualquier otra importación.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::path::{Path, PathBuf};
@@ -105,8 +107,15 @@ pub fn export(paths: &Paths, profile_id: Option<&str>, out: &Path) -> Result<Exp
         ),
         None => (
             BundleKind::Policy,
-            profile::load_policy_text(paths)?
-                .ok_or_else(|| Error::Refused("no hay política corporativa que exportar".into()))?,
+            profile::load_policy_text(paths)?.ok_or_else(|| {
+                Error::Refused(
+                    pick(
+                        "no hay política corporativa que exportar",
+                        "there is no corporate policy to export",
+                    )
+                    .into(),
+                )
+            })?,
             Scope::Corporate,
         ),
     };
@@ -167,8 +176,9 @@ fn composition_files(
     }
     for (name, usage) in &comp.agents {
         if usage.from == Some(Source::Corporate) {
-            warnings.push(format!(
-                "el subagente «{name}» viene del corporativo y no se incluye"
+            warnings.push(tr!(
+                "el subagente «{name}» viene del corporativo y no se incluye",
+                "the subagent “{name}” comes from the corporate profile and is not included"
             ));
             continue;
         }
@@ -222,16 +232,17 @@ pub(crate) fn write_bundle(
     };
     for skill in legacy.iter().flat_map(|p| p.skills.iter()) {
         if skill.path.is_some() {
-            warnings.push(format!(
-                "la skill «{}» apunta a una carpeta externa y no se incluye; impórtala antes a la biblioteca",
+            warnings.push(tr!("la skill «{}» apunta a una carpeta externa y no se incluye; impórtala antes a la biblioteca", "the skill “{}” points to an external folder and is not included; import it \
+             into the library first",
                 skill.name
             ));
             continue;
         }
         let dir = skill_dir(&skill.name);
         if !dir.is_dir() {
-            warnings.push(format!(
+            warnings.push(tr!(
                 "la skill «{}» no está en la biblioteca y no se incluye",
+                "the skill “{}” is not in the library and is not included",
                 skill.name
             ));
             continue;
@@ -267,16 +278,24 @@ pub(crate) fn write_bundle(
             .compression_method(zip::CompressionMethod::Deflated)
             .unix_permissions(0o644);
         let mut add = |name: &str, bytes: &[u8]| -> Result<()> {
-            zip.start_file(name, options)
-                .map_err(|e| Error::Refused(format!("no se pudo crear el paquete: {e}")))?;
+            zip.start_file(name, options).map_err(|e| {
+                Error::Refused(tr!(
+                    "no se pudo crear el paquete: {e}",
+                    "could not create the package: {e}"
+                ))
+            })?;
             zip.write_all(bytes).map_err(|e| Error::io(out, e))
         };
         add("manifest.toml", manifest_text.as_bytes())?;
         for (name, bytes) in &entries {
             add(name, bytes)?;
         }
-        zip.finish()
-            .map_err(|e| Error::Refused(format!("no se pudo cerrar el paquete: {e}")))?;
+        zip.finish().map_err(|e| {
+            Error::Refused(tr!(
+                "no se pudo cerrar el paquete: {e}",
+                "could not close the package: {e}"
+            ))
+        })?;
     }
     write_atomic(out, buffer.get_ref())?;
     Ok(ExportReport {
@@ -424,20 +443,35 @@ fn read_bundle(file: &Path, staging: &Path) -> Result<(Manifest, String, Layer)>
     let bytes = std::fs::read(file).map_err(|e| Error::io(file, e))?;
     library::extract_zip(&bytes, staging)?;
     let manifest_path = staging.join("manifest.toml");
-    let manifest_text = read_optional(&manifest_path)?
-        .ok_or_else(|| Error::Refused("el paquete no tiene manifest.toml".into()))?;
+    let manifest_text = read_optional(&manifest_path)?.ok_or_else(|| {
+        Error::Refused(
+            pick(
+                "el paquete no tiene manifest.toml",
+                "the package has no manifest.toml",
+            )
+            .into(),
+        )
+    })?;
     let manifest: Manifest =
         toml::from_str(&manifest_text).map_err(|e| Error::parse(file, e.to_string()))?;
     if manifest.schema != BUNDLE_SCHEMA {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "formato de paquete {} no admitido",
+            "package format {} is not supported",
             manifest.schema
         )));
     }
     verify_hashes(staging, &manifest)?;
 
-    let text = read_optional(&staging.join("profile.toml"))?
-        .ok_or_else(|| Error::Refused("el paquete no tiene profile.toml".into()))?;
+    let text = read_optional(&staging.join("profile.toml"))?.ok_or_else(|| {
+        Error::Refused(
+            pick(
+                "el paquete no tiene profile.toml",
+                "the package has no profile.toml",
+            )
+            .into(),
+        )
+    })?;
     let parsed = if compose::is_composition(&text) {
         let comp = compose::parse(&text, Path::new("profile.toml"))?;
         let catalog = crate::catalog::Catalog::at(staging.join("catalog"));
@@ -466,9 +500,11 @@ fn import_in(
     let (manifest, text, mut parsed) = read_bundle(file, staging)?;
     let (details, downgrade) = info(paths, &manifest, &parsed)?;
     if downgrade && !allow_downgrade {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "el paquete trae la versión {} de la política, anterior a la activa ({}); \
              confirma la importación para continuar (--allow-downgrade)",
+            "the package brings version {} of the policy, earlier than the active one \
+             ({}); confirm the import to continue (--allow-downgrade)",
             details.version.as_deref().unwrap_or("?"),
             details.current_version.as_deref().unwrap_or("?")
         )));
@@ -490,7 +526,7 @@ fn import_in(
                 let stem = file
                     .file_stem()
                     .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_else(|| "importado".into());
+                    .unwrap_or_else(|| pick("importado", "imported").into());
                 parsed.meta = Some(Meta {
                     name: stem,
                     description: None,
@@ -562,7 +598,7 @@ fn import_in(
                 OnConflict::Keep
             },
             rename: None,
-            source_label: Some(format!("paquete {file_label}")),
+            source_label: Some(tr!("paquete {file_label}", "package {file_label}")),
             ..Default::default()
         };
         let mut dirs: Vec<PathBuf> = std::fs::read_dir(&skills_dir)
@@ -638,7 +674,7 @@ fn import_skill_dirs(
             OnConflict::Keep
         },
         rename: None,
-        source_label: Some(format!("paquete {label}")),
+        source_label: Some(tr!("paquete {label}", "package {label}")),
         ..Default::default()
     };
     for dir in dirs {
@@ -663,19 +699,24 @@ fn verify_hashes(root: &Path, manifest: &Manifest) -> Result<()> {
         .collect();
     for name in &present {
         let expected = manifest.files.get(name).ok_or_else(|| {
-            Error::Refused(format!(
-                "el paquete contiene un archivo no declarado: {name}"
+            Error::Refused(tr!(
+                "el paquete contiene un archivo no declarado: {name}",
+                "the package contains an undeclared file: {name}"
             ))
         })?;
         let bytes = std::fs::read(root.join(name)).map_err(|e| Error::io(&root.join(name), e))?;
         if &sha256_hex(&bytes) != expected {
-            return Err(Error::Refused(format!(
-                "la huella de {name} no coincide: el paquete está alterado"
+            return Err(Error::Refused(tr!(
+                "la huella de {name} no coincide: el paquete está alterado",
+                "the fingerprint of {name} does not match: the package has been altered"
             )));
         }
     }
     if let Some(missing) = manifest.files.keys().find(|k| !present.contains(k)) {
-        return Err(Error::Refused(format!("falta {missing} en el paquete")));
+        return Err(Error::Refused(tr!(
+            "falta {missing} en el paquete",
+            "{missing} is missing from the package"
+        )));
     }
     Ok(())
 }

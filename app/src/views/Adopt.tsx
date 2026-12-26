@@ -6,21 +6,22 @@ import { api, errorText, providerName } from "../api";
 import { Alert, Busy, Empty, Section, TextField, count } from "../components";
 import { Code, compact, lineDiff } from "../lienzo/Code";
 import type { AdoptReport, Comparison, DiscoveredItem, Destination, Discovery, ItemKind } from "../types";
+import { tr } from "../i18n";
 
 const kindLabel: Record<ItemKind, string> = {
-  mcp: "Servidores MCP",
-  agent: "Subagentes",
+  mcp: tr("Servidores MCP", "MCP servers"),
+  agent: tr("Subagentes", "Subagents"),
   skill: "Skills",
   hook: "Hooks",
-  instructions: "Instrucciones",
-  orchestrator: "Modelo del orquestador",
-  envfile: "Archivo de variables",
+  instructions: tr("Instrucciones", "Instructions"),
+  orchestrator: tr("Modelo del orquestador", "Orchestrator model"),
+  envfile: tr("Archivo de variables", "Variables file"),
 };
 const order: ItemKind[] = ["orchestrator", "instructions", "envfile", "mcp", "agent", "skill", "hook"];
 const destinationLabel: Record<Destination, string> = {
-  personal: "Perfil personal",
-  corporate: "Política corporativa",
-  ignore: "No adoptar",
+  personal: tr("Perfil personal", "Personal profile"),
+  corporate: tr("Política corporativa", "Corporate policy"),
+  ignore: tr("No adoptar", "Do not adopt"),
 };
 
 /** Llega desde un problema (spec 24, 4.3): solo se adopta ese elemento. `op` es el destino, para
@@ -94,48 +95,46 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
   return (
     <>
       {focus && single && (
-        <Section title={`Usar ${single.name} tal como está`}>
+        <Section title={tr(`Usar ${single.name} tal como está`, `Use ${single.name} as it is`)}>
           <p className="lead">
-            Solo se adopta este elemento. Si tu perfil ya tiene una pieza con ese nombre, la de tu catálogo se reemplaza por la que ya existe en el
-            cliente. El archivo del cliente no se toca.
+            {tr("Solo se adopta este elemento. Si tu perfil ya tiene una pieza con ese nombre, la de tu catálogo se reemplaza por la que ya existe en el cliente. El archivo del cliente no se toca.", "Only this item is adopted. If your profile already has a piece with that name, the one in your catalog is replaced by the one that already exists in the client. The client's file is not touched.")}
           </p>
           {both && both.reins !== null && (
             <>
-              <p className="meta">− la pieza de Reins, que se reemplaza · + la que ya existe</p>
-              <Code lines={compact(lineDiff(both.reins, both.current), 6)} label={`Comparación de ${single.name}`} />
+              <p className="meta">{tr("− la pieza de Reins, que se reemplaza · + la que ya existe", "− the Reins piece, which is replaced · + the one that already exists")}</p>
+              <Code lines={compact(lineDiff(both.reins, both.current), 6)} label={tr(`Comparación de ${single.name}`, `Comparison of ${single.name}`)} />
             </>
           )}
           {!all && (
             <div className="row-actions">
               <button type="button" className="primary" disabled={running !== null} onClick={adopt}>
-                {running === "adopt" ? "Adoptando…" : "Usar la que ya existe"}
+                {running === "adopt" ? tr("Adoptando…", "Adopting…") : tr("Usar la que ya existe", "Use the one that already exists")}
               </button>
               <button type="button" className="text-button" onClick={() => setAll(true)}>
-                Ver todo lo que se puede adoptar
+                {tr("Ver todo lo que se puede adoptar", "See everything that can be adopted")}
               </button>
             </div>
           )}
         </Section>
       )}
-      {focus && discovery && !single && <Alert tone="warning">Ese elemento ya no está en el cliente. Vuelve a comprobar los avisos.</Alert>}
+      {focus && discovery && !single && <Alert tone="warning">{tr("Ese elemento ya no está en el cliente. Vuelve a comprobar los avisos.", "That item is no longer in the client. Check the warnings again.")}</Alert>}
       {!all && error && <Alert tone="danger">{error}</Alert>}
-      {!all && running === "discover" && <Busy label="Leyendo Claude Code y Codex…" />}
+      {!all && running === "discover" && <Busy label={tr("Leyendo Claude Code y Codex…", "Reading Claude Code and Codex…")} />}
       {all && (
-        <Section title="Qué buscar">
+        <Section title={tr("Qué buscar", "What to look for")}>
           <p className="lead">
-            Reins lee lo que ya tienen Claude Code y Codex y lo guarda en tu perfil personal o en la política corporativa. Lo
-            adoptado pasa a estar gestionado sin reescribirse; lo que marques como «No adoptar» queda exactamente como está.
+            {tr("Reins lee lo que ya tienen Claude Code y Codex y lo guarda en tu perfil personal o en la política corporativa. Lo adoptado pasa a estar gestionado sin reescribirse; lo que marques como «No adoptar» queda exactamente como está.", "Reins reads what Claude Code and Codex already have and saves it in your personal profile or in the corporate policy. What you adopt becomes managed without being rewritten; what you mark as “Do not adopt” stays exactly as it is.")}
           </p>
           <div className="grid-2">
             <TextField
-              label="Prefijo corporativo (opcional)"
+              label={tr("Prefijo corporativo (opcional)", "Corporate prefix (optional)")}
               placeholder="acme-"
-              hint="Los elementos cuyo nombre empiece así se proponen para la política corporativa."
+              hint={tr("Los elementos cuyo nombre empiece así se proponen para la política corporativa.", "Items whose name starts with this are proposed for the corporate policy.")}
               value={prefix}
               onChange={setPrefix}
             />
             <TextField
-              label="Nombre de la política (si hay que crearla)"
+              label={tr("Nombre de la política (si hay que crearla)", "Policy name (if it has to be created)")}
               placeholder="Acme"
               value={policyName}
               onChange={setPolicyName}
@@ -143,22 +142,21 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
           </div>
           <div className="row-actions">
             <button type="button" className="primary" onClick={find} disabled={running !== null}>
-              {running === "discover" ? "Buscando…" : discovery ? "Volver a buscar" : "Buscar configuración"}
+              {running === "discover" ? tr("Buscando…", "Searching…") : discovery ? tr("Volver a buscar", "Search again") : tr("Buscar configuración", "Look for configuration")}
             </button>
           </div>
-          {running === "discover" && <Busy label="Leyendo Claude Code y Codex…" />}
+          {running === "discover" && <Busy label={tr("Leyendo Claude Code y Codex…", "Reading Claude Code and Codex…")} />}
           {error && <Alert tone="danger">{error}</Alert>}
           {report && (
             <Alert tone="success">
-              <strong>Adopción completada.</strong>
+              <strong>{tr("Adopción completada.", "Adoption complete.")}</strong>
               <div className="report">
                 <p>
-                  {count(report.personal.length, "elemento", "elementos")} en el perfil personal
-                  {report.corporate.length > 0 && `, ${count(report.corporate.length, "elemento", "elementos")} en la política`}.
+                  {count(report.personal.length, tr("elemento", "item"), tr("elementos", "items"))}{tr(" en el perfil personal", " in the personal profile")}
+                  {report.corporate.length > 0 && tr(`, ${count(report.corporate.length, "elemento", "elementos")} en la política`, `, ${count(report.corporate.length, "item", "items")} in the policy`)}.
                 </p>
                 <p>
-                  Reins gestiona ahora {count(report.owned, "destino instalado", "destinos instalados")} sin haberlos modificado. Revisa
-                  «Cambios»: lo adoptado debería aparecer sin cambios.
+                  {tr("Reins gestiona ahora ", "Reins now manages ")}{count(report.owned, tr("destino instalado", "installed target"), tr("destinos instalados", "installed targets"))}{tr(" sin haberlos modificado. Revisa «Cambios»: lo adoptado debería aparecer sin cambios.", " without having changed them. Review “Changes”: what you adopted should show no changes.")}
                 </p>
                 {report.notes.map((n) => (
                   <p key={n} className="muted">
@@ -172,8 +170,8 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
       )}
 
       {all && discovery && discovery.items.length === 0 && (
-        <Section title="Resultado">
-          <Empty>No hay nada que adoptar: Claude Code y Codex no tienen configuración de usuario.</Empty>
+        <Section title={tr("Resultado", "Result")}>
+          <Empty>{tr("No hay nada que adoptar: Claude Code y Codex no tienen configuración de usuario.", "There is nothing to adopt: Claude Code and Codex have no user configuration.")}</Empty>
         </Section>
       )}
 
@@ -184,7 +182,7 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
           actions={
             items.length > 3 && (
               <label className="field inline">
-                <span>Todos a</span>
+                <span>{tr("Todos a", "All to")}</span>
                 <select
                   value=""
                   onChange={(e) => {
@@ -192,7 +190,7 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
                     if (dest) setDecisions((d) => ({ ...d, ...Object.fromEntries(items.map((i) => [i.id, dest])) }));
                   }}
                 >
-                  <option value="">Elegir…</option>
+                  <option value="">{tr("Elegir…", "Choose…")}</option>
                   <option value="personal">{destinationLabel.personal}</option>
                   <option value="corporate">{destinationLabel.corporate}</option>
                   <option value="ignore">{destinationLabel.ignore}</option>
@@ -205,7 +203,7 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
             {items.map((item) => (
               <li key={item.id} className="row adopt-row">
                 <select
-                  aria-label={`Destino de ${item.name}`}
+                  aria-label={tr(`Destino de ${item.name}`, `Destination of ${item.name}`)}
                   value={decisions[item.id] ?? item.suggested}
                   onChange={(e) => setDecisions((d) => ({ ...d, [item.id]: e.target.value as Destination }))}
                 >
@@ -223,7 +221,7 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
                   <code className="meta">{item.summary}</code>
                   {item.env.length > 0 && (
                     <p className="meta">
-                      Variables: <code>{item.env.join(", ")}</code>
+                      {tr("Variables: ", "Variables: ")}<code>{item.env.join(", ")}</code>
                     </p>
                   )}
                   {item.notes.map((n) => (
@@ -239,15 +237,14 @@ export function Adopt({ focus = null, onDone }: { focus?: { item: string; op: st
       ))}
 
       {all && discovery && discovery.items.length > 0 && (
-        <Section title="Confirmar">
+        <Section title={tr("Confirmar", "Confirm")}>
           <p>
-            {count(totals.personal ?? 0, "elemento", "elementos")} al perfil personal ·{" "}
-            {count(totals.corporate ?? 0, "elemento", "elementos")} a la política · {count(totals.ignore ?? 0, "elemento", "elementos")} sin
-            adoptar. Solo se escriben los archivos de Reins: Claude Code y Codex no cambian hasta que apliques en «Cambios».
+            {count(totals.personal ?? 0, tr("elemento", "item"), tr("elementos", "items"))}{tr(" al perfil personal ·", " to the personal profile ·")}{" "}
+            {count(totals.corporate ?? 0, tr("elemento", "item"), tr("elementos", "items"))}{tr(" a la política · ", " to the policy · ")}{count(totals.ignore ?? 0, tr("elemento", "item"), tr("elementos", "items"))}{tr(" sin adoptar. Solo se escriben los archivos de Reins: Claude Code y Codex no cambian hasta que apliques en «Cambios».", " not adopted. Only Reins' files are written: Claude Code and Codex do not change until you apply in “Changes”.")}
           </p>
           <div className="row-actions">
             <button type="button" className="primary" onClick={adopt} disabled={running !== null}>
-              {running === "adopt" ? "Adoptando…" : "Adoptar"}
+              {running === "adopt" ? tr("Adoptando…", "Adopting…") : tr("Adoptar", "Adopt")}
             </button>
           </div>
         </Section>

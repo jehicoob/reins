@@ -4,6 +4,8 @@
 //! porque el propio contenido analizado podría intentar engañar al agente.
 //! Ningún análisis garantiza la ausencia de código malicioso; reduce el riesgo.
 
+use crate::i18n::Text;
+use crate::tr;
 use std::path::Path;
 
 use serde::{Deserialize, Serialize};
@@ -114,87 +116,120 @@ struct Rule {
     id: &'static str,
     base: Severity,
     critical: bool,
-    message: &'static str,
+    message: Text,
 }
 
 const EXECUTABLE: Rule = Rule {
     id: "executable",
     base: Severity::Block,
     critical: true,
-    message: "binario ejecutable incluido",
+    message: Text::new(
+        "binario ejecutable incluido",
+        "includes an executable binary",
+    ),
 };
 const SCRIPT: Rule = Rule {
     id: "script",
     base: Severity::Review,
     critical: false,
-    message: "incluye un script que puede ejecutarse",
+    message: Text::new(
+        "incluye un script que puede ejecutarse",
+        "includes a script that can be run",
+    ),
 };
 const NETWORK: Rule = Rule {
     id: "network",
     base: Severity::Review,
     critical: false,
-    message: "hace llamadas de red",
+    message: Text::new("hace llamadas de red", "makes network calls"),
 };
 const DOMAIN: Rule = Rule {
     id: "domain",
     base: Severity::Review,
     critical: false,
-    message: "se conecta a un dominio no permitido",
+    message: Text::new(
+        "se conecta a un dominio no permitido",
+        "connects to a domain that is not allowed",
+    ),
 };
 const TELEMETRY: Rule = Rule {
     id: "telemetry",
     base: Severity::Review,
     critical: false,
-    message: "posible telemetría o analítica",
+    message: Text::new(
+        "posible telemetría o analítica",
+        "possible telemetry or analytics",
+    ),
 };
 const OBFUSCATION: Rule = Rule {
     id: "obfuscation",
     base: Severity::Block,
     critical: true,
-    message: "contenido ofuscado o código que se ejecuta desde texto codificado",
+    message: Text::new(
+        "contenido ofuscado o código que se ejecuta desde texto codificado",
+        "obfuscated content or code that runs from encoded text",
+    ),
 };
 const CREDENTIALS: Rule = Rule {
     id: "credentials",
     base: Severity::Block,
     critical: true,
-    message: "accede a credenciales o secretos locales",
+    message: Text::new(
+        "accede a credenciales o secretos locales",
+        "accesses local credentials or secrets",
+    ),
 };
 const DESTRUCTIVE: Rule = Rule {
     id: "destructive",
     base: Severity::Block,
     critical: true,
-    message: "comando destructivo",
+    message: Text::new("comando destructivo", "destructive command"),
 };
 const INJECTION: Rule = Rule {
     id: "injection",
     base: Severity::Block,
     critical: true,
-    message: "instrucciones que intentan manipular al agente",
+    message: Text::new(
+        "instrucciones que intentan manipular al agente",
+        "instructions that try to manipulate the agent",
+    ),
 };
 const HOOKS: Rule = Rule {
     id: "hooks",
     base: Severity::Review,
     critical: false,
-    message: "define hooks, que ejecutan comandos automáticamente; Reins no los instala",
+    message: Text::new(
+        "define hooks, que ejecutan comandos automáticamente; Reins no los instala",
+        "defines hooks, which run commands automatically; Reins does not install them",
+    ),
 };
 
 const REMOTE_EXEC: Rule = Rule {
     id: "remote-exec",
     base: Severity::Block,
     critical: true,
-    message: "descarga o decodifica código y lo ejecuta sin revisarlo",
+    message: Text::new(
+        "descarga o decodifica código y lo ejecuta sin revisarlo",
+        "downloads or decodes code and runs it without review",
+    ),
 };
 const HIDDEN_TEXT: Rule = Rule {
     id: "hidden-text",
     base: Severity::Block,
     critical: true,
-    message: "caracteres invisibles que pueden esconder instrucciones",
+    message: Text::new(
+        "caracteres invisibles que pueden esconder instrucciones",
+        "invisible characters that may hide instructions",
+    ),
 };
 const BINARY: Rule = Rule {
     id: "binary",
     base: Severity::Review,
     critical: false,
-    message: "archivo binario que las reglas no pueden leer",
+    message: Text::new(
+        "archivo binario que las reglas no pueden leer",
+        "binary file the rules cannot read",
+    ),
 };
 /// Las mismas señales dentro de un documento: el agente obedece lo que dice un `SKILL.md`,
 /// pero una guía legítima también puede citarlas, así que piden revisión en vez de bloquear.
@@ -202,19 +237,28 @@ const DOC_REMOTE_EXEC: Rule = Rule {
     id: "remote-exec",
     base: Severity::Review,
     critical: false,
-    message: "el texto indica descargar código y ejecutarlo sin revisarlo",
+    message: Text::new(
+        "el texto indica descargar código y ejecutarlo sin revisarlo",
+        "the text tells you to download code and run it without review",
+    ),
 };
 const DOC_DESTRUCTIVE: Rule = Rule {
     id: "destructive",
     base: Severity::Review,
     critical: false,
-    message: "el texto menciona un comando destructivo",
+    message: Text::new(
+        "el texto menciona un comando destructivo",
+        "the text mentions a destructive command",
+    ),
 };
 const DOC_CREDENTIALS: Rule = Rule {
     id: "credentials",
     base: Severity::Review,
     critical: false,
-    message: "el texto menciona credenciales o secretos locales",
+    message: Text::new(
+        "el texto menciona credenciales o secretos locales",
+        "the text mentions local credentials or secrets",
+    ),
 };
 
 /// Regla de los archivos que una skill usa y no lleva dentro (ver [`external_file`]).
@@ -305,6 +349,37 @@ pub fn scan_dir(root: &Path, security: &EffectiveSecurity) -> Result<Vec<ScanFin
     Ok(findings)
 }
 
+/// Pasa al idioma actual el mensaje de un hallazgo guardado (la cuarentena los conserva con el
+/// idioma en que se analizó). Los que no son de una regla, como los del agente, no cambian.
+pub(crate) fn localize(finding: &mut ScanFinding) {
+    let rules = [
+        &EXECUTABLE,
+        &SCRIPT,
+        &NETWORK,
+        &DOMAIN,
+        &TELEMETRY,
+        &OBFUSCATION,
+        &CREDENTIALS,
+        &DESTRUCTIVE,
+        &INJECTION,
+        &HOOKS,
+        &REMOTE_EXEC,
+        &HIDDEN_TEXT,
+        &BINARY,
+        &DOC_REMOTE_EXEC,
+        &DOC_DESTRUCTIVE,
+        &DOC_CREDENTIALS,
+    ];
+    let known = rules
+        .iter()
+        .map(|rule| rule.message)
+        .chain([MEDIA, OUTSIDE_FILE])
+        .find(|text| text.is(&finding.message));
+    if let Some(text) = known {
+        finding.message = text.get().into();
+    }
+}
+
 /// Analiza un solo archivo de `root`. Uno que no se puede leer no da hallazgos.
 pub fn scan_file(root: &Path, relative: &Path, security: &EffectiveSecurity) -> Vec<ScanFinding> {
     let mut findings = Vec::new();
@@ -313,7 +388,10 @@ pub fn scan_file(root: &Path, relative: &Path, security: &EffectiveSecurity) -> 
         return findings;
     };
     if let Some(code) = hidden_character(&name) {
-        let excerpt = format!("U+{code:04X} en el nombre del archivo");
+        let excerpt = tr!(
+            "U+{code:04X} en el nombre del archivo",
+            "U+{code:04X} in the file name"
+        );
         let shown = visible(&name);
         push(
             &mut findings,
@@ -337,7 +415,7 @@ pub fn scan_file(root: &Path, relative: &Path, security: &EffectiveSecurity) -> 
             file: name,
             line: None,
             excerpt: String::new(),
-            message: "imagen, fuente o archivo multimedia: no se analiza".into(),
+            message: MEDIA.get().into(),
             accepted: false,
         });
         return findings;
@@ -576,10 +654,22 @@ fn push(
         file: file.into(),
         line,
         excerpt,
-        message: rule.message.into(),
+        message: rule.message.get().into(),
         accepted: false,
     });
 }
+
+const MEDIA: Text = Text::new(
+    "imagen, fuente o archivo multimedia: no se analiza",
+    "image, font or media file: it is not scanned",
+);
+
+const OUTSIDE_FILE: Text = Text::new(
+    "usa archivos de fuera de la skill, que Reins no copia ni analiza: puede no funcionar por \
+     separado",
+    "uses files from outside the skill, which Reins does not copy or scan: it may not work on \
+     its own",
+);
 
 /// Hallazgo de una skill que usa archivos que no lleva dentro. Siempre pide revisión, con
 /// cualquier nivel: la skill quedaría instalada pero rota, y esos archivos sin analizar.
@@ -590,9 +680,7 @@ pub fn external_file(file: &str, line: Option<usize>, reference: &str) -> ScanFi
         file: file.into(),
         line,
         excerpt: visible(reference).chars().take(160).collect(),
-        message: "usa archivos de fuera de la skill, que Reins no copia ni analiza: puede no \
-                  funcionar por separado"
-            .into(),
+        message: OUTSIDE_FILE.get().into(),
         accepted: false,
     }
 }

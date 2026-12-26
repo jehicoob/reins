@@ -4,6 +4,8 @@
 //! depende del equipo: providers detectados, carpetas de skills y requisitos de la
 //! delegación entre providers.
 
+use crate::i18n::pick;
+use crate::tr;
 use serde::Serialize;
 
 use crate::compose::PieceKind;
@@ -94,9 +96,12 @@ pub fn validate_system(
             level: Level::Warning,
             provider: None,
             subject: "providers".into(),
-            message:
-                "no hay providers de destino: declara `providers` o instala Claude Code o Codex"
-                    .into(),
+            message: pick(
+                "no hay providers de destino: declara `providers` o instala Claude Code o Codex",
+                "there are no target providers: declare `providers` or install Claude Code or \
+                 Codex",
+            )
+            .into(),
             cause: Cause::ClientMissing { client: None },
         });
     }
@@ -109,8 +114,9 @@ pub fn validate_system(
                 level: Level::Warning,
                 provider: Some(provider),
                 subject: "providers".into(),
-                message: format!(
+                message: tr!(
                     "{} no está instalado (sin binario ni carpeta de configuración)",
+                    "{} is not installed (no binary or configuration folder)",
                     provider.id()
                 ),
                 cause: Cause::ClientMissing {
@@ -128,7 +134,11 @@ pub fn validate_system(
                 level: Level::Error,
                 provider: None,
                 subject: format!("skills.{}", skill.value.name),
-                message: "está en cuarentena; revísala y apruébala en la biblioteca".into(),
+                message: pick(
+                    "está en cuarentena; revísala y apruébala en la biblioteca",
+                    "it is in quarantine; review it and approve it in the library",
+                )
+                .into(),
                 cause: Cause::Quarantined,
             });
             continue;
@@ -154,8 +164,8 @@ pub fn validate_system(
                 level: Level::Info,
                 provider: Some(inventory.provider),
                 subject: "managed".into(),
-                message: format!(
-                    "existe configuración gestionada del sistema en {}; prevalece sobre la de usuario",
+                message: tr!("existe configuración gestionada del sistema en {}; prevalece sobre la de usuario", "there is system-managed configuration in {}; it takes precedence over the \
+                 user's",
                     managed.display()
                 ),
                 cause: Cause::Invalid,
@@ -171,21 +181,29 @@ fn check_skill(skill: &Skill) -> Option<(Cause, String)> {
     let Some(path) = &skill.path else {
         return Some((
             Cause::SkillMissing,
-            "no está en la biblioteca; impórtala desde «Biblioteca»".into(),
+            pick(
+                "no está en la biblioteca; impórtala desde «Biblioteca»",
+                "it is not in the library; import it from “Library”",
+            )
+            .into(),
         ));
     };
     if !path.is_dir() {
         return Some((
             Cause::SkillMissing,
-            format!(
+            tr!(
                 "no se encuentra {}; impórtala de nuevo en la biblioteca",
+                "{} was not found; import it into the library again",
                 path.display()
             ),
         ));
     }
     let manifest = path.join("SKILL.md");
     let Ok(text) = std::fs::read_to_string(&manifest) else {
-        return Some((Cause::SkillMissing, format!("falta {}", manifest.display())));
+        return Some((
+            Cause::SkillMissing,
+            tr!("falta {}", "{} is missing", manifest.display()),
+        ));
     };
     let front = frontmatter(&text);
     match front
@@ -197,13 +215,21 @@ fn check_skill(skill: &Skill) -> Option<(Cause, String)> {
         Some(name) => {
             return Some((
                 Cause::Invalid,
-                format!("SKILL.md declara name = {name}, distinto de {}", skill.name),
+                tr!(
+                    "SKILL.md declara name = {name}, distinto de {}",
+                    "SKILL.md declares name = {name}, different from {}",
+                    skill.name
+                ),
             ));
         }
         None => {
             return Some((
                 Cause::Invalid,
-                "SKILL.md no declara `name` en su frontmatter".into(),
+                pick(
+                    "SKILL.md no declara `name` en su frontmatter",
+                    "SKILL.md does not declare `name` in its frontmatter",
+                )
+                .into(),
             ));
         }
     }
@@ -213,7 +239,11 @@ fn check_skill(skill: &Skill) -> Option<(Cause, String)> {
     {
         return Some((
             Cause::Invalid,
-            "SKILL.md no declara `description` (Codex la exige)".into(),
+            pick(
+                "SKILL.md no declara `description` (Codex la exige)",
+                "SKILL.md does not declare `description` (Codex requires it)",
+            )
+            .into(),
         ));
     }
     None
@@ -250,7 +280,11 @@ fn check_cross_delegation(
             level: Level::Error,
             provider: Some(Provider::Claude),
             subject: "delegation.claude_to_codex".into(),
-            message: "requiere la CLI `codex` en el PATH".into(),
+            message: pick(
+                "requiere la CLI `codex` en el PATH",
+                "requires the `codex` CLI in the PATH",
+            )
+            .into(),
             cause: Cause::ClientMissing {
                 client: Some(Provider::Codex),
             },
@@ -266,7 +300,8 @@ fn check_cross_delegation(
             level: Level::Error,
             provider: Some(Provider::Claude),
             subject: "delegation.claude_to_codex".into(),
-            message: "requiere el plugin oficial `codex-plugin-cc` en Claude Code (`/plugin marketplace add openai/codex-plugin-cc`)".into(),
+            message: pick("requiere el plugin oficial `codex-plugin-cc` en Claude Code (`/plugin marketplace add openai/codex-plugin-cc`)", "requires the official `codex-plugin-cc` plugin in Claude Code (`/plugin \
+             marketplace add openai/codex-plugin-cc`)").into(),
             cause: Cause::PluginMissing,
         });
     }

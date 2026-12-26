@@ -7,15 +7,16 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { App } from "./App";
-import { errorText } from "./api";
+import { api, errorText } from "./api";
 import { currentEnv, envApi, setCurrentEnv, shortLabel } from "./env";
 import type { Environment } from "./env";
 import { EnvSwitch } from "./lienzo/EnvSwitch";
+import { lang, tr } from "./i18n";
 
 type Phase = { kind: "ready" } | { kind: "preparing"; env: Environment } | { kind: "error"; env: Environment; message: string };
 
 /** Entorno de reserva si la lista no llega (sin puente, siempre existe `local`). */
-const LOCAL: Environment = { id: "local", label: "Este equipo", kind: "local", usable: true, ready: true, error: null };
+const LOCAL: Environment = { id: "local", label: tr("Este equipo", "This computer"), kind: "local", usable: true, ready: true, error: null };
 
 /** Tema guardado, aplicado antes de montar `App` (que después lo gestiona). */
 function applyStoredTheme() {
@@ -52,6 +53,13 @@ export function Root() {
       setEnvironments((list) => list?.map((e) => (e.id === env.id ? { ...e, ready: true, error: null } : e)) ?? list);
     }
     setCurrentEnv(env.id);
+    // Los mensajes del núcleo de la distribución salen en el idioma de la ventana.
+    if (env.kind === "wsl") {
+      await api
+        .getLanguage()
+        .then((choice) => (choice.effective === lang() ? null : api.setLanguage(lang())))
+        .catch(() => null);
+    }
     setActive(env.id);
     setPhase({ kind: "ready" });
   }, []);
@@ -63,7 +71,7 @@ export function Root() {
       .then((list) => {
         setEnvironments(list);
         const saved = list.find((e) => e.id === currentEnv() && e.usable);
-        if (!saved && currentEnv() !== "local") setNotice(`${currentEnv().replace(/^wsl:/, "")} (WSL) ya no está disponible: se abre ${list[0].label}.`);
+        if (!saved && currentEnv() !== "local") setNotice(tr(`${currentEnv().replace(/^wsl:/, "")} (WSL) ya no está disponible: se abre ${list[0].label}.`, `${currentEnv().replace(/^wsl:/, "")} (WSL) is no longer available: opening ${list[0].label}.`));
         void enter(saved ?? list[0]);
       });
   }, [enter]);
@@ -94,19 +102,19 @@ export function Root() {
       </header>
       {phase.kind === "preparing" ? (
         <div className="lz-center" role="status">
-          <h2>Preparando {name}…</h2>
-          <p>Reins instala su CLI dentro de la distribución. Solo ocurre la primera vez y después de cada actualización.</p>
+          <h2>{tr("Preparando ", "Preparing ")}{name}…</h2>
+          <p>{tr("Reins instala su CLI dentro de la distribución. Solo ocurre la primera vez y después de cada actualización.", "Reins installs its CLI inside the distribution. This only happens the first time and after each update.")}</p>
         </div>
       ) : (
         <div className="lz-center" role="alert">
-          <h2>No se pudo preparar {name}</h2>
+          <h2>{tr("No se pudo preparar ", "Could not prepare ")}{name}</h2>
           <p className="lz-env-error">{phase.message}</p>
           <div className="lz-actions">
             <button type="button" className="lz-btn primary" onClick={() => void enter({ ...phase.env, ready: false })}>
-              Reintentar
+              {tr("Reintentar", "Try again")}
             </button>
             <button type="button" className="lz-btn line" onClick={() => void enter(back)}>
-              Volver a {back.label}
+              {tr("Volver a ", "Back to ")}{back.label}
             </button>
           </div>
         </div>

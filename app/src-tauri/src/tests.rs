@@ -1418,7 +1418,7 @@ fn interface_commands() -> Vec<String> {
 #[test]
 fn every_interface_command_is_registered_and_checks_its_arguments() {
     let names = interface_commands();
-    assert_eq!(names.len(), 93, "{names:?}");
+    assert_eq!(names.len(), 95, "{names:?}");
     // Sin estado ni argumentos, cada comando existe y rechaza la llamada con un error (no
     // un pánico): el estado no gestionado o el argumento que falta.
     let app = with_commands(mock_builder())

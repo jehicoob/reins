@@ -1,6 +1,8 @@
 // Código con números de línea y diferencias por línea (DESIGN.md, «Código y diferencias»).
 // Las líneas añadidas y quitadas llevan siempre su signo (+ / −) además del color.
 
+import { tr } from "../i18n";
+
 export interface CodeLine {
   text: string;
   op: " " | "+" | "-";
@@ -72,7 +74,7 @@ export function Code({ lines, wrap = true, label }: { lines: (CodeLine | { gap: 
             <div key={i} className="ln">
               <i />
               <em />
-              <span className="lz-muted">… {l.gap} líneas sin cambios</span>
+              <span className="lz-muted">… {l.gap}{tr(" líneas sin cambios", " unchanged lines")}</span>
             </div>
           );
         }
@@ -81,7 +83,7 @@ export function Code({ lines, wrap = true, label }: { lines: (CodeLine | { gap: 
           <div key={i} className={l.op === "+" ? "ln add" : l.op === "-" ? "ln del" : "ln"}>
             <i>{l.op === "-" ? "" : n}</i>
             <em>
-              {l.op === "+" ? <><span className="lz-sr">añadida </span>+</> : l.op === "-" ? <><span className="lz-sr">quitada </span>−</> : null}
+              {l.op === "+" ? <><span className="lz-sr">{tr("añadida ", "added ")}</span>+</> : l.op === "-" ? <><span className="lz-sr">{tr("quitada ", "removed ")}</span>−</> : null}
             </em>
             <span>{l.text}</span>
           </div>

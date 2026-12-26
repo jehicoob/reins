@@ -6,6 +6,8 @@
 //! **ahora**. La interfaz y el CLI solo las dibujan, así que no pueden ofrecer una que el
 //! núcleo vaya a rechazar con lo que ya se sabe.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::PathBuf;
 
 use serde::Serialize;
@@ -208,40 +210,74 @@ impl From<Resolution> for Action {
     fn from(run: Resolution) -> Self {
         let label = match &run {
             Resolution::Ask { intent } => match intent {
-                Intent::Resolve => "Resolver con el asistente".into(),
-                Intent::Diagnose => "Diagnosticar con el asistente".into(),
-                Intent::Help => "Pedir ayuda al asistente".into(),
+                Intent::Resolve => {
+                    pick("Resolver con el asistente", "Resolve with the assistant").into()
+                }
+                Intent::Diagnose => pick(
+                    "Diagnosticar con el asistente",
+                    "Diagnose with the assistant",
+                )
+                .into(),
+                Intent::Help => {
+                    pick("Pedir ayuda al asistente", "Ask the assistant for help").into()
+                }
             },
             Resolution::Open { subject } => match subject.as_str() {
-                "instructions" => "Abrir instrucciones".into(),
-                "main" => "Abrir orquestador".into(),
-                other => format!("Abrir «{}»", name_of(other)),
+                "instructions" => pick("Abrir instrucciones", "Open instructions").into(),
+                "main" => pick("Abrir orquestador", "Open orchestrator").into(),
+                other => tr!("Abrir «{}»", "Open “{}”", name_of(other)),
             },
-            Resolution::OpenProfile => "Abrir ajustes del perfil".into(),
-            Resolution::Compare { .. } => "Comparar".into(),
-            Resolution::KeepDisk { .. } => "Conservar el cambio".into(),
-            Resolution::TakeOver { .. } => "Sustituir por la versión de Reins".into(),
-            Resolution::RemoveAnyway { .. } => "Quitarlo igualmente (con respaldo)".into(),
-            Resolution::Forget { .. } => "Dejarlo y no gestionarlo".into(),
-            Resolution::Claim { .. } => "Usar la de Reins".into(),
-            Resolution::Adopt { .. } => "Usar la que ya existe".into(),
+            Resolution::OpenProfile => {
+                pick("Abrir ajustes del perfil", "Open profile settings").into()
+            }
+            Resolution::Compare { .. } => pick("Comparar", "Compare").into(),
+            Resolution::KeepDisk { .. } => pick("Conservar el cambio", "Keep the change").into(),
+            Resolution::TakeOver { .. } => pick(
+                "Sustituir por la versión de Reins",
+                "Replace with Reins' version",
+            )
+            .into(),
+            Resolution::RemoveAnyway { .. } => pick(
+                "Quitarlo igualmente (con respaldo)",
+                "Remove it anyway (with backup)",
+            )
+            .into(),
+            Resolution::Forget { .. } => {
+                pick("Dejarlo y no gestionarlo", "Leave it and stop managing it").into()
+            }
+            Resolution::Claim { .. } => pick("Usar la de Reins", "Use Reins' one").into(),
+            Resolution::Adopt { .. } => {
+                pick("Usar la que ya existe", "Use the one that already exists").into()
+            }
             Resolution::ExcludeClient { providers, .. } => {
                 let kept: Vec<&str> = providers.iter().map(|p| client_name(*p)).collect();
-                format!("Instalar solo en {}", kept.join(" y "))
+                tr!(
+                    "Instalar solo en {}",
+                    "Install only in {}",
+                    kept.join(pick(" y ", " and "))
+                )
             }
-            Resolution::RemoveFromProfile { .. } => "Quitar del perfil".into(),
-            Resolution::Reveal { .. } => "Mostrar en Finder".into(),
-            Resolution::ReviewLibrary { .. } => "Revisar en Biblioteca".into(),
-            Resolution::Import => "Importar".into(),
-            Resolution::OpenCatalog => "Abrir catálogo".into(),
-            Resolution::ChooseFile => "Elegir archivo".into(),
-            Resolution::RemoveReference => "Quitar la referencia".into(),
-            Resolution::CheckAgain => "Volver a comprobar".into(),
-            Resolution::CopyCommand { .. } => "Copiar la orden".into(),
-            Resolution::OpenDocs { .. } => "Ver cómo se instala".into(),
-            Resolution::DefineVariable { .. } => "Definir variable".into(),
-            Resolution::Apply => "Revisar y aplicar".into(),
-            Resolution::Probe { .. } => "Probar de nuevo".into(),
+            Resolution::RemoveFromProfile { .. } => {
+                pick("Quitar del perfil", "Remove from the profile").into()
+            }
+            Resolution::Reveal { .. } => pick("Mostrar en Finder", "Show in Finder").into(),
+            Resolution::ReviewLibrary { .. } => {
+                pick("Revisar en Biblioteca", "Review in Library").into()
+            }
+            Resolution::Import => pick("Importar", "Import").into(),
+            Resolution::OpenCatalog => pick("Abrir catálogo", "Open catalog").into(),
+            Resolution::ChooseFile => pick("Elegir archivo", "Choose file").into(),
+            Resolution::RemoveReference => {
+                pick("Quitar la referencia", "Remove the reference").into()
+            }
+            Resolution::CheckAgain => pick("Volver a comprobar", "Check again").into(),
+            Resolution::CopyCommand { .. } => pick("Copiar la orden", "Copy the command").into(),
+            Resolution::OpenDocs { .. } => {
+                pick("Ver cómo se instala", "See how to install it").into()
+            }
+            Resolution::DefineVariable { .. } => pick("Definir variable", "Define variable").into(),
+            Resolution::Apply => pick("Revisar y aplicar", "Review and apply").into(),
+            Resolution::Probe { .. } => pick("Probar de nuevo", "Test again").into(),
         };
         Action { label, run }
     }
@@ -317,6 +353,7 @@ pub(crate) fn subject_of_label(label: &str) -> Option<String> {
         ("skill ", "skill"),
         ("MCP ", "mcp"),
         ("subagente ", "agent"),
+        ("subagent ", "agent"),
         ("hook ", "hook"),
     ] {
         if let Some(rest) = label.strip_prefix(prefix) {
@@ -324,9 +361,10 @@ pub(crate) fn subject_of_label(label: &str) -> Option<String> {
             return Some(format!("{kind}:{name}"));
         }
     }
-    if label.contains("instrucciones") {
+    let has = |words: [&str; 2]| words.iter().any(|w| label.contains(w));
+    if has(["instrucciones", "instructions"]) {
         Some("instructions".into())
-    } else if label.contains("orquestador") || label.contains("delegación") {
+    } else if has(["orquestador", "orchestrator"]) || has(["delegación", "delegation"]) {
         Some("main".into())
     } else {
         None
@@ -416,8 +454,12 @@ impl Builder<'_> {
         self.locked(corporate).then(|| {
             let name = (self.ctx.layers.corporate.as_ref())
                 .and_then(|l| l.meta.as_ref())
-                .map_or("corporativa", |m| m.name.as_str());
-            format!("Es de la política «{name}»: el cambio se pide a quien la mantiene.")
+                .map_or(pick("corporativa", "corporate"), |m| m.name.as_str());
+            tr!(
+                "Es de la política «{name}»: el cambio se pide a quien la mantiene.",
+                "It belongs to the policy “{name}”: the change is requested from whoever \
+                 maintains it."
+            )
         })
     }
 
@@ -486,7 +528,11 @@ impl Builder<'_> {
                 note = self.policy_note(corporate);
                 (
                     ProblemKind::Drift,
-                    format!("{} cambió fuera de Reins en {client}.", capital(&op.label)),
+                    tr!(
+                        "{} cambió fuera de Reins en {client}.",
+                        "{} changed outside Reins in {client}.",
+                        capital(&op.label)
+                    ),
                 )
             }
             ConflictCause::RemovalChanged => {
@@ -500,8 +546,10 @@ impl Builder<'_> {
                 });
                 (
                     ProblemKind::Drift,
-                    format!(
+                    tr!(
                         "{} ya no está en tu configuración, pero cambió fuera de Reins en {client} y no se quita solo.",
+                        "{} is no longer in your configuration, but it changed outside Reins in \
+                         {client} and is not removed on its own.",
                         capital(&op.label)
                     ),
                 )
@@ -517,9 +565,13 @@ impl Builder<'_> {
                     actions.push(Resolution::Compare { op: id() });
                     actions.push(Resolution::Claim { op: id() });
                 } else {
-                    note = std::fs::read_link(&op.path)
-                        .ok()
-                        .map(|to| format!("Es un enlace de otro gestor a {}.", to.display()));
+                    note = std::fs::read_link(&op.path).ok().map(|to| {
+                        tr!(
+                            "Es un enlace de otro gestor a {}.",
+                            "It is a link from another manager to {}.",
+                            to.display()
+                        )
+                    });
                 }
                 if let Some(subject) = &subject {
                     self.exclude(subject, op.provider, &mut actions);
@@ -529,8 +581,9 @@ impl Builder<'_> {
                 });
                 (
                     ProblemKind::Unmanaged,
-                    format!(
+                    tr!(
                         "{} ya existe en {client} y no lo gestiona Reins.",
+                        "{} already exists in {client} and Reins does not manage it.",
                         capital(&op.label)
                     ),
                 )
@@ -543,26 +596,29 @@ impl Builder<'_> {
                     self.exclude(subject, op.provider, &mut actions);
                 }
                 note = Some(match std::fs::read_link(&op.path) {
-                    Ok(to) => format!(
-                        "Es un enlace a {}: puede ser de otro gestor y Reins no lo sustituye. Si no lo necesitas, quítalo y vuelve a comprobar.",
+                    Ok(to) => tr!("Es un enlace a {}: puede ser de otro gestor y Reins no lo sustituye. Si no lo necesitas, quítalo y vuelve a comprobar.", "It is a link to {}: it may belong to another manager and Reins does not \
+                     replace it. If you do not need it, remove it and check again.",
                         to.display()
                     ),
-                    Err(_) => "Hay un archivo o una carpeta donde Reins pone un enlace. Si no lo necesitas, muévelo y vuelve a comprobar.".into(),
+                    Err(_) => pick("Hay un archivo o una carpeta donde Reins pone un enlace. Si no lo necesitas, muévelo y vuelve a comprobar.", "There is a file or a folder where Reins puts a link. If you do not need it, \
+                     move it and check again.").into(),
                 });
                 actions.push(Resolution::CheckAgain);
                 if owned {
                     (
                         ProblemKind::Drift,
-                        format!(
+                        tr!(
                             "{} se sustituyó fuera de Reins en {client}.",
+                            "{} was replaced outside Reins in {client}.",
                             capital(&op.label)
                         ),
                     )
                 } else {
                     (
                         ProblemKind::Unmanaged,
-                        format!(
+                        tr!(
                             "{} ya existe en {client} y no lo gestiona Reins.",
+                            "{} already exists in {client} and Reins does not manage it.",
                             capital(&op.label)
                         ),
                     )
@@ -865,7 +921,11 @@ impl Builder<'_> {
             });
         let (note, actions): (String, Vec<Action>) = if pending {
             (
-                "Tiene cambios sin aplicar.".into(),
+                pick(
+                    "Tiene cambios sin aplicar.",
+                    "It has changes not applied yet.",
+                )
+                .into(),
                 vec![Resolution::Apply.into(), probe.into()],
             )
         } else if let Some(cause) = cause {
@@ -879,7 +939,8 @@ impl Builder<'_> {
             )
         } else {
             (
-                "Un solo resultado negativo puede ser un fallo de la prueba: repítela antes de cambiar nada.".into(),
+                pick("Un solo resultado negativo puede ser un fallo de la prueba: repítela antes de cambiar nada.", "A single negative result may be a failure of the test: repeat it before \
+                 changing anything.").into(),
                 vec![
                     Resolution::Ask { intent: Intent::Diagnose }.into(),
                     probe.into(),
@@ -891,7 +952,12 @@ impl Builder<'_> {
             id: format!("not_loaded:{}:{subject}", provider.id()),
             kind: ProblemKind::NotLoaded,
             level: Level::Warning,
-            message: format!("{} no ve «{}».", client_name(provider), item.name),
+            message: tr!(
+                "{} no ve «{}».",
+                "{} does not see “{}”.",
+                client_name(provider),
+                item.name
+            ),
             note: Some(note),
             request: None,
             corporate: origin == Origin::Corporate,
@@ -920,9 +986,10 @@ fn plan_problem(err: &Error) -> Problem {
         level: Level::Error,
         subjects: Vec::new(),
         provider: None,
-        message: format!("No se puede calcular qué cambiaría: {err}."),
+        message: tr!("No se puede calcular qué cambiaría: {err}.", "Cannot work out what would change: {err}."),
         note: (actions.len() > 1).then(|| {
-            "Reins no repara este archivo ni lo envía al asistente: puede contener credenciales."
+            pick("Reins no repara este archivo ni lo envía al asistente: puede contener credenciales.", "Reins does not repair this file or send it to the assistant: it may contain \
+             credentials.")
                 .into()
         }),
         request: None,
@@ -986,9 +1053,16 @@ pub(crate) fn from_context(
             subjects: Vec::new(),
             provider: None,
             message: if count == 1 {
-                "Una skill espera tu decisión en cuarentena.".into()
+                pick(
+                    "Una skill espera tu decisión en cuarentena.",
+                    "One skill is waiting for your decision in quarantine.",
+                )
+                .into()
             } else {
-                format!("{count} skills esperan tu decisión en cuarentena.")
+                tr!(
+                    "{count} skills esperan tu decisión en cuarentena.",
+                    "{count} skills are waiting for your decision in quarantine."
+                )
             },
             note: None,
             request: None,
@@ -1012,9 +1086,18 @@ pub(crate) fn from_context(
 /// Petición con la que empieza la conversación sobre un problema.
 fn request(intent: Intent, message: &str) -> String {
     match intent {
-        Intent::Resolve => format!("Resuelve este problema con el cambio mínimo: {message}"),
-        Intent::Diagnose => format!("Averigua por qué pasa esto y cómo arreglarlo: {message}"),
-        Intent::Help => format!("Explícame qué cambió y ayúdame a decidir qué hacer: {message}"),
+        Intent::Resolve => tr!(
+            "Resuelve este problema con el cambio mínimo: {message}",
+            "Resolve this problem with the smallest change: {message}"
+        ),
+        Intent::Diagnose => tr!(
+            "Averigua por qué pasa esto y cómo arreglarlo: {message}",
+            "Find out why this happens and how to fix it: {message}"
+        ),
+        Intent::Help => tr!(
+            "Explícame qué cambió y ayúdame a decidir qué hacer: {message}",
+            "Explain what changed and help me decide what to do: {message}"
+        ),
     }
 }
 
@@ -1116,7 +1199,11 @@ pub(crate) fn entry_of<'a>(op: &'a Op, ctx: &'a Context) -> Option<&'a Entry> {
 /// Se niega si el destino no se puede comparar (ya no existe o tiene otra forma).
 pub(crate) fn compare(op: &Op, ctx: &Context) -> Result<Comparison> {
     let entry = entry_of(op, ctx).ok_or_else(|| {
-        Error::Refused(format!("«{}» no se puede comparar desde Reins", op.label))
+        Error::Refused(tr!(
+            "«{}» no se puede comparar desde Reins",
+            "“{}” cannot be compared from Reins",
+            op.label
+        ))
     })?;
     let (value, parsed) = crate::apply::replaceable_value(entry)?;
     Ok(Comparison {

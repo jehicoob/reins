@@ -4,6 +4,8 @@
 //! vacía y **sin herramientas**: solo devuelve texto. Nunca escribe configuración.
 //! Ver `docs/spec/09-asistente.md`.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::ffi::OsString;
 use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
@@ -74,8 +76,9 @@ impl AgentCommand {
         };
         let path_env = paths.search_path.clone();
         let binary = find_in_path(name, paths.search_path().as_ref()).ok_or_else(|| {
-            Error::Refused(format!(
+            Error::Refused(tr!(
                 "{} no está instalado o no está en el PATH",
+                "{} is not installed or is not in the PATH",
                 provider.id()
             ))
         })?;
@@ -376,9 +379,13 @@ fn run_in(
             let _ = child.kill();
             let _ = child.wait();
             return Err(Error::Refused(if cancel.is_cancelled() {
-                "cancelado por el usuario".into()
+                pick("cancelado por el usuario", "cancelled by the user").into()
             } else {
-                format!("el agente no respondió en {} s", timeout.as_secs())
+                tr!(
+                    "el agente no respondió en {} s",
+                    "the agent did not answer in {} s",
+                    timeout.as_secs()
+                )
             }));
         }
         std::thread::sleep(Duration::from_millis(100));
@@ -387,8 +394,9 @@ fn run_in(
     let err = stderr.and_then(|h| h.join().ok()).unwrap_or_default();
     if !status.success() {
         let detail: String = err.trim().chars().take(400).collect();
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "{} terminó con error: {detail}",
+            "{} ended with an error: {detail}",
             agent.provider.id()
         )));
     }
@@ -401,7 +409,15 @@ fn run_in(
             .lines()
             .rev()
             .find(|l| l.contains("\"type\":\"result\""))
-            .ok_or_else(|| Error::Refused("Claude no devolvió un resultado".into()))?;
+            .ok_or_else(|| {
+                Error::Refused(
+                    pick(
+                        "Claude no devolvió un resultado",
+                        "Claude did not return a result",
+                    )
+                    .into(),
+                )
+            })?;
         return claude_result(result);
     }
     match agent.provider {
@@ -423,22 +439,35 @@ fn reader_thread(mut pipe: impl Read + Send + 'static) -> std::thread::JoinHandl
 
 /// Extrae `result` de la salida JSON de `claude -p --output-format json`.
 fn claude_result(out: &str) -> Result<String> {
-    let value: serde_json::Value = serde_json::from_str(out.trim())
-        .map_err(|e| Error::Refused(format!("respuesta de Claude no reconocida: {e}")))?;
+    let value: serde_json::Value = serde_json::from_str(out.trim()).map_err(|e| {
+        Error::Refused(tr!(
+            "respuesta de Claude no reconocida: {e}",
+            "Claude's answer was not recognized: {e}"
+        ))
+    })?;
     if value.get("is_error").and_then(|v| v.as_bool()) == Some(true) {
         let detail = value
             .get("result")
             .and_then(|v| v.as_str())
-            .unwrap_or("error desconocido");
-        return Err(Error::Refused(format!(
-            "Claude devolvió un error: {detail}"
+            .unwrap_or(pick("error desconocido", "unknown error"));
+        return Err(Error::Refused(tr!(
+            "Claude devolvió un error: {detail}",
+            "Claude returned an error: {detail}"
         )));
     }
     value
         .get("result")
         .and_then(|v| v.as_str())
         .map(str::to_string)
-        .ok_or_else(|| Error::Refused("la respuesta de Claude no incluye `result`".into()))
+        .ok_or_else(|| {
+            Error::Refused(
+                pick(
+                    "la respuesta de Claude no incluye `result`",
+                    "Claude's answer does not include `result`",
+                )
+                .into(),
+            )
+        })
 }
 
 /// Extrae el primer objeto JSON de un texto (el agente puede añadir texto alrededor).

@@ -9,6 +9,7 @@ import type { Op, OpKind, Plan, Provider } from "../types";
 import { lineDiff } from "./Code";
 import type { CodeLine } from "./Code";
 import { nodeForOp } from "./graph";
+import { tr } from "../i18n";
 
 /** Un archivo de destino del plan. */
 export interface FileEntry {
@@ -27,19 +28,19 @@ export interface FileEntry {
   source: Op | null;
 }
 
-export const TAG: Record<string, string> = { create: "Crear", update: "Actualizar", remove: "Quitar", conflict: "Cambió fuera" };
+export const TAG: Record<string, string> = { create: tr("Crear", "Create"), update: tr("Actualizar", "Update"), remove: tr("Quitar", "Remove"), conflict: tr("Cambió fuera", "Changed outside") };
 
 /** Texto corto de un destino que Reins no puede tocar, según el motivo del núcleo. */
-export const conflictTag = (op: Op): string => (op.cause === "unmanaged" ? "Ya existe" : op.cause === "other_manager" ? "De otro gestor" : "Cambió fuera");
+export const conflictTag = (op: Op): string => (op.cause === "unmanaged" ? tr("Ya existe", "Already exists") : op.cause === "other_manager" ? tr("De otro gestor", "From another manager") : tr("Cambió fuera", "Changed outside"));
 
 /** Estado de un destino en palabras de la vista de pieza (§6 de la propuesta). */
 export function entryState(entry: FileEntry): string {
   if (entry.op === "conflict") {
     const cause = entry.source?.cause;
-    return cause === "unmanaged" ? "Ya existe, no es de Reins" : cause === "other_manager" ? "Lo gestiona otra herramienta" : "Cambió fuera de Reins";
+    return cause === "unmanaged" ? tr("Ya existe, no es de Reins", "Already exists, not from Reins") : cause === "other_manager" ? tr("Lo gestiona otra herramienta", "Managed by another tool") : tr("Cambió fuera de Reins", "Changed outside Reins");
   }
-  if (entry.op && entry.op !== "unchanged") return "Actualizar al aplicar";
-  return "Al día";
+  if (entry.op && entry.op !== "unchanged") return tr("Actualizar al aplicar", "Updated when you apply");
+  return tr("Al día", "Up to date");
 }
 
 /** Entradas del plan que pertenecen a `node` (todas si es `null`). */
@@ -74,18 +75,18 @@ export function planEntries(plan: Plan | null, node: string | null): FileEntry[]
 export function entryView(entry: FileEntry, disk: string | null | undefined): { caption: string; lines: CodeLine[] | null } {
   if (entry.op === "conflict") {
     return {
-      caption: disk === undefined ? "Leyendo el archivo…" : "− lo que hay ahora en el disco · + lo que escribe Reins",
+      caption: disk === undefined ? tr("Leyendo el archivo…", "Reading the file…") : tr("− lo que hay ahora en el disco · + lo que escribe Reins", "− what is on disk now · + what Reins writes"),
       lines: typeof disk === "string" ? lineDiff(disk, entry.after ?? "") : null,
     };
   }
   if (entry.after === null) {
     // Sin contenido en el plan: si está al día, el archivo del disco es lo que escribe Reins.
-    const caption = entry.tag ? `${entry.tag} al aplicar` : disk === undefined ? "Leyendo el archivo…" : "Al día · así está en el disco";
+    const caption = entry.tag ? tr(`${entry.tag} al aplicar`, `${entry.tag} when you apply`) : disk === undefined ? tr("Leyendo el archivo…", "Reading the file…") : tr("Al día · así está en el disco", "Up to date · this is what is on disk");
     return { caption, lines: typeof disk === "string" ? disk.split("\n").map((text) => ({ text, op: " " as const })) : null };
   }
-  const caption = entry.tag ? `${entry.tag} al aplicar` : "Al día";
+  const caption = entry.tag ? tr(`${entry.tag} al aplicar`, `${entry.tag} when you apply`) : tr("Al día", "Up to date");
   const lines =
-    entry.wholeFile && disk !== undefined && entry.tag === "Actualizar"
+    entry.wholeFile && disk !== undefined && entry.tag === TAG.update
       ? lineDiff(disk ?? "", entry.after)
       : entry.after.split("\n").map((text) => ({ text, op: " " as const }));
   return { caption, lines };

@@ -4,6 +4,8 @@
 //! [`outdated`] solo consulta. [`update`] enseña las diferencias o las aplica, siempre por las
 //! mismas capas de validación que una importación.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -138,11 +140,19 @@ pub fn outdated(paths: &Paths, fetch: Fetch) -> Result<Vec<UpdateStatus>> {
         let compared = match (&latest, &origin.commit) {
             (Ok(new), Some(old)) if new == old => Ok(UpdateState::Current),
             (Ok(new), Some(old)) => folder(new).and_then(|new| match new {
-                None => Err("la carpeta ya no está en el repositorio".to_string()),
+                None => Err(pick(
+                    "la carpeta ya no está en el repositorio",
+                    "the folder is no longer in the repository",
+                )
+                .to_string()),
                 new if folder(old)? == new => Ok(UpdateState::Current),
                 _ => Ok(UpdateState::Outdated),
             }),
-            (Ok(_), None) => Err("no se sabe qué commit se importó".to_string()),
+            (Ok(_), None) => Err(pick(
+                "no se sabe qué commit se importó",
+                "it is not known which commit was imported",
+            )
+            .to_string()),
             (Err(reason), _) => Err(reason.clone()),
         };
         out.push(UpdateStatus {
@@ -183,25 +193,34 @@ pub fn update(
     let skill = index
         .skills
         .get(&library::key(scope, name))
-        .ok_or_else(|| Error::Refused(format!("no hay ninguna skill «{name}» en la biblioteca")))?;
+        .ok_or_else(|| {
+            Error::Refused(tr!(
+                "no hay ninguna skill «{name}» en la biblioteca",
+                "there is no skill “{name}” in the library"
+            ))
+        })?;
     let previous = &skill.provenance;
     let mut origin = previous.origin.clone().ok_or_else(|| {
-        Error::Refused(format!(
-            "«{name}» no se importó de GitHub: vuelve a importarla para actualizarla"
+        Error::Refused(tr!(
+            "«{name}» no se importó de GitHub: vuelve a importarla para actualizarla",
+            "“{name}” was not imported from GitHub: import it again to update it"
         ))
     })?;
     let local_changes = has_local_changes(paths, skill);
     if mode == Mode::Apply && local_changes {
-        return Err(Error::Refused(format!(
-            "«{name}» tiene cambios propios que se perderían; revisa las diferencias y pide descartarlos si estás de acuerdo"
+        return Err(Error::Refused(tr!(
+            "«{name}» tiene cambios propios que se perderían; revisa las diferencias y pide descartarlos si estás de acuerdo",
+            "“{name}” has changes of its own that would be lost; review the differences \
+             and ask to discard them if you agree"
         )));
     }
     let from = origin.commit.clone();
     let to = match commit {
         Some(commit) if github::is_commit(commit) => commit.to_string(),
         Some(other) => {
-            return Err(Error::Refused(format!(
-                "«{other}» no es un commit completo"
+            return Err(Error::Refused(tr!(
+                "«{other}» no es un commit completo",
+                "“{other}” is not a full commit"
             )));
         }
         None => github::resolve_commit(&origin, origin.tracked_reference(), fetch)?,
@@ -229,10 +248,7 @@ pub fn update(
                 options: &options,
                 security,
                 reviewer,
-                label: skill
-                    .source
-                    .trim_end_matches(" (aprobada tras revisión)")
-                    .to_string(),
+                label: library::plain_source(&skill.source).to_string(),
                 scope,
                 root: root.clone(),
                 origin: Some(origin.clone()),
@@ -250,8 +266,9 @@ pub fn update(
         let (mut item, mut report) = run(true)?;
         let current = Some(dir_hash(&root)?) == previous.upstream_sha256;
         if item.action == ImportAction::Skipped && !current {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "la versión nueva de «{name}» no se puede instalar: {}",
+                "the new version of “{name}” cannot be installed: {}",
                 item.reason.unwrap_or_default()
             )));
         }
@@ -265,8 +282,10 @@ pub fn update(
         if applied {
             // La descarga tarda: la persona pudo editar la skill mientras tanto.
             if mode == Mode::Apply && has_local_changes(paths, skill) {
-                return Err(Error::Refused(format!(
-                    "«{name}» cambió mientras se descargaba la versión nueva: revisa las diferencias"
+                return Err(Error::Refused(tr!(
+                    "«{name}» cambió mientras se descargaba la versión nueva: revisa las diferencias",
+                    "“{name}” changed while the new version was being downloaded: review the \
+                     differences"
                 )));
             }
             (item, report) = run(false)?;
@@ -302,7 +321,10 @@ fn changes(old: &Path, new: &Path) -> Result<Vec<FileChange>> {
             continue;
         }
         let text = |bytes: Option<Vec<u8>>| {
-            bytes.map(|b| String::from_utf8(b).unwrap_or_else(|_| "(archivo binario)".into()))
+            bytes.map(|b| {
+                String::from_utf8(b)
+                    .unwrap_or_else(|_| pick("(archivo binario)", "(binary file)").into())
+            })
         };
         let (before, after) = (text(before), text(after));
         let (a, b) = (

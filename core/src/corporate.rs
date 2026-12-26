@@ -5,6 +5,8 @@
 //! catálogo y su historial. El activo se guarda en `settings.toml` (`active_corporate`); el
 //! resto de Reins trabaja sobre él a través de [`Paths::corporate_dir`].
 
+use crate::i18n::pick;
+use crate::tr;
 use serde::Serialize;
 
 use crate::compose::{self, Composition};
@@ -71,8 +73,9 @@ pub fn activate(paths: &Paths, id: Option<&str>) -> Result<()> {
     if let Some(id) = id
         && !paths.corporate_dir_of(id).join("policy.toml").is_file()
     {
-        return Err(Error::Refused(format!(
-            "no existe el perfil corporativo «{id}»"
+        return Err(Error::Refused(tr!(
+            "no existe el perfil corporativo «{id}»",
+            "the corporate profile “{id}” does not exist"
         )));
     }
     let mut settings = Settings::load(paths)?;
@@ -88,7 +91,11 @@ pub fn create(paths: &Paths, name: &str) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
         return Err(Error::Refused(
-            "el perfil corporativo necesita un nombre".into(),
+            pick(
+                "el perfil corporativo necesita un nombre",
+                "the corporate profile needs a name",
+            )
+            .into(),
         ));
     }
     let base = profile::slugify(name);
@@ -130,7 +137,12 @@ pub fn create(paths: &Paths, name: &str) -> Result<String> {
 pub fn delete(paths: &Paths, id: &str) -> Result<()> {
     if paths.active_corporate().as_deref() == Some(id) {
         return Err(Error::Refused(
-            "no se puede borrar el corporativo activo; activa otro o ninguno antes".into(),
+            pick(
+                "no se puede borrar el corporativo activo; activa otro o ninguno antes",
+                "the active corporate profile cannot be deleted; activate another one or none \
+                 first",
+            )
+            .into(),
         ));
     }
     let dir = paths.corporate_dir_of(id);
@@ -139,8 +151,9 @@ pub fn delete(paths: &Paths, id: &str) -> Result<()> {
         || id.starts_with('.')
         || !dir.join("policy.toml").is_file()
     {
-        return Err(Error::Refused(format!(
-            "no existe el perfil corporativo «{id}»"
+        return Err(Error::Refused(tr!(
+            "no existe el perfil corporativo «{id}»",
+            "the corporate profile “{id}” does not exist"
         )));
     }
     remove_dir_if_exists(&dir)

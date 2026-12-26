@@ -4,6 +4,7 @@
 import { useEffect, useRef } from "react";
 import type { ReactNode } from "react";
 import { Icon } from "./Icon";
+import { tr } from "../i18n";
 
 interface Props {
   title: string;
@@ -48,7 +49,7 @@ export function Sheet({ title, meta, size = "form", onClose, children }: Props) 
           {title}
         </h2>
         {meta && <span className="meta">{meta}</span>}
-        <button type="button" className="lz-btn icon" aria-label="Cerrar" onClick={onClose}>
+        <button type="button" className="lz-btn icon" aria-label={tr("Cerrar", "Close")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>

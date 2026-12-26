@@ -3,6 +3,7 @@
 
 import { Component, type KeyboardEvent, type ReactNode, useEffect, useId, useRef, useState } from "react";
 import type { DiffLine, Finding, Origin, Provider } from "./types";
+import { tr } from "./i18n";
 
 export type Tone = "neutral" | "success" | "warning" | "danger" | "info" | "accent";
 
@@ -13,7 +14,7 @@ export function Badge({ tone = "neutral", children }: { tone?: Tone; children: R
 
 /** Etiqueta de la capa de origen de un valor. */
 export function OriginBadge({ origin }: { origin: Origin }) {
-  return origin === "corporate" ? <Badge tone="accent">corporativa</Badge> : <Badge>personal</Badge>;
+  return origin === "corporate" ? <Badge tone="accent">{tr("corporativa", "corporate")}</Badge> : <Badge>personal</Badge>;
 }
 
 /** Aviso en bloque. `role="alert"` solo para errores, para no saturar a los lectores de pantalla. */
@@ -125,7 +126,7 @@ export function ConfirmButton({
           setAsking(false);
         }}
       >
-        Cancelar
+        {tr("Cancelar", "Cancel")}
       </button>
       <button
         type="button"
@@ -141,12 +142,12 @@ export function ConfirmButton({
   );
 }
 
-const levelLabel: Record<Finding["level"], string> = { error: "Error", warning: "Aviso", info: "Info" };
+const levelLabel: Record<Finding["level"], string> = { error: "Error", warning: tr("Aviso", "Warning"), info: "Info" };
 const levelTone: Record<Finding["level"], Tone> = { error: "danger", warning: "warning", info: "info" };
 
 /** Lista de hallazgos de validación, de más a menos grave. */
 export function Findings({ findings }: { findings: Finding[] }) {
-  if (findings.length === 0) return <Empty>Sin hallazgos de validación.</Empty>;
+  if (findings.length === 0) return <Empty>{tr("Sin hallazgos de validación.", "No validation findings.")}</Empty>;
   const order = { error: 0, warning: 1, info: 2 };
   const sorted = [...findings].sort((a, b) => order[a.level] - order[b.level]);
   return (
@@ -173,7 +174,7 @@ export function Findings({ findings }: { findings: Finding[] }) {
  * largos sin cambios se pliegan, dejando tres líneas de contexto a cada lado. */
 export function DiffView({ lines }: { lines: DiffLine[] }) {
   const changed = lines.filter((l) => l.kind !== "same").length;
-  if (changed === 0) return <Empty>Sin cambios.</Empty>;
+  if (changed === 0) return <Empty>{tr("Sin cambios.", "No changes.")}</Empty>;
   const CONTEXT = 3;
   const near = (i: number) =>
     lines.slice(Math.max(0, i - CONTEXT), i + CONTEXT + 1).some((l) => l.kind !== "same");
@@ -187,7 +188,7 @@ export function DiffView({ lines }: { lines: DiffLine[] }) {
     if (folded > 0) {
       out.push(
         <span key={`fold-${i}`} className="diff-fold">
-          {`  … ${folded} líneas sin cambios …\n`}
+          {tr(`  … ${folded} líneas sin cambios …\n`, `  … ${folded} unchanged lines …\n`)}
         </span>,
       );
       folded = 0;
@@ -203,12 +204,12 @@ export function DiffView({ lines }: { lines: DiffLine[] }) {
   if (folded > 0) {
     out.push(
       <span key="fold-end" className="diff-fold">
-        {`  … ${folded} líneas sin cambios …\n`}
+        {tr(`  … ${folded} líneas sin cambios …\n`, `  … ${folded} unchanged lines …\n`)}
       </span>,
     );
   }
   return (
-    <pre className="diff" aria-label={`${changed} líneas cambiadas`}>
+    <pre className="diff" aria-label={tr(`${changed} líneas cambiadas`, `${changed} changed lines`)}>
       {out}
     </pre>
   );
@@ -219,20 +220,20 @@ export function AgentPicker({
   value,
   onChange,
   available,
-  label = "Agente",
+  label = tr("Agente", "Agent"),
 }: {
   value: Provider | null;
   onChange: (provider: Provider) => void;
   available: Provider[];
   label?: string;
 }) {
-  if (available.length === 0) return <p className="muted">No hay ningún agente instalado (Claude Code o Codex).</p>;
+  if (available.length === 0) return <p className="muted">{tr("No hay ningún agente instalado (Claude Code o Codex).", "No agent is installed (Claude Code or Codex).")}</p>;
   return (
     <label className="field inline">
       <span>{label}</span>
       <select value={value ?? ""} onChange={(e) => onChange(e.target.value as Provider)}>
         <option value="" disabled>
-          Elige uno
+          {tr("Elige uno", "Choose one")}
         </option>
         {available.map((p) => (
           <option key={p} value={p}>
@@ -419,7 +420,7 @@ export class ViewBoundary extends Component<{ children: ReactNode }, { error: Er
     if (this.state.error) {
       return (
         <Alert tone="danger">
-          <strong>Esta pantalla falló al mostrarse.</strong> Las demás siguen disponibles en el menú. Detalle:{" "}
+          <strong>{tr("Esta pantalla falló al mostrarse.", "This screen failed to display.")}</strong>{tr(" Las demás siguen disponibles en el menú. Detalle:", " The others are still available in the menu. Details:")}{" "}
           <code>{this.state.error.message}</code>
         </Alert>
       );

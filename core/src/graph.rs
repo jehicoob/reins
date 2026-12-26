@@ -5,6 +5,8 @@
 //! El asistente propone, pero cada propuesta y cada aplicación pasan por aquí. Los errores
 //! impiden aplicar.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::{BTreeMap, BTreeSet};
 
 use crate::compose::Note;
@@ -45,7 +47,12 @@ pub fn findings(
         };
         out.push(Finding {
             cause,
-            ..finding(level, None, "composición", note.text.clone())
+            ..finding(
+                level,
+                None,
+                pick("composición", "composition"),
+                note.text.clone(),
+            )
         });
     }
 
@@ -63,7 +70,10 @@ pub fn findings(
                 Level::Error,
                 None,
                 "delegation.delegates",
-                format!("el orquestador delega en «{name}», que no está en la configuración"),
+                tr!(
+                    "el orquestador delega en «{name}», que no está en la configuración",
+                    "the orchestrator delegates to “{name}”, which is not in the configuration"
+                ),
             ));
         }
     }
@@ -74,14 +84,21 @@ pub fn findings(
                     Level::Error,
                     None,
                     &format!("agents.{}", agent.name),
-                    "un subagente no puede delegar en sí mismo".into(),
+                    pick(
+                        "un subagente no puede delegar en sí mismo",
+                        "a subagent cannot delegate to itself",
+                    )
+                    .into(),
                 ));
             } else if !agents.contains_key(target.as_str()) {
                 out.push(finding(
                     Level::Error,
                     None,
                     &format!("agents.{}", agent.name),
-                    format!("delega en «{target}», que no está en la configuración"),
+                    tr!(
+                        "delega en «{target}», que no está en la configuración",
+                        "it delegates to “{target}”, which is not in the configuration"
+                    ),
                 ));
             }
         }
@@ -121,8 +138,8 @@ pub fn findings(
             Level::Error,
             Some(Provider::Claude),
             "delegation",
-            format!(
-                "la cadena de delegación tiene {deepest} niveles y Claude Code admite {CLAUDE_MAX_DEPTH}"
+            tr!("la cadena de delegación tiene {deepest} niveles y Claude Code admite {CLAUDE_MAX_DEPTH}", "the delegation chain has {deepest} levels and Claude Code supports \
+             {CLAUDE_MAX_DEPTH}"
             ),
         ));
     }
@@ -139,7 +156,11 @@ pub fn findings(
                 Level::Warning,
                 None,
                 &format!("agents.{name}"),
-                "nadie delega en este subagente".into(),
+                pick(
+                    "nadie delega en este subagente",
+                    "nobody delegates to this subagent",
+                )
+                .into(),
             ));
         }
     }
@@ -161,15 +182,25 @@ pub fn findings(
                 Level::Warning,
                 None,
                 &format!("mcp.{}", mcp.name),
-                "es exclusivo, pero ningún subagente lo usa: no se instala".into(),
+                pick(
+                    "es exclusivo, pero ningún subagente lo usa: no se instala",
+                    "it is exclusive, but no subagent uses it: it is not installed",
+                )
+                .into(),
             ));
         } else if providers.contains(&Provider::Codex) {
             let message = match mcp.codex_fallback {
-                Some(CodexFallback::Global) => format!(
+                Some(CodexFallback::Global) => tr!(
                     "Codex no admite MCP por subagente: se instala para todos y las instrucciones indican que lo usa {}",
+                    "Codex does not support MCP per subagent: it is installed for everyone and the \
+                     instructions say that it is used by {}",
                     users.join(", ")
                 ),
-                _ => "Codex no admite MCP por subagente: no se instala en Codex".to_string(),
+                _ => pick(
+                    "Codex no admite MCP por subagente: no se instala en Codex",
+                    "Codex does not support MCP per subagent: it is not installed in Codex",
+                )
+                .to_string(),
             };
             out.push(finding(
                 Level::Info,
@@ -191,14 +222,22 @@ pub fn findings(
                 Level::Warning,
                 None,
                 &format!("hooks.{}", hook.name),
-                "es exclusivo, pero ningún subagente lo usa: no se instala".into(),
+                pick(
+                    "es exclusivo, pero ningún subagente lo usa: no se instala",
+                    "it is exclusive, but no subagent uses it: it is not installed",
+                )
+                .into(),
             ));
         } else if providers.contains(&Provider::Codex) {
             out.push(finding(
                 Level::Info,
                 Some(Provider::Codex),
                 &format!("hooks.{}", hook.name),
-                "Codex no admite hooks por subagente: no se instala en Codex".into(),
+                pick(
+                    "Codex no admite hooks por subagente: no se instala en Codex",
+                    "Codex does not support hooks per subagent: it is not installed in Codex",
+                )
+                .into(),
             ));
         }
     }
@@ -213,7 +252,8 @@ pub fn findings(
                 Level::Info,
                 Some(Provider::Claude),
                 &format!("skills.{}", skill.name),
-                "Claude Code no permite ocultar una skill: se precarga en su subagente, pero los demás también la ven".into(),
+                pick("Claude Code no permite ocultar una skill: se precarga en su subagente, pero los demás también la ven", "Claude Code cannot hide a skill: it is preloaded in its subagent, but the \
+                 others see it too").into(),
             ));
         }
     }
@@ -225,7 +265,8 @@ pub fn findings(
                 Level::Info,
                 Some(Provider::Codex),
                 &format!("agents.{}", agent.name),
-                "Codex no permite limitar en quién delega cada subagente: va en sus instrucciones"
+                pick("Codex no permite limitar en quién delega cada subagente: va en sus instrucciones", "Codex cannot limit whom each subagent delegates to: it goes in its \
+                 instructions")
                     .into(),
             ));
         }
@@ -260,7 +301,11 @@ fn longest(
                     level: Level::Error,
                     provider: None,
                     subject: "delegation".into(),
-                    message: format!("la delegación tiene un ciclo: {}", cycle.join(" → ")),
+                    message: tr!(
+                        "la delegación tiene un ciclo: {}",
+                        "the delegation has a cycle: {}",
+                        cycle.join(" → ")
+                    ),
                     cause: Cause::Invalid,
                 });
             }

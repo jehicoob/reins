@@ -13,8 +13,9 @@ import { Icon } from "./Icon";
 import { nodeForOp } from "./graph";
 import { ProblemNote } from "./Problems";
 import type { RunAction } from "./Problems";
+import { tr } from "../i18n";
 
-const VERB: Record<OpKind, string> = { create: "Crear", update: "Actualizar", remove: "Quitar", conflict: "Cambió fuera", unchanged: "Sin cambios" };
+const VERB: Record<OpKind, string> = { create: tr("Crear", "Create"), update: tr("Actualizar", "Update"), remove: tr("Quitar", "Remove"), conflict: tr("Cambió fuera", "Changed outside"), unchanged: tr("Sin cambios", "No changes") };
 
 type Phase = { kind: "idle" } | { kind: "running"; startedAt: number } | { kind: "done"; applied: number; backup: string | null } | { kind: "error"; message: string };
 
@@ -97,13 +98,13 @@ export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, s
       <div className="lz-ph">
         <div className="t">
           <h2 id="lz-apply-title" ref={title} tabIndex={-1}>
-            {done ? "Cambios aplicados" : planError ? "No se pudieron calcular los cambios" : ops.length === 0 ? "Nada que aplicar" : `Aplicar ${count(writable.length, "archivo", "archivos")}`}
+            {done ? tr("Cambios aplicados", "Changes applied") : planError ? tr("No se pudieron calcular los cambios", "Could not work out the changes") : ops.length === 0 ? tr("Nada que aplicar", "Nothing to apply") : tr(`Aplicar ${count(writable.length, "archivo", "archivos")}`, `Apply ${count(writable.length, "file", "files")}`)}
           </h2>
           <div className="meta">
-            {scopeLabel} · {[...new Set(ops.map((o) => providerName[o.provider]))].join(" y ") || "sin clientes"}
+            {scopeLabel} · {[...new Set(ops.map((o) => providerName[o.provider]))].join(tr(" y ", " and ")) || tr("sin clientes", "no clients")}
           </div>
         </div>
-        <button type="button" className="lz-btn icon" aria-label="Cerrar" onClick={onClose}>
+        <button type="button" className="lz-btn icon" aria-label={tr("Cerrar", "Close")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>
@@ -112,9 +113,9 @@ export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, s
           <div className="lz-note ok plain" role="status">
             <Icon name="check" />
             <div className="grow">
-              Aplicado: {count(phase.applied, "cambio", "cambios")}. Respaldo guardado; puedes revertirlo en{" "}
+              {tr("Aplicado: ", "Applied: ")}{count(phase.applied, tr("cambio", "change"), tr("cambios", "changes"))}{tr(". Respaldo guardado; puedes revertirlo en", ". Backup saved; you can revert it in")}{" "}
               <button type="button" className="lz-link" onClick={onHistory}>
-                Historial
+                {tr("Historial", "History")}
               </button>
               .
             </div>
@@ -123,7 +124,7 @@ export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, s
         {phase.kind === "error" && (
           <div className="lz-note err" role="alert">
             <Icon name="error" />
-            <div className="grow">No se aplicó: {phase.message}</div>
+            <div className="grow">{tr("No se aplicó: ", "Not applied: ")}{phase.message}</div>
           </div>
         )}
         {!done && planError && !blockers.some((p) => p.id === "operation:plan") && (
@@ -136,15 +137,15 @@ export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, s
           <div id={reasonId}>
             <p className="lz-lead">
               {blockers.length > 0
-                ? `${count(blockers.length, "problema impide", "problemas impiden")} aplicar. Resuélvelos y vuelve a revisar.`
-                : "Hay algo que impide aplicar."}
+                ? tr(`${count(blockers.length, "problema impide", "problemas impiden")} aplicar. Resuélvelos y vuelve a revisar.`, `${count(blockers.length, "problem prevents", "problems prevent")} applying. Resolve them and review again.`)
+                : tr("Hay algo que impide aplicar.", "Something prevents applying.")}
             </p>
             {blockers.map((p) => (
               <ProblemNote key={p.id} problem={p} run={onResolve} askBlocked={askBlocked} />
             ))}
           </div>
         )}
-        {ops.length === 0 && !done && !planError && <p className="lz-lead lz-muted">Tu configuración ya coincide con lo que escribe Reins.</p>}
+        {ops.length === 0 && !done && !planError && <p className="lz-lead lz-muted">{tr("Tu configuración ya coincide con lo que escribe Reins.", "Your configuration already matches what Reins writes.")}</p>}
         {shown.length > 0 && (
           <ul className="lz-rows">
             {shown.map((op) => {
@@ -162,10 +163,10 @@ export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, s
                   {isOpen && (
                     <div className="diffwrap">
                       {op.reason && <p className="lz-hint" style={{ marginTop: 0 }}>{op.reason}</p>}
-                      {lines.length > 0 ? <Code lines={compact(lines, 4)} /> : <p className="lz-hint">Sin contenido que mostrar (enlace o eliminación).</p>}
+                      {lines.length > 0 ? <Code lines={compact(lines, 4)} /> : <p className="lz-hint">{tr("Sin contenido que mostrar (enlace o eliminación).", "No content to show (link or removal).")}</p>}
                       {onOpenPiece && nodeForOp(op) && (
                         <button type="button" className="lz-link" style={{ marginTop: 8 }} onClick={() => onOpenPiece(nodeForOp(op)!)}>
-                          Abrir {op.label.replace(/^(subagente|skill|MCP|hook) /, "").split(" (")[0]}
+                          {tr("Abrir ", "Open ")}{op.label.replace(/^(subagente|subagent|skill|MCP|hook) /, "").split(" (")[0]}
                         </button>
                       )}
                     </div>
@@ -181,18 +182,18 @@ export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, s
           <p className="lz-muted" style={{ fontSize: 13, marginBottom: 10 }}>
             {phase.kind === "running" ? (
               <span role="status">
-                Aplicando {count(writable.length, "archivo", "archivos")}… no cierres Reins · {Math.max(0, Math.floor((now - phase.startedAt) / 1000))} s
+                {tr("Aplicando ", "Applying ")}{count(writable.length, tr("archivo", "file"), tr("archivos", "files"))}{tr("… no cierres Reins · ", "… don't close Reins · ")}{Math.max(0, Math.floor((now - phase.startedAt) / 1000))} s
               </span>
             ) : (
-              "Se guarda un respaldo antes de escribir. Puedes revertirlo en Historial."
+              tr("Se guarda un respaldo antes de escribir. Puedes revertirlo en Historial.", "A backup is saved before writing. You can revert it in History.")
             )}
           </p>
           <div className="lz-actions">
             <button type="button" className="lz-btn primary" disabled={blocked || phase.kind === "running" || writable.length === 0} aria-describedby={blocked ? reasonId : undefined} onClick={apply}>
-              Aplicar con respaldo
+              {tr("Aplicar con respaldo", "Apply with backup")}
             </button>
             <button type="button" className="lz-btn line" onClick={onClose}>
-              Cancelar
+              {tr("Cancelar", "Cancel")}
             </button>
           </div>
         </div>
@@ -200,7 +201,7 @@ export function ApplyPanel({ plan, problems, planError, onResolve, askBlocked, s
       {done && (
         <div className="lz-pf">
           <button type="button" className="lz-btn primary" onClick={onClose}>
-            Cerrar
+            {tr("Cerrar", "Close")}
           </button>
         </div>
       )}

@@ -45,6 +45,7 @@ impl Sandbox {
     /// Lanza `reins --home <temporal> rpc` con las tres salidas conectadas a tuberías.
     fn spawn(&self) -> Child {
         Command::new(env!("CARGO_BIN_EXE_reins"))
+            .env("REINS_LANG", "es")
             .arg("--home")
             .arg(&self.home)
             .arg("rpc")

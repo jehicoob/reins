@@ -15,6 +15,8 @@
 //! `backups/piece-<marca>/` y escribe todo o nada. Guardar nunca escribe en los clientes:
 //! eso sigue siendo cosa de aplicar.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -270,8 +272,9 @@ pub fn read(paths: &Paths, target: &str, kind: PieceKind, name: &str) -> Result<
 /// el personal, salvo que la referencie con `from = "corporate"` (o solo exista allí).
 fn locate(paths: &Paths, target: &str, kind: PieceKind, name: &str) -> Result<Located> {
     if !layer::is_kebab_case(name) {
-        return Err(Error::Refused(format!(
-            "«{name}» no es un nombre de pieza válido"
+        return Err(Error::Refused(tr!(
+            "«{name}» no es un nombre de pieza válido",
+            "“{name}” is not a valid piece name"
         )));
     }
     let personal = profile::personal_catalog(paths);
@@ -287,7 +290,10 @@ fn locate(paths: &Paths, target: &str, kind: PieceKind, name: &str) -> Result<Lo
         }
     } else {
         if target.is_empty() || target.contains(['/', '\\']) || target.starts_with('.') {
-            return Err(Error::Refused(format!("«{target}» no es un perfil válido")));
+            return Err(Error::Refused(tr!(
+                "«{target}» no es un perfil válido",
+                "“{target}” is not a valid profile"
+            )));
         }
         let comp = composition(&profile::load_text(paths, target)?);
         let refs = |corporate_ref: bool| {
@@ -306,8 +312,9 @@ fn locate(paths: &Paths, target: &str, kind: PieceKind, name: &str) -> Result<Lo
                 catalog: corporate,
                 source: Source::Corporate,
                 policy: false,
-                readonly_reason: Some(format!(
+                readonly_reason: Some(tr!(
                     "Lo decide la política «{}». Tu perfil no puede cambiarlo.",
+                    "Decided by the policy “{}”. Your profile cannot change it.",
                     policy_name(paths)
                 )),
                 comp,
@@ -323,11 +330,12 @@ fn locate(paths: &Paths, target: &str, kind: PieceKind, name: &str) -> Result<Lo
         }
     };
     if !piece_path(&located.catalog, kind, name).exists() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "no existe la pieza «{name}» en el catálogo {}",
+            "the piece “{name}” does not exist in the {} catalog",
             match located.source {
                 Source::Own => "personal",
-                Source::Corporate => "corporativo",
+                Source::Corporate => pick("corporativo", "corporate"),
             }
         )));
     }
@@ -347,7 +355,7 @@ fn policy_name(paths: &Paths) -> String {
         })
         .filter(|n| !n.trim().is_empty())
         .or_else(|| paths.active_corporate())
-        .unwrap_or_else(|| "corporativa".to_string())
+        .unwrap_or_else(|| pick("corporativa", "corporate").to_string())
 }
 
 /// Carpeta o archivo de la pieza en un catálogo.
@@ -775,9 +783,11 @@ pub(crate) fn refuse_native_model(
             Provider::Claude => "Claude Code",
             Provider::Codex => "Codex",
         };
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "«{name}» tiene archivo nativo para {client}: se instala tal cual y no aplica el \
-             modelo del perfil; cámbialo en su archivo"
+             modelo del perfil; cámbialo en su archivo",
+            "“{name}” has a native file for {client}: it is installed as is and does not \
+             use the profile's model; change it in its file"
         )));
     }
     Ok(())
@@ -840,7 +850,13 @@ pub fn set_body(
         FileFormat::Frontmatter => set_yaml_body(text, body),
         FileFormat::Toml => {
             let key = body_key.ok_or_else(|| {
-                Error::Refused("este archivo TOML no tiene cuerpo: edita sus campos".into())
+                Error::Refused(
+                    pick(
+                        "este archivo TOML no tiene cuerpo: edita sus campos",
+                        "this TOML file has no body: edit its fields",
+                    )
+                    .into(),
+                )
             })?;
             patch_toml(text, key, Some(&FieldValue::Text(body.to_string())))
         }
@@ -855,16 +871,19 @@ fn no_header(format: FileFormat) -> Error {
         FileFormat::Script => "script",
         _ => "text",
     };
-    Error::Refused(format!(
-        "el formato «{name}» no tiene cabecera: edita el texto"
+    Error::Refused(tr!(
+        "el formato «{name}» no tiene cabecera: edita el texto",
+        "the format “{name}” has no header: edit the text"
     ))
 }
 
 /// Error de una cabecera ilegible.
 fn unreadable(error: FieldError) -> Error {
-    Error::Refused(format!(
+    Error::Refused(tr!(
         "la cabecera no se puede leer (línea {}): {}",
-        error.line, error.message
+        "the header cannot be read (line {}): {}",
+        error.line,
+        error.message
     ))
 }
 
@@ -976,14 +995,22 @@ fn scan_header(text: &str) -> std::result::Result<Header<'_>, FieldError> {
     if lines.first().map(|l| bare(l).trim_end()) != Some("---") {
         return Err(FieldError {
             line: 1,
-            message: "falta la cabecera: el archivo debe empezar por `---`".into(),
+            message: pick(
+                "falta la cabecera: el archivo debe empezar por `---`",
+                "the header is missing: the file must start with `---`",
+            )
+            .into(),
         });
     }
     let close = (1..lines.len())
         .find(|&i| bare(lines[i]).trim_end() == "---")
         .ok_or_else(|| FieldError {
             line: 1,
-            message: "la cabecera no se cierra con `---`".into(),
+            message: pick(
+                "la cabecera no se cierra con `---`",
+                "the header is not closed with `---`",
+            )
+            .into(),
         })?;
     let mut keys: Vec<KeySpan> = Vec::new();
     // Clave abierta, si su valor está vacío (admite una lista al mismo nivel) y su valor
@@ -996,8 +1023,9 @@ fn scan_header(text: &str) -> std::result::Result<Header<'_>, FieldError> {
             if !closed(&value) {
                 return Err(FieldError {
                     line: span.start + 1,
-                    message: format!(
+                    message: tr!(
                         "el valor de «{}» no cierra sus comillas o corchetes",
+                        "the value of “{}” does not close its quotes or brackets",
                         span.key
                     ),
                 });
@@ -1023,7 +1051,8 @@ fn scan_header(text: &str) -> std::result::Result<Header<'_>, FieldError> {
                 _ => {
                     return Err(FieldError {
                         line: i + 1,
-                        message: "elemento de lista sin clave".into(),
+                        message: pick("elemento de lista sin clave", "list item without a key")
+                            .into(),
                     });
                 }
             }
@@ -1033,12 +1062,15 @@ fn scan_header(text: &str) -> std::result::Result<Header<'_>, FieldError> {
             finish(open.take(), &mut keys)?;
             let (key, value) = split_key(line).ok_or_else(|| FieldError {
                 line: i + 1,
-                message: "se esperaba `clave: valor`".into(),
+                message: pick("se esperaba `clave: valor`", "expected `key: value`").into(),
             })?;
             if keys.iter().any(|k| k.key == key) {
                 return Err(FieldError {
                     line: i + 1,
-                    message: format!("la clave «{key}» está repetida"),
+                    message: tr!(
+                        "la clave «{key}» está repetida",
+                        "the key “{key}” is repeated"
+                    ),
                 });
             }
             let empty = value.is_empty() || value.starts_with('#');
@@ -1062,7 +1094,11 @@ fn scan_header(text: &str) -> std::result::Result<Header<'_>, FieldError> {
             None => {
                 return Err(FieldError {
                     line: i + 1,
-                    message: "línea sangrada fuera de una clave".into(),
+                    message: pick(
+                        "línea sangrada fuera de una clave",
+                        "indented line outside a key",
+                    )
+                    .into(),
                 });
             }
         }
@@ -1191,8 +1227,9 @@ fn yaml_lines(key: &str, value: &FieldValue, flow: bool, indent: &str) -> String
 fn patch_yaml(text: &str, key: &str, value: Option<&FieldValue>) -> Result<String> {
     let header = scan_header(text).map_err(unreadable)?;
     if !plain_key(key) {
-        return Err(Error::Refused(format!(
-            "«{key}» no es una clave que se pueda editar aquí: edítala en el texto"
+        return Err(Error::Refused(tr!(
+            "«{key}» no es una clave que se pueda editar aquí: edítala en el texto",
+            "“{key}” is not a key that can be edited here: edit it in the text"
         )));
     }
     let lines = &header.lines;
@@ -1308,8 +1345,9 @@ fn toml_value(value: &FieldValue) -> Result<toml_edit::Value> {
             (Some(int), _) => toml_edit::Value::from(int),
             (None, Some(float)) => toml_edit::Value::from(float),
             (None, None) => {
-                return Err(Error::Refused(format!(
-                    "{number} no se puede escribir en TOML"
+                return Err(Error::Refused(tr!(
+                    "{number} no se puede escribir en TOML",
+                    "{number} cannot be written in TOML"
                 )));
             }
         },
@@ -1323,11 +1361,14 @@ fn patch_toml(text: &str, key: &str, value: Option<&FieldValue>) -> Result<Strin
         .parse::<toml_edit::DocumentMut>()
         .map_err(|err| unreadable(toml_error(text, &err)))?;
     if key.trim().is_empty() {
-        return Err(Error::Refused("la clave no puede estar vacía".into()));
+        return Err(Error::Refused(
+            pick("la clave no puede estar vacía", "the key cannot be empty").into(),
+        ));
     }
     if doc.get(key).is_some_and(|item| !item.is_value()) {
-        return Err(Error::Refused(format!(
-            "«{key}» es una tabla: edítala en el texto"
+        return Err(Error::Refused(tr!(
+            "«{key}» es una tabla: edítala en el texto",
+            "“{key}” is a table: edit it in the text"
         )));
     }
     match value {
@@ -1375,7 +1416,12 @@ fn file_problem(kind: PieceKind, name: &str, file: &PieceFile, text: &str) -> Op
             library::manifest_from_text(text)
                 .ok()
                 .filter(|(_, d)| d.chars().count() > MAX_SKILL_DESCRIPTION)
-                .map(|_| format!("la descripción supera los {MAX_SKILL_DESCRIPTION} caracteres"))
+                .map(|_| {
+                    tr!(
+                        "la descripción supera los {MAX_SKILL_DESCRIPTION} caracteres",
+                        "the description is longer than {MAX_SKILL_DESCRIPTION} characters"
+                    )
+                })
         }),
         _ => None,
     }
@@ -1444,8 +1490,9 @@ pub fn prepare(
 ) -> Result<Prepared> {
     let located = locate(paths, target, kind, name)?;
     if let Some(reason) = &located.readonly_reason {
-        return Err(Error::Refused(format!(
-            "«{name}» es de solo lectura aquí: {reason}"
+        return Err(Error::Refused(tr!(
+            "«{name}» es de solo lectura aquí: {reason}",
+            "“{name}” is read-only here: {reason}"
         )));
     }
     let files = piece_files(paths, &located, kind, name)?;
@@ -1453,29 +1500,37 @@ pub fn prepare(
     let mut pending = Vec::new();
     for (index, write) in writes.iter().enumerate() {
         if writes[..index].iter().any(|w| w.id == write.id) {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "«{}» aparece dos veces en el guardado",
+                "“{}” appears twice in the save",
                 write.id
             )));
         }
         let file = files.iter().find(|f| f.id == write.id).ok_or_else(|| {
-            Error::Refused(format!("«{}» no es un archivo de «{name}»", write.id))
+            Error::Refused(tr!(
+                "«{}» no es un archivo de «{name}»",
+                "“{}” is not a file of “{name}”",
+                write.id
+            ))
         })?;
         if !file.editable {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "«{}» es de solo lectura",
+                "“{}” is read-only",
                 file.label
             )));
         }
         if crate::fsutil::safe_relative(&file.path, &located.catalog.root).is_none() {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "«{}» está fuera del catálogo: no se guarda",
+                "“{}” is outside the catalog: it is not saved",
                 file.label
             )));
         }
         if let Some(problem) = file_problem(kind, name, file, &write.text) {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "«{}» no es válido: {problem}",
+                "“{}” is not valid: {problem}",
                 file.label
             )));
         }
@@ -1565,8 +1620,9 @@ pub fn commit(
     for file in &pending {
         let relative =
             crate::fsutil::safe_relative(&file.path, &catalog_root).ok_or_else(|| {
-                Error::Refused(format!(
+                Error::Refused(tr!(
                     "{} está fuera del catálogo: no se respalda ni se guarda",
+                    "{} is outside the catalog: it is not backed up or saved",
                     file.path.display()
                 ))
             })?;
@@ -1594,17 +1650,23 @@ pub fn commit(
             Source::Corporate => Scope::Corporate,
         };
         if let Err(err) = library::refresh_skill(paths, scope, &name) {
-            outcome
-                .warnings
-                .push(format!("No se actualizó el índice de la biblioteca: {err}"));
+            outcome.warnings.push(tr!(
+                "No se actualizó el índice de la biblioteca: {err}",
+                "The library index was not updated: {err}"
+            ));
         }
     }
     if archive {
-        match history::archive(paths, history::Reason::Save, Some("vista de pieza")) {
+        match history::archive(
+            paths,
+            history::Reason::Save,
+            Some(pick("vista de pieza", "piece view")),
+        ) {
             Ok(entry) => outcome.policy_archived = entry.is_some(),
-            Err(err) => outcome
-                .warnings
-                .push(format!("No se archivó la versión de la política: {err}")),
+            Err(err) => outcome.warnings.push(tr!(
+                "No se archivó la versión de la política: {err}",
+                "The policy version was not archived: {err}"
+            )),
         }
     }
     Ok(outcome)

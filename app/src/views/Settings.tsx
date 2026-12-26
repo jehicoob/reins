@@ -6,6 +6,7 @@ import { useEffect, useState } from "react";
 import { api, errorText } from "../api";
 import { Alert, Badge, Busy, Section, SelectField, TextField } from "../components";
 import type { CliStatus, Provider, SecurityDetail, SecurityLevel, SecurityPolicy } from "../types";
+import { tr } from "../i18n";
 
 type Feedback = { tone: "success" | "danger"; text: string } | null;
 
@@ -46,48 +47,48 @@ function TerminalCommand() {
   const windows = status?.method === "user_path";
   return (
     <Section
-      title="Comando de terminal"
+      title={tr("Comando de terminal", "Terminal command")}
       actions={
         status &&
         (status.installed ? (
           <button type="button" disabled={busy} onClick={() => run(api.uninstallCli)}>
-            Quitar el comando
+            {tr("Quitar el comando", "Remove the command")}
           </button>
         ) : (
           <button type="button" className="primary" disabled={busy || !status.bundled || !!status.conflict} onClick={() => run(api.installCli)}>
-            Instalar el comando <code>reins</code>
+            {tr("Instalar el comando ", "Install the command ")}<code>reins</code>
           </button>
         ))
       }
     >
       <p className="lead">
-        Reins trae su propio <code>reins</code> y se actualiza con la app.{" "}
+        {tr("Reins trae su propio ", "Reins comes with its own ")}<code>reins</code>{tr(" y se actualiza con la app.", " and updates it with the app.")}{" "}
         {windows ? (
-          <>Instalarlo añade la carpeta de la app al PATH de tu usuario.</>
+          <>{tr("Instalarlo añade la carpeta de la app al PATH de tu usuario.", "Installing it adds the app's folder to your user's PATH.")}</>
         ) : (
           <>
-            Instalarlo crea el enlace <code>~/.local/bin/reins</code> al binario de la app.
+            {tr("Instalarlo crea el enlace ", "Installing it creates the link ")}<code>~/.local/bin/reins</code>{tr(" al binario de la app.", " to the app's binary.")}
           </>
         )}{" "}
-        Nada cambia hasta que lo pulses.
+        {tr("Nada cambia hasta que lo pulses.", "Nothing changes until you click it.")}
       </p>
-      {!status && !error && <Busy label="Comprobando el comando…" />}
+      {!status && !error && <Busy label={tr("Comprobando el comando…", "Checking the command…")} />}
       {status && (
         <p className="hint">
           {status.installed ? (
             <>
-              <Badge tone="success">instalado</Badge> {windows ? "En el PATH de tu usuario: " : "Enlace: "}
+              <Badge tone="success">{tr("instalado", "installed")}</Badge> {windows ? tr("En el PATH de tu usuario: ", "In your user's PATH: ") : tr("Enlace: ", "Link: ")}
               <code>{status.location}</code>
             </>
           ) : (
             <>
-              <Badge>sin instalar</Badge> {status.bundled ? <>Binario incluido: <code>{status.binary}</code></> : null}
+              <Badge>{tr("sin instalar", "not installed")}</Badge> {status.bundled ? <>{tr("Binario incluido: ", "Included binary: ")}<code>{status.binary}</code></> : null}
             </>
           )}
         </p>
       )}
       {status && !status.bundled && !status.installed && (
-        <Alert tone="info">Esta copia de Reins no incluye el comando (compilación local). Las versiones publicadas lo traen dentro de la app.</Alert>
+        <Alert tone="info">{tr("Esta copia de Reins no incluye el comando (compilación local). Las versiones publicadas lo traen dentro de la app.", "This copy of Reins does not include the command (local build). Published versions include it inside the app.")}</Alert>
       )}
       {status?.conflict && <Alert tone="warning">{status.conflict}</Alert>}
       {status?.note && <Alert tone={status.on_path ? "info" : "warning"}>{status.note}</Alert>}
@@ -114,12 +115,12 @@ function SecuritySettings({ agents }: { agents: Provider[] }) {
     load();
   }, []);
 
-  if (error) return <Alert tone="danger">No se pudieron leer los ajustes: {error}</Alert>;
-  if (!detail) return <Busy label="Leyendo ajustes…" />;
+  if (error) return <Alert tone="danger">{tr("No se pudieron leer los ajustes: ", "Could not read the settings: ")}{error}</Alert>;
+  if (!detail) return <Busy label={tr("Leyendo ajustes…", "Reading settings…")} />;
 
   const eff = detail.effective;
   const locked = (field: string) => eff.locked.includes(field);
-  const note = (field: string) => (locked(field) ? "fijado por la política" : undefined);
+  const note = (field: string) => (locked(field) ? tr("fijado por la política", "set by the policy") : undefined);
   /** Valor mostrado: el efectivo si está bloqueado; si no, el del usuario o el efectivo por defecto. */
   const shown = <K extends keyof SecurityPolicy>(field: K, effective: SecurityPolicy[K]) =>
     locked(field) ? effective : draft[field] ?? effective;
@@ -127,7 +128,7 @@ function SecuritySettings({ agents }: { agents: Provider[] }) {
 
   return (
     <Section
-      title="Seguridad al importar"
+      title={tr("Seguridad al importar", "Import security")}
       actions={
         <button
           type="button"
@@ -136,31 +137,30 @@ function SecuritySettings({ agents }: { agents: Provider[] }) {
             setFeedback(null);
             try {
               await api.setSecurity(draft);
-              setFeedback({ tone: "success", text: "Ajustes guardados." });
+              setFeedback({ tone: "success", text: tr("Ajustes guardados.", "Settings saved.") });
               load();
             } catch (err) {
               setFeedback({ tone: "danger", text: errorText(err) });
             }
           }}
         >
-          Guardar
+          {tr("Guardar", "Save")}
         </button>
       }
     >
       <p className="lead">
-        Se aplican a todo lo que importes: skills, plugins y paquetes. Las reglas críticas (ejecutables, credenciales, comandos
-        destructivos, código ofuscado e instrucciones que manipulan al agente) bloquean siempre.
+        {tr("Se aplican a todo lo que importes: skills, plugins y paquetes. Las reglas críticas (ejecutables, credenciales, comandos destructivos, código ofuscado e instrucciones que manipulan al agente) bloquean siempre.", "These rules apply to everything you import: skills, plugins and packages. The critical rules (executables, credentials, destructive commands, obfuscated code and instructions that manipulate the agent) always block.")}
       </p>
       <div className="grid-2">
         <SelectField<SecurityLevel>
-          label="Nivel de exigencia"
+          label={tr("Nivel de exigencia", "Strictness")}
           note={note("level")}
           disabled={locked("level")}
           value={shown("level", eff.level) as SecurityLevel}
           options={[
-            { value: "strict", label: "Estricto: lo dudoso se bloquea" },
-            { value: "standard", label: "Estándar: lo dudoso va a cuarentena" },
-            { value: "permissive", label: "Permisivo: lo dudoso solo se informa" },
+            { value: "strict", label: tr("Estricto: lo dudoso se bloquea", "Strict: blocks doubts") },
+            { value: "standard", label: tr("Estándar: lo dudoso va a cuarentena", "Standard: quarantines doubts") },
+            { value: "permissive", label: tr("Permisivo: lo dudoso solo se informa", "Permissive: reports doubts") },
           ]}
           onChange={(level) => setDraft({ ...draft, level })}
         />
@@ -170,48 +170,48 @@ function SecuritySettings({ agents }: { agents: Provider[] }) {
           disabled={locked("allow_scripts")}
           value={bool(shown("allow_scripts", eff.allow_scripts))}
           options={[
-            { value: "false", label: "Revisar antes de instalar" },
-            { value: "true", label: "Permitir sin revisión" },
+            { value: "false", label: tr("Revisar antes de instalar", "Review before installing") },
+            { value: "true", label: tr("Permitir sin revisión", "Allow without review") },
           ]}
           onChange={(v) => setDraft({ ...draft, allow_scripts: v === "true" })}
         />
         <SelectField
-          label="Llamadas de red"
+          label={tr("Llamadas de red", "Network calls")}
           note={note("allow_network")}
           disabled={locked("allow_network")}
           value={bool(shown("allow_network", eff.allow_network))}
           options={[
-            { value: "false", label: "Revisar antes de instalar" },
-            { value: "true", label: "Permitir sin revisión" },
+            { value: "false", label: tr("Revisar antes de instalar", "Review before installing") },
+            { value: "true", label: tr("Permitir sin revisión", "Allow without review") },
           ]}
           onChange={(v) => setDraft({ ...draft, allow_network: v === "true" })}
         />
         <SelectField
-          label="Revisión con agente"
+          label={tr("Revisión con agente", "Agent review")}
           note={note("agent_review")}
           disabled={locked("agent_review")}
           value={bool(shown("agent_review", eff.agent_review))}
           options={[
-            { value: "false", label: "Desactivada" },
-            { value: "true", label: "Revisar cada importación" },
+            { value: "false", label: tr("Desactivada", "Off") },
+            { value: "true", label: tr("Revisar cada importación", "Review every import") },
           ]}
           onChange={(v) => setDraft({ ...draft, agent_review: v === "true" })}
         />
         <SelectField
-          label="Agente revisor"
+          label={tr("Agente revisor", "Reviewing agent")}
           note={note("reviewer")}
           disabled={locked("reviewer") || agents.length === 0}
           value={(shown("reviewer", eff.reviewer) ?? "") as string}
           options={[
-            { value: "", label: "El último usado" },
+            { value: "", label: tr("El último usado", "The last one used") },
             ...agents.map((p) => ({ value: p, label: p === "claude" ? "Claude Code" : "Codex" })),
           ]}
           onChange={(v) => setDraft({ ...draft, reviewer: (v || null) as Provider | null })}
         />
       </div>
       <TextField
-        label="Dominios permitidos (separados por comas)"
-        hint={locked("allowed_domains") ? "Fijado por la política corporativa." : "Los scripts pueden conectarse a estos dominios sin revisión."}
+        label={tr("Dominios permitidos (separados por comas)", "Allowed domains (separated by commas)")}
+        hint={locked("allowed_domains") ? tr("Fijado por la política corporativa.", "Set by the corporate policy.") : tr("Los scripts pueden conectarse a estos dominios sin revisión.", "Scripts can connect to these domains without review.")}
         value={(shown("allowed_domains", eff.allowed_domains) ?? []).join(", ")}
         onChange={(v) =>
           !locked("allowed_domains") &&
@@ -220,7 +220,7 @@ function SecuritySettings({ agents }: { agents: Provider[] }) {
       />
       {eff.locked.length > 0 && (
         <p className="hint">
-          <Badge tone="accent">política</Badge> La política corporativa fija: {eff.locked.join(", ")}.
+          <Badge tone="accent">{tr("política", "policy")}</Badge>{tr(" La política corporativa fija: ", " The corporate policy sets: ")}{eff.locked.join(", ")}.
         </p>
       )}
       {feedback && <Alert tone={feedback.tone}>{feedback.text}</Alert>}

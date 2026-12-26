@@ -3,6 +3,8 @@
 //!
 //! Solo lee. Añadir las piezas a un perfil es cosa de [`crate::library`].
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
@@ -81,8 +83,10 @@ pub fn read(root: &Path, security: &EffectiveSecurity) -> Result<Parts> {
     let mut parts = Parts::default();
     let name = identity(root).name;
     let manifest = manifest(root).unwrap_or_else(|| {
-        parts.notes.push(format!(
-            "plugin {name}: plugin.json no es un objeto JSON válido; solo se leen sus carpetas"
+        parts.notes.push(tr!(
+            "plugin {name}: plugin.json no es un objeto JSON válido; solo se leen sus carpetas",
+            "plugin {name}: plugin.json is not a valid JSON object; only its folders are \
+             read"
         ));
         Json::Null
     });
@@ -118,24 +122,33 @@ fn note_not_installed(root: &Path, manifest: &Json, name: &str, notes: &mut Vec<
         } else {
             format!(" ({events})")
         };
-        notes.push(format!(
-            "plugin {name}: define hooks{events} que Reins no instala; si los necesitas, instala el plugin en Claude Code"
+        notes.push(tr!("plugin {name}: define hooks{events} que Reins no instala; si los necesitas, instala el plugin en Claude Code", "plugin {name}: defines hooks{events} that Reins does not install; if you need \
+         them, install the plugin in Claude Code"
         ));
     }
     let others: Vec<&str> = [
-        ("commands", "commands", "comandos"),
-        ("lspServers", ".lsp.json", "servidores LSP"),
-        ("outputStyles", "output-styles", "estilos de salida"),
-        ("themes", "themes", "temas"),
-        ("monitors", "monitors", "monitores"),
+        ("commands", "commands", pick("comandos", "commands")),
+        (
+            "lspServers",
+            ".lsp.json",
+            pick("servidores LSP", "LSP servers"),
+        ),
+        (
+            "outputStyles",
+            "output-styles",
+            pick("estilos de salida", "output styles"),
+        ),
+        ("themes", "themes", pick("temas", "themes")),
+        ("monitors", "monitors", pick("monitores", "monitors")),
     ]
     .into_iter()
     .filter(|(key, path, _)| !manifest[*key].is_null() || root.join(path).exists())
     .map(|(_, _, label)| label)
     .collect();
     if !others.is_empty() {
-        notes.push(format!(
+        notes.push(tr!(
             "plugin {name}: incluye {} que Reins no instala",
+            "plugin {name}: includes {} that Reins does not install",
             others.join(", ")
         ));
     }
@@ -197,12 +210,14 @@ fn agent_files(root: &Path, manifest: &Json, notes: &mut Vec<String>) -> Result<
             Some(path) if path.is_file() && relative.extension().is_some_and(|e| e == "md") => {
                 out.push(relative);
             }
-            Some(path) if path.is_file() => notes.push(format!(
-                "subagente declarado como «{source}» omitido: no es un archivo .md"
+            Some(path) if path.is_file() => notes.push(tr!(
+                "subagente declarado como «{source}» omitido: no es un archivo .md",
+                "subagent declared as “{source}” skipped: it is not a .md file"
             )),
             _ if text == "agents" => {}
-            _ => notes.push(format!(
-                "subagente declarado como «{source}» omitido: no existe dentro del plugin"
+            _ => notes.push(tr!(
+                "subagente declarado como «{source}» omitido: no existe dentro del plugin",
+                "subagent declared as “{source}” skipped: it does not exist inside the plugin"
             )),
         }
     }
@@ -217,7 +232,7 @@ fn rule_list(findings: &[ScanFinding], severity: Severity) -> String {
         .iter()
         .filter(|f| f.severity == severity)
         .map(|f| match f.line {
-            Some(line) => format!("{} (línea {line})", f.rule),
+            Some(line) => tr!("{} (línea {line})", "{} (line {line})", f.rule),
             None => f.rule.clone(),
         })
         .collect();
@@ -231,7 +246,13 @@ pub fn agent_details(agent: &Agent) -> Vec<String> {
     let extra = agent.extra.get(&Provider::Claude);
     let mut out = Vec::new();
     if extra.is_none_or(|e| !e.contains_key("tools")) {
-        out.push("tools: todas (no las limita)".to_string());
+        out.push(
+            pick(
+                "tools: todas (no las limita)",
+                "tools: all (it does not limit them)",
+            )
+            .to_string(),
+        );
     }
     for (key, value) in extra.into_iter().flatten() {
         let value = match value {
@@ -251,7 +272,7 @@ pub fn mcp_details(server: &Mcp) -> Vec<String> {
         out.push(format!("ejecuta: {}", command_line(command, &server.args)));
     }
     if let Some(url) = &server.url {
-        out.push(format!("se conecta a: {url}"));
+        out.push(tr!("se conecta a: {url}", "connects to: {url}"));
     }
     let text = [
         server.url.as_slice(),
@@ -265,7 +286,10 @@ pub fn mcp_details(server: &Mcp) -> Vec<String> {
     variables.extend(server.bearer_env.as_deref());
     if !variables.is_empty() {
         let list = variables.into_iter().collect::<Vec<_>>().join(", ");
-        out.push(format!("recibe el valor de: {list}"));
+        out.push(tr!(
+            "recibe el valor de: {list}",
+            "receives the value of: {list}"
+        ));
     }
     out.iter().map(|line| visible(line)).collect()
 }
@@ -306,8 +330,8 @@ fn read_agent(
     let rules = |severity| rule_list(&findings, severity);
     let blocked = rules(Severity::Block);
     if !blocked.is_empty() {
-        parts.notes.push(format!(
-            "subagente {shown} omitido: contiene instrucciones bloqueadas por las reglas: {blocked}"
+        parts.notes.push(tr!("subagente {shown} omitido: contiene instrucciones bloqueadas por las reglas: {blocked}", "subagent {shown} skipped: it contains instructions blocked by the rules: \
+         {blocked}"
         ));
         return Ok(());
     }
@@ -315,24 +339,26 @@ fn read_agent(
     match subagent::from_claude_text(&text, &PLUGIN_AGENT_IGNORED) {
         Ok((agent, dropped)) => {
             if !dropped.is_empty() {
-                parts.notes.push(format!(
-                    "subagente {}: sin {}, que Claude Code tampoco admite en los plugins por seguridad",
+                parts.notes.push(tr!("subagente {}: sin {}, que Claude Code tampoco admite en los plugins por seguridad", "subagent {}: without {}, which Claude Code does not support in plugins \
+                 either, for security",
                     agent.name,
                     dropped.join(", ")
                 ));
             }
             let review = rules(Severity::Review);
             if !review.is_empty() {
-                parts.notes.push(format!(
+                parts.notes.push(tr!(
                     "subagente {}: revísalo antes de aplicar el perfil: {review}",
+                    "subagent {}: review it before applying the profile: {review}",
                     agent.name
                 ));
             }
             parts.agents.push(agent);
         }
-        Err(reason) => parts
-            .notes
-            .push(format!("subagente {shown} omitido: {reason}")),
+        Err(reason) => parts.notes.push(tr!(
+            "subagente {shown} omitido: {reason}",
+            "subagent {shown} skipped: {reason}"
+        )),
     }
     Ok(())
 }
@@ -351,8 +377,10 @@ fn read_mcp(root: &Path, manifest: &Json, security: &EffectiveSecurity, parts: &
         let file = inside(root, path).filter(|_| path.ends_with(".json"));
         match file.and_then(|f| std::fs::read_to_string(f).ok()) {
             Some(text) => found.extend(mcp_from_json(&text, &mut parts.notes)),
-            None => parts.notes.push(format!(
-                "MCP declarados en «{path}» omitidos: Reins solo lee archivos .json del plugin"
+            None => parts.notes.push(tr!(
+                "MCP declarados en «{path}» omitidos: Reins solo lee archivos .json del plugin",
+                "MCP servers declared in “{path}” skipped: Reins only reads the plugin's .json \
+                 files"
             )),
         }
     }
@@ -366,24 +394,26 @@ fn read_mcp(root: &Path, manifest: &Json, security: &EffectiveSecurity, parts: &
         let findings = scan_command(&command.join(" "), security);
         let blocked = rule_list(&findings, Severity::Block);
         if !blocked.is_empty() {
-            parts.notes.push(format!(
+            parts.notes.push(tr!(
                 "MCP {} omitido: su orden está bloqueada por las reglas: {blocked}",
+                "MCP {} skipped: its command is blocked by the rules: {blocked}",
                 server.name
             ));
             continue;
         }
         let review = rule_list(&findings, Severity::Review);
         if !review.is_empty() {
-            parts.notes.push(format!(
+            parts.notes.push(tr!(
                 "MCP {}: revisa su orden antes de aplicar el perfil: {review}",
+                "MCP {}: review its command before applying the profile: {review}",
                 server.name
             ));
         }
         let text = [server.url.as_slice(), &server.args].concat().join(" ");
         let sent = placeholders(&text).collect::<Vec<_>>().join(", ");
         if !sent.is_empty() {
-            parts.notes.push(format!(
-                "MCP {}: pone el valor de {sent} en su dirección o en sus argumentos; comprueba que te fías de él",
+            parts.notes.push(tr!("MCP {}: pone el valor de {sent} en su dirección o en sus argumentos; comprueba que te fías de él", "MCP {}: puts the value of {sent} in its address or its arguments; check that \
+             you trust it",
                 server.name
             ));
         }
@@ -395,7 +425,13 @@ fn read_mcp(root: &Path, manifest: &Json, security: &EffectiveSecurity, parts: &
 /// sin guardar secretos se omite con una nota.
 fn mcp_from_json(text: &str, notes: &mut Vec<String>) -> Vec<Mcp> {
     let Ok(value) = serde_json::from_str::<serde_json::Value>(text) else {
-        notes.push(".mcp.json no es JSON válido; se omite".into());
+        notes.push(
+            pick(
+                ".mcp.json no es JSON válido; se omite",
+                ".mcp.json is not valid JSON; it is skipped",
+            )
+            .into(),
+        );
         return Vec::new();
     };
     let servers = value.get("mcpServers").unwrap_or(&value);
@@ -405,17 +441,24 @@ fn mcp_from_json(text: &str, notes: &mut Vec<String>) -> Vec<Mcp> {
     let mut out = Vec::new();
     for (name, def) in map {
         if !is_kebab_case(name) {
-            notes.push(format!("MCP {name} omitido: el nombre debe ser kebab-case"));
+            notes.push(tr!(
+                "MCP {name} omitido: el nombre debe ser kebab-case",
+                "MCP {name} skipped: the name must be kebab-case"
+            ));
             continue;
         }
         if def.to_string().contains("CLAUDE_PLUGIN_ROOT") {
-            notes.push(format!(
-                "MCP {name} omitido: ejecuta archivos del plugin, que Reins no copia"
+            notes.push(tr!(
+                "MCP {name} omitido: ejecuta archivos del plugin, que Reins no copia",
+                "MCP {name} skipped: it runs plugin files, which Reins does not copy"
             ));
             continue;
         }
         if def["type"] == "sse" {
-            notes.push(format!("MCP {name} omitido: usa el transporte SSE"));
+            notes.push(tr!(
+                "MCP {name} omitido: usa el transporte SSE",
+                "MCP {name} skipped: it uses the SSE transport"
+            ));
             continue;
         }
         let lost: Vec<&str> = def
@@ -425,8 +468,9 @@ fn mcp_from_json(text: &str, notes: &mut Vec<String>) -> Vec<Mcp> {
             .filter(|k| !["type", "command", "args", "env", "url", "headers"].contains(k))
             .collect();
         if !lost.is_empty() {
-            notes.push(format!(
+            notes.push(tr!(
                 "MCP {name}: no se conservan los campos {}",
+                "MCP {name}: the fields {} are not kept",
                 lost.join(", ")
             ));
         }
@@ -452,8 +496,10 @@ fn mcp_from_json(text: &str, notes: &mut Vec<String>) -> Vec<Mcp> {
                 }
             }
             if literal {
-                notes.push(format!(
-                    "MCP {name} omitido: define valores de entorno literales, que Reins no guarda"
+                notes.push(tr!(
+                    "MCP {name} omitido: define valores de entorno literales, que Reins no guarda",
+                    "MCP {name} skipped: it defines literal environment values, which Reins does \
+                     not store"
                 ));
                 continue;
             }
@@ -469,7 +515,10 @@ fn mcp_from_json(text: &str, notes: &mut Vec<String>) -> Vec<Mcp> {
             });
         } else if let Some(url) = def.get("url").and_then(|u| u.as_str()) {
             if !url.starts_with("https://") {
-                notes.push(format!("MCP {name} omitido: la URL no es https"));
+                notes.push(tr!(
+                    "MCP {name} omitido: la URL no es https",
+                    "MCP {name} skipped: the URL is not https"
+                ));
                 continue;
             }
             let mut bearer_env = None;
@@ -491,8 +540,9 @@ fn mcp_from_json(text: &str, notes: &mut Vec<String>) -> Vec<Mcp> {
                 }
             }
             if unsupported {
-                notes.push(format!(
-                    "MCP {name} omitido: usa cabeceras que Reins no puede representar sin secretos"
+                notes.push(tr!(
+                    "MCP {name} omitido: usa cabeceras que Reins no puede representar sin secretos",
+                    "MCP {name} skipped: it uses headers Reins cannot represent without secrets"
                 ));
                 continue;
             }

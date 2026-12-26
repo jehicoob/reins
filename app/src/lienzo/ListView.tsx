@@ -6,6 +6,7 @@ import type { KeyboardEvent, ReactElement as JSX } from "react";
 import { Icon, MARK_ICON } from "./Icon";
 import type { GraphModel, GraphNode } from "./graph";
 import type { Provider } from "../types";
+import { tr } from "../i18n";
 
 const clientName: Record<Provider, string> = { claude: "Claude Code", codex: "Codex" };
 
@@ -19,14 +20,14 @@ interface Props {
 }
 
 const RELATION: Record<string, string> = {
-  instructions: "Lo lee al empezar",
-  agent: "Delega en él",
-  mcp: "Puede usar sus herramientas",
-  group: "Grupo",
-  plugin: "Plugin no gestionado",
+  instructions: tr("Lo lee al empezar", "Reads it at the start"),
+  agent: tr("Delega en él", "Delegates to it"),
+  mcp: tr("Puede usar sus herramientas", "Can use its tools"),
+  group: tr("Grupo", "Group"),
+  plugin: tr("Plugin no gestionado", "Unmanaged plugin"),
   skill: "Skill",
   hook: "Hook",
-  "foreign-hook": "Hooks en este evento",
+  "foreign-hook": tr("Hooks en este evento", "Hooks on this event"),
 };
 
 export function ListView({ model, scope, filter, onInspect, onKey }: Props) {
@@ -71,16 +72,16 @@ export function ListView({ model, scope, filter, onInspect, onKey }: Props) {
     return (
       <span className={out ? "ti out" : "ti"} onClick={() => onInspect(n.id)}>
         <b>{n.name}</b>
-        <span className="rel">{n.foreign && n.kind !== "plugin" ? `${relation} · Fuera de Reins` : relation}</span>
-        {out && <span className="rel">No se instala en {clientName[filter as Provider]}</span>}
+        <span className="rel">{n.foreign && n.kind !== "plugin" ? tr(`${relation} · Fuera de Reins`, `${relation} · Outside Reins`) : relation}</span>
+        {out && <span className="rel">{tr("No se instala en ", "Not installed in ")}{clientName[filter as Provider]}</span>}
         {mark && (
           <span className="ex">
             <Icon name={MARK_ICON[mark.kind]} />
             {mark.label}
           </span>
         )}
-        {n.proposal && <span className="rel">Propuesta · {n.proposal}</span>}
-        {n.overridden && <span className="rel">Gana la política</span>}
+        {n.proposal && <span className="rel">{tr("Propuesta · ", "Proposal · ")}{n.proposal}</span>}
+        {n.overridden && <span className="rel">{tr("Gana la política", "The policy wins")}</span>}
       </span>
     );
   };
@@ -117,11 +118,11 @@ export function ListView({ model, scope, filter, onInspect, onKey }: Props) {
   return (
     <div className="lz-listview">
       <div className="inner">
-        <h2>Estructura como lista</h2>
-        <ul className="lz-tree" role="tree" aria-label="Estructura del harness">
+        <h2>{tr("Estructura como lista", "Structure as a list")}</h2>
+        <ul className="lz-tree" role="tree" aria-label={tr("Estructura del harness", "Harness structure")}>
           {item(model.nodes.main, model.nodes.main.subline.replace(/\n/g, " · "))}
         </ul>
-        <p className="lz-hint">Flechas para moverte, Intro para inspeccionar, derecha e izquierda para desplegar grupos. L vuelve al lienzo.</p>
+        <p className="lz-hint">{tr("Flechas para moverte, Intro para inspeccionar, derecha e izquierda para desplegar grupos. L vuelve al lienzo.", "Arrow keys to move, Return to inspect, right and left to expand groups. L goes back to the canvas.")}</p>
       </div>
     </div>
   );

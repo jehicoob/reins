@@ -1,5 +1,6 @@
 //! Utilidades de archivos: escritura atómica, huellas y lectura tolerante.
 
+use crate::tr;
 use std::io::Write;
 use std::path::Path;
 
@@ -22,9 +23,13 @@ pub fn sha256_hex(data: &[u8]) -> String {
 /// # Errors
 /// Devuelve error si no se puede crear la carpeta, escribir o renombrar.
 pub fn write_atomic(path: &Path, contents: &[u8]) -> Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| Error::Refused(format!("ruta sin carpeta padre: {}", path.display())))?;
+    let parent = path.parent().ok_or_else(|| {
+        Error::Refused(tr!(
+            "ruta sin carpeta padre: {}",
+            "path without a parent folder: {}",
+            path.display()
+        ))
+    })?;
     std::fs::create_dir_all(parent).map_err(|e| Error::io(parent, e))?;
 
     let file_name = path
@@ -279,8 +284,9 @@ pub fn list_files(root: &Path) -> Result<Vec<std::path::PathBuf>> {
             let path = entry.path();
             let kind = entry.file_type().map_err(|e| Error::io(&path, e))?;
             if kind.is_symlink() {
-                return Err(Error::Refused(format!(
+                return Err(Error::Refused(tr!(
                     "contiene un enlace simbólico, que no se admite: {}",
+                    "it contains a symbolic link, which is not supported: {}",
                     path.display()
                 )));
             } else if kind.is_dir() {

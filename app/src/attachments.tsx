@@ -6,6 +6,7 @@ import { open as openDialog } from "@tauri-apps/plugin-dialog";
 import { type ClipboardEvent, useEffect } from "react";
 import { api, errorText } from "./api";
 import type { ImageInput } from "./types";
+import { tr } from "./i18n";
 
 export const MAX_IMAGES = 4;
 
@@ -17,7 +18,7 @@ function readFile(file: File): Promise<ImageInput> {
       const url = String(reader.result);
       resolve({ media_type: file.type || "image/png", data: url.slice(url.indexOf(",") + 1) });
     };
-    reader.onerror = () => reject(new Error("no se pudo leer la imagen"));
+    reader.onerror = () => reject(new Error(tr("no se pudo leer la imagen", "could not read the image")));
     reader.readAsDataURL(file);
   });
 }
@@ -31,7 +32,7 @@ export async function imagesFromPaste(event: ClipboardEvent): Promise<ImageInput
 
 /** Elige imágenes con el diálogo del sistema. */
 export async function pickImages(): Promise<ImageInput[]> {
-  const chosen = await openDialog({ multiple: true, filters: [{ name: "Imágenes", extensions: ["png", "jpg", "jpeg", "gif", "webp"] }] });
+  const chosen = await openDialog({ multiple: true, filters: [{ name: tr("Imágenes", "Images"), extensions: ["png", "jpg", "jpeg", "gif", "webp"] }] });
   const paths = Array.isArray(chosen) ? chosen : typeof chosen === "string" ? [chosen] : [];
   return Promise.all(paths.map((p) => api.imageFromPath(p)));
 }
@@ -63,10 +64,10 @@ export function Thumbnails({ images, onRemove }: { images: ImageInput[]; onRemov
     <div className="thumbs">
       {images.map((image, i) => (
         <span key={i} className="thumb">
-          <img src={`data:${image.media_type};base64,${image.data}`} alt={`Imagen adjunta ${i + 1}`} />
+          <img src={`data:${image.media_type};base64,${image.data}`} alt={tr(`Imagen adjunta ${i + 1}`, `Attached image ${i + 1}`)} />
           {onRemove && (
-            <button type="button" className="quiet" aria-label={`Quitar imagen ${i + 1}`} onClick={() => onRemove(i)}>
-              Quitar
+            <button type="button" className="quiet" aria-label={tr(`Quitar imagen ${i + 1}`, `Remove image ${i + 1}`)} onClick={() => onRemove(i)}>
+              {tr("Quitar", "Remove")}
             </button>
           )}
         </span>

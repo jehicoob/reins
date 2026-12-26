@@ -7,6 +7,8 @@
 //! Una entrada solo es válida cuando tiene `entry.json`: se escribe al final, de modo que
 //! una copia interrumpida nunca aparece en el listado.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -110,13 +112,17 @@ fn entry_dir(paths: &Paths, id: &str) -> Result<PathBuf> {
             .chars()
             .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '.');
     if !valid {
-        return Err(Error::Refused(format!(
-            "identificador de versión inválido: «{id}»"
+        return Err(Error::Refused(tr!(
+            "identificador de versión inválido: «{id}»",
+            "invalid version identifier: “{id}”"
         )));
     }
     let dir = history_dir(paths).join(id);
     if !dir.join("entry.json").is_file() {
-        return Err(Error::Refused(format!("no existe la versión «{id}»")));
+        return Err(Error::Refused(tr!(
+            "no existe la versión «{id}»",
+            "version “{id}” does not exist"
+        )));
     }
     Ok(dir)
 }
@@ -197,7 +203,7 @@ pub fn archive(
     let seq = entries.first().map_or(1, |e| e.seq + 1);
     let id = format!(
         "{seq:04}-{}",
-        meta.version.as_deref().unwrap_or("sin-version")
+        meta.version.as_deref().unwrap_or("unversioned")
     );
     // Una carpeta sin `entry.json` es una copia interrumpida: se descarta.
     remove_dir_if_exists(&history_dir(paths).join(&id))?;
@@ -253,8 +259,15 @@ pub fn diff(paths: &Paths, from: &str, to: Option<&str>) -> Result<VersionDiff> 
     let (to_text, to_skills) = match to {
         Some(id) => (load_text(paths, id)?, entry_skills(&entry_dir(paths, id)?)),
         None => (
-            profile::load_policy_text(paths)?
-                .ok_or_else(|| Error::Refused("no hay política corporativa actual".into()))?,
+            profile::load_policy_text(paths)?.ok_or_else(|| {
+                Error::Refused(
+                    pick(
+                        "no hay política corporativa actual",
+                        "there is no current corporate policy",
+                    )
+                    .into(),
+                )
+            })?,
             catalog_dir(paths).join("skills"),
         ),
     };

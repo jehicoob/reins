@@ -1,17 +1,26 @@
 #!/bin/sh
 # Genera los datos de la prueba visual con el CLI real de Reins en un directorio personal
 # temporal que imita una instalación real. Nunca toca la configuración del equipo.
-# Uso: sh app/e2e/generate-fixtures.sh   (requiere `cargo build -p reins-core`)
+# Uso: sh app/e2e/generate-fixtures.sh [es|en]   (requiere `cargo build -p reins-core`)
+# Con `en`, los mensajes del núcleo salen en inglés y van a `fixtures-en`; los datos de ejemplo
+# son los mismos y los traduce mock-en.js.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd)
 BIN="$ROOT/target/debug/reins"
-OUT="$ROOT/app/e2e/fixtures"
+LANG_ID=${1:-es}
+case "$LANG_ID" in
+  es) OUT="$ROOT/app/e2e/fixtures" ;;
+  en) OUT="$ROOT/app/e2e/fixtures-en" ;;
+  *) echo "idioma no válido: $LANG_ID" >&2; exit 1 ;;
+esac
 SB=$(mktemp -d)
 trap 'rm -rf "$SB"' EXIT
 rm -rf "$OUT"
 mkdir -p "$OUT" "$SB/.claude/agents" "$SB/.claude/skills" "$SB/.codex/agents" "$SB/.agents/skills" "$SB/dotfiles/skills" "$SB/.config/_x" "$SB/src"
 reins() { "$BIN" --home "$SB" --json "$@"; }
+unset REINS_LANG
+reins settings set language "$LANG_ID" > /dev/null
 
 # --- Instalación de ejemplo: enlaces a una fuente externa, archivos nativos, MCP y hooks ajenos.
 printf '# Contrato personal\n' > "$SB/dotfiles/AGENTS.md"
@@ -169,4 +178,8 @@ json.dump(compare, open(f"{out}/problems-compare.json", "w"))
 json.dump(evidence, open(f"{out}/problems-evidence.json", "w"))
 json.dump(rpc("discover", {}), open(f"{out}/problems-discovery.json", "w"))
 PY
+# El directorio temporal se presenta como un directorio personal normal: la app lo abrevia con `~`.
+for f in "$OUT"/*.json; do
+  sed -e "s#/private$SB#/Users/demo#g" -e "s#$SB#/Users/demo#g" "$f" > "$f.tmp" && mv "$f.tmp" "$f"
+done
 echo "Datos generados en $OUT"

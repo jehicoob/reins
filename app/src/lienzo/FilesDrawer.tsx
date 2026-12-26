@@ -12,6 +12,7 @@ import { Code, compact, lineDiff } from "./Code";
 import { Icon } from "./Icon";
 import { TAG, entryView, usePieceFiles } from "./usePieceFiles";
 import type { FileEntry } from "./usePieceFiles";
+import { tr } from "../i18n";
 
 export type DrawerMode =
   | { kind: "generated"; node: string | null }
@@ -50,7 +51,7 @@ export function FilesDrawer({ mode, plan, onClose }: Props) {
 
   if (mode.kind === "folder") {
     return (
-      <section className="lz-panel lz-drawer" aria-label={`Archivos de ${mode.title}`} onKeyDown={(e) => e.key === "Escape" && onClose()}>
+      <section className="lz-panel lz-drawer" aria-label={tr(`Archivos de ${mode.title}`, `Files of ${mode.title}`)} onKeyDown={(e) => e.key === "Escape" && onClose()}>
         <div className="lz-d-head">
           <div className="t">
             <b ref={title as RefObject<HTMLElement>} tabIndex={-1}>
@@ -58,7 +59,7 @@ export function FilesDrawer({ mode, plan, onClose }: Props) {
             </b>
             <span className="lz-mono">{tildePath(mode.root)}</span>
           </div>
-          <button type="button" className="lz-btn icon" aria-label="Cerrar archivos" onClick={onClose}>
+          <button type="button" className="lz-btn icon" aria-label={tr("Cerrar archivos", "Close files")} onClick={onClose}>
             <Icon name="x" />
           </button>
         </div>
@@ -74,34 +75,34 @@ export function FilesDrawer({ mode, plan, onClose }: Props) {
   let lines = null as ReturnType<typeof lineDiff> | null;
   if (entry) {
     if (mode.kind === "proposal") {
-      caption = `Vista previa de la propuesta · ${entry.tag ?? ""}`;
-      lines = lineDiff(entry.tag === "Crear" ? null : entry.before ?? "", entry.after);
+      caption = tr(`Vista previa de la propuesta · ${entry.tag ?? ""}`, `Proposal preview · ${entry.tag ?? ""}`);
+      lines = lineDiff(entry.tag === TAG.create ? null : entry.before ?? "", entry.after);
     } else {
       ({ caption, lines } = entryView(entry, generated.disk));
     }
   }
 
   return (
-    <section className="lz-panel lz-drawer" aria-label="Archivos" onKeyDown={(e) => e.key === "Escape" && onClose()}>
+    <section className="lz-panel lz-drawer" aria-label={tr("Archivos", "Files")} onKeyDown={(e) => e.key === "Escape" && onClose()}>
       <div className="lz-d-head">
         <div className="t">
           <b ref={title as RefObject<HTMLElement>} tabIndex={-1}>
-            {mode.kind === "proposal" ? "Archivos que cambiarían" : entry ? entry.label : "Archivos que escribe Reins"}
+            {mode.kind === "proposal" ? tr("Archivos que cambiarían", "Files that would change") : entry ? entry.label : tr("Archivos que escribe Reins", "Files Reins writes")}
           </b>
           {entry && <span className="lz-mono" title={entry.path}>{tildePath(entry.path)}</span>}
         </div>
         {entry && (
           <button type="button" className="lz-btn" onClick={() => api.revealPath(entry.path).catch(() => undefined)}>
-            Mostrar en Finder
+            {tr("Mostrar en Finder", "Show in Finder")}
           </button>
         )}
-        <button type="button" className="lz-btn icon" aria-label="Cerrar archivos" onClick={onClose}>
+        <button type="button" className="lz-btn icon" aria-label={tr("Cerrar archivos", "Close files")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>
       <div className="lz-d-body">
-        <nav className="lz-d-list" aria-label="Archivos">
-          {entries.length === 0 && <p className="lz-hint" style={{ padding: 10 }}>No hay archivos para esta pieza.</p>}
+        <nav className="lz-d-list" aria-label={tr("Archivos", "Files")}>
+          {entries.length === 0 && <p className="lz-hint" style={{ padding: 10 }}>{tr("No hay archivos para esta pieza.", "There are no files for this piece.")}</p>}
           {groups.map((g) => (
             <div key={g.provider}>
               <div className="grp">{providerName[g.provider]}</div>
@@ -125,11 +126,11 @@ export function FilesDrawer({ mode, plan, onClose }: Props) {
                 <span>{entry.label}</span>
                 <span>{caption}</span>
               </div>
-              {lines ? <Code lines={mode.kind === "generated" && !entry.tag ? lines : compact(lines, 6)} /> : <p className="lz-hint">Sin vista previa: es un enlace simbólico, una carpeta o una entrada sin contenido propio.</p>}
+              {lines ? <Code lines={mode.kind === "generated" && !entry.tag ? lines : compact(lines, 6)} /> : <p className="lz-hint">{tr("Sin vista previa: es un enlace simbólico, una carpeta o una entrada sin contenido propio.", "No preview: it is a symbolic link, a folder or an entry without content of its own.")}</p>}
 
             </>
           ) : (
-            <p className="lz-hint">Elige un archivo.</p>
+            <p className="lz-hint">{tr("Elige un archivo.", "Choose a file.")}</p>
           )}
         </div>
       </div>

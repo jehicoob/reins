@@ -33,7 +33,7 @@ corporate/history/<id>/
   skills/<n>/     copia de corporate/skills en ese momento
 ```
 
-- `<id>` = `<orden>-<versión o "sin-version">`, por ejemplo `0003-1.2.0`. El orden es
+- `<id>` = `<orden>-<versión o "unversioned">`, por ejemplo `0003-1.2.0`. El orden es
   correlativo y define cuál es la versión más reciente; `created_at` se guarda para
   mostrar la fecha.
 - `reason` es `save` (edición), `import` (paquete), `restore` (restauración) o

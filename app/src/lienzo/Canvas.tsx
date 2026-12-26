@@ -12,6 +12,7 @@ import type { Provider } from "../types";
 import { Icon, MARK_ICON } from "./Icon";
 import { ariaLabel, boundingBox, childrenAsNodes, edgeGeometry, labelSpot, nodeSize, snap, visibleFor } from "./graph";
 import type { Box, GraphEdge, GraphModel, Positions } from "./graph";
+import { tr } from "../i18n";
 
 export interface CanvasHandle {
   /** Encaja los nodos visibles en la zona libre (escala máxima 100 %). */
@@ -368,13 +369,13 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref
       onPointerMove={onBackgroundMove}
       onPointerUp={onBackgroundUp}
       role="main"
-      aria-label="Estructura del harness"
+      aria-label={tr("Estructura del harness", "Harness structure")}
       inert={hidden}
       aria-hidden={hidden || undefined}
       aria-describedby="lz-canvas-help"
     >
       <p id="lz-canvas-help" className="lz-sr">
-        Flechas para ir a la pieza vecina, Intro para inspeccionar, Opción y flechas para mover. C capas, L lista, O ordenar.
+        {tr("Flechas para ir a la pieza vecina, Intro para inspeccionar, Opción y flechas para mover. C capas, L lista, O ordenar.", "Arrow keys to move to a neighboring piece, Return to inspect, Option and arrow keys to move it. C layers, L list, O arrange.")}
       </p>
       <div className="lz-world" style={{ transform, ["--inv" as string]: inv }}>
         <svg className={focusing ? "lz-edges focusing" : "lz-edges"} aria-hidden="true">
@@ -405,7 +406,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref
           const spot = edge.kind === "conflict" ? labelSpot(g, obstacles, 150, 46) : { x: g.lx, y: g.ly };
           const style = { left: spot.x, top: spot.y, transform: g.left ? "translate(0, -50%)" : undefined, transformOrigin: g.left ? "0 50%" : undefined };
           if (edge.kind === "conflict" && edge.conflict) {
-            const title = edge.conflict.kind === "overlap" ? "Se solapan" : edge.conflict.kind === "hook-event" ? "Mismo evento" : edge.conflict.kind === "mcp-duplicate" ? "Duplicados" : "Mismo nombre";
+            const title = edge.conflict.kind === "overlap" ? tr("Se solapan", "Overlap") : edge.conflict.kind === "hook-event" ? tr("Mismo evento", "Same event") : edge.conflict.kind === "mcp-duplicate" ? tr("Duplicados", "Duplicates") : tr("Mismo nombre", "Same name");
             return (
               <button
                 key={`l:${edge.id}`}
@@ -413,12 +414,12 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref
                 className="lz-clabel"
                 style={style}
                 onClick={() => onConflict(edge)}
-                aria-label={`Conflicto: ${edge.conflict.message}${edge.resolved ? " La propuesta lo resuelve." : ""}`}
+                aria-label={tr(`Conflicto: ${edge.conflict.message}${edge.resolved ? " La propuesta lo resuelve." : ""}`, `Conflict: ${edge.conflict.message}${edge.resolved ? " The proposal resolves it." : ""}`)}
               >
                 <Icon name={edge.resolved ? "check" : "tri"} />
                 <span>
                   {title}
-                  <span className="sub">{edge.resolved ? "La propuesta lo resuelve" : "Sin resolver"}</span>
+                  <span className="sub">{edge.resolved ? tr("La propuesta lo resuelve", "The proposal resolves it") : tr("Sin resolver", "Unresolved")}</span>
                 </span>
               </button>
             );
@@ -469,7 +470,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref
           ]
             .filter(Boolean)
             .join(" ");
-          const layerName = n.origin === "corporate" ? "Política" : n.origin === "personal" ? "Perfil" : n.foreign ? "Ajeno" : "Varias capas";
+          const layerName = n.origin === "corporate" ? tr("Política", "Policy") : n.origin === "personal" ? tr("Perfil", "Profile") : n.foreign ? tr("Ajeno", "External") : tr("Varias capas", "Several layers");
           return (
             <button
               key={id}
@@ -507,9 +508,9 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref
                   {mark.label}
                 </span>
               ) : n.proposal ? (
-                <span className="sb prop">Propuesta · {n.proposal}</span>
+                <span className="sb prop">{tr("Propuesta · ", "Proposal · ")}{n.proposal}</span>
               ) : n.overridden ? (
-                <span className="sb">Gana la política</span>
+                <span className="sb">{tr("Gana la política", "The policy wins")}</span>
               ) : n.subline ? (
                 <span className="sb">{n.subline}</span>
               ) : null}

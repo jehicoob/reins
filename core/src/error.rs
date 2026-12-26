@@ -6,11 +6,13 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::tr;
+
 /// Error del núcleo de Reins.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     /// Fallo de entrada/salida al acceder a una ruta concreta.
-    #[error("no se pudo acceder a {path}: {source}")]
+    #[error("{}", tr!("no se pudo acceder a {}: {source}", "could not access {}: {source}", path.display()))]
     Io {
         /// Ruta implicada.
         path: PathBuf,
@@ -19,7 +21,7 @@ pub enum Error {
     },
 
     /// Un archivo existe pero su contenido no se puede interpretar.
-    #[error("formato inválido en {path}: {message}")]
+    #[error("{}", tr!("formato inválido en {}: {message}", "invalid format in {}: {message}", path.display()))]
     Parse {
         /// Archivo implicado.
         path: PathBuf,

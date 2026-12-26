@@ -7,6 +7,8 @@
 
 import { invoke as tauriInvoke } from "@tauri-apps/api/core";
 import { currentEnv } from "./env";
+import type { Lang } from "./i18n";
+import type { LanguageChoice } from "./window";
 import type {
   AdoptReport,
   AdoptRequest,
@@ -162,6 +164,9 @@ export const api = {
 
   getSecurity: () => invoke<SecurityDetail>("get_security"),
   setSecurity: (policy: SecurityPolicy) => invoke<void>("set_security", { policy }),
+  /** El idioma del entorno actual; el de la ventana está en `window.ts`. */
+  getLanguage: () => invoke<LanguageChoice>("get_language"),
+  setLanguage: (language: Lang | null) => invoke<LanguageChoice>("set_language", { language }),
   proposeProfile: (id: string, request: string, agent: Provider) =>
     invoke<ProfileProposal>("propose_profile", { id, request, agent }),
   cancelAgent: () => invoke<void>("cancel_agent"),

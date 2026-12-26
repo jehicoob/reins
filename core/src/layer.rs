@@ -3,6 +3,7 @@
 //! Una capa es un TOML con el esquema descrito en `docs/spec/02-perfil-harness.md`.
 //! Los campos desconocidos producen error para detectar erratas pronto.
 
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -688,8 +689,9 @@ pub fn parse(text: &str, path: &Path) -> Result<Layer> {
 pub fn check(layer: &Layer) -> Vec<String> {
     let mut problems = Vec::new();
     if layer.schema != SCHEMA_VERSION {
-        problems.push(format!(
+        problems.push(tr!(
             "schema = {} no admitido (se espera {SCHEMA_VERSION})",
+            "schema = {} is not supported ({SCHEMA_VERSION} expected)",
             layer.schema
         ));
     }
@@ -716,40 +718,59 @@ pub fn check(layer: &Layer) -> Vec<String> {
     );
     for hook in &layer.hooks {
         if hook.command.trim().is_empty() {
-            problems.push(format!("hooks.{}: command vacío", hook.name));
+            problems.push(tr!(
+                "hooks.{}: command vacío",
+                "hooks.{}: empty command",
+                hook.name
+            ));
         }
         if !Provider::ALL
             .iter()
             .any(|p| supports_hook_event(*p, &hook.event))
         {
-            problems.push(format!(
+            problems.push(tr!(
                 "hooks.{}: evento desconocido «{}»",
-                hook.name, hook.event
+                "hooks.{}: unknown event “{}”",
+                hook.name,
+                hook.event
             ));
         }
     }
     if let Some(version) = layer.meta.as_ref().and_then(|m| m.version.as_deref())
         && parse_version(version).is_none()
     {
-        problems.push(format!(
-            "meta.version: «{version}» no tiene el formato MAYOR.MENOR.PARCHE"
+        problems.push(tr!(
+            "meta.version: «{version}» no tiene el formato MAYOR.MENOR.PARCHE",
+            "meta.version: “{version}” is not in MAJOR.MINOR.PATCH format"
         ));
     }
     for var in &layer.env {
         if !is_env_name(&var.name) {
-            problems.push(format!("env.{}: nombre de variable inválido", var.name));
+            problems.push(tr!(
+                "env.{}: nombre de variable inválido",
+                "env.{}: invalid variable name",
+                var.name
+            ));
         }
     }
     for agent in &layer.agents {
         if agent.description.trim().is_empty() {
-            problems.push(format!("agents.{}: description vacía", agent.name));
+            problems.push(tr!(
+                "agents.{}: description vacía",
+                "agents.{}: empty description",
+                agent.name
+            ));
         }
         let uses_files_everywhere = Provider::ALL
             .iter()
             .filter(|p| agent.providers.is_empty() || agent.providers.contains(p))
             .all(|p| agent.files.contains_key(p));
         if agent.instructions.trim().is_empty() && !uses_files_everywhere {
-            problems.push(format!("agents.{}: instructions vacías", agent.name));
+            problems.push(tr!(
+                "agents.{}: instructions vacías",
+                "agents.{}: empty instructions",
+                agent.name
+            ));
         }
         // Las conexiones del subagente apuntan a piezas declaradas en la misma capa.
         let refs: [(&str, &Vec<String>, Vec<&str>); 3] = [
@@ -771,8 +792,9 @@ pub fn check(layer: &Layer) -> Vec<String> {
         ];
         for (kind, used, declared) in refs {
             for name in used.iter().filter(|n| !declared.contains(&n.as_str())) {
-                problems.push(format!(
+                problems.push(tr!(
                     "agents.{}: usa {kind} «{name}», que no está declarado en [[{kind}]]",
+                    "agents.{}: uses {kind} “{name}”, which is not declared in [[{kind}]]",
                     agent.name
                 ));
             }
@@ -789,7 +811,11 @@ pub fn check(layer: &Layer) -> Vec<String> {
     for rule in &layer.assistant.rules {
         let length = rule.text.trim().chars().count();
         if length == 0 {
-            problems.push(format!("assistant.rules.{}: text vacío", rule.name));
+            problems.push(tr!(
+                "assistant.rules.{}: text vacío",
+                "assistant.rules.{}: empty text",
+                rule.name
+            ));
         } else if length > ASSISTANT_RULE_MAX {
             problems.push(format!(
                 "assistant.rules.{}: text supera {ASSISTANT_RULE_MAX} caracteres",
@@ -858,10 +884,16 @@ fn check_names<'a>(kind: &str, names: impl Iterator<Item = &'a str>, problems: &
     let mut seen = std::collections::BTreeSet::new();
     for name in names {
         if !is_kebab_case(name) {
-            problems.push(format!("{kind}.{name}: el nombre debe ser kebab-case"));
+            problems.push(tr!(
+                "{kind}.{name}: el nombre debe ser kebab-case",
+                "{kind}.{name}: the name must be kebab-case"
+            ));
         }
         if !seen.insert(name) {
-            problems.push(format!("{kind}.{name}: nombre repetido"));
+            problems.push(tr!(
+                "{kind}.{name}: nombre repetido",
+                "{kind}.{name}: duplicate name"
+            ));
         }
     }
 }
@@ -873,12 +905,16 @@ fn check_mcp(server: &Mcp, problems: &mut Vec<String>) {
         McpType::Http => {
             match server.url.as_deref() {
                 Some(url) if url.starts_with("https://") => {}
-                Some(_) => problems.push(format!("mcp.{name}: url debe empezar por https://")),
-                None => problems.push(format!("mcp.{name}: falta url")),
+                Some(_) => problems.push(tr!(
+                    "mcp.{name}: url debe empezar por https://",
+                    "mcp.{name}: url must start with https://"
+                )),
+                None => problems.push(tr!("mcp.{name}: falta url", "mcp.{name}: url is missing")),
             }
             if server.command.is_some() || !server.args.is_empty() || !server.env_vars.is_empty() {
-                problems.push(format!(
-                    "mcp.{name}: command/args/env_vars solo se admiten con type = \"stdio\""
+                problems.push(tr!(
+                    "mcp.{name}: command/args/env_vars solo se admiten con type = \"stdio\"",
+                    "mcp.{name}: command/args/env_vars are only allowed with type = \"stdio\""
                 ));
             }
         }
@@ -888,25 +924,30 @@ fn check_mcp(server: &Mcp, problems: &mut Vec<String>) {
                 .as_deref()
                 .is_none_or(|c| c.trim().is_empty())
             {
-                problems.push(format!("mcp.{name}: falta command"));
+                problems.push(tr!(
+                    "mcp.{name}: falta command",
+                    "mcp.{name}: command is missing"
+                ));
             }
             if server.url.is_some() || server.bearer_env.is_some() {
-                problems.push(format!(
-                    "mcp.{name}: url/bearer_env solo se admiten con type = \"http\""
+                problems.push(tr!(
+                    "mcp.{name}: url/bearer_env solo se admiten con type = \"http\"",
+                    "mcp.{name}: url/bearer_env are only allowed with type = \"http\""
                 ));
             }
         }
     }
     for key in server.env.keys() {
         if looks_secret(key) {
-            problems.push(format!(
-                "mcp.{name}: «{key}» parece un secreto; usa env_vars para leerlo del entorno en vez de escribir su valor"
+            problems.push(tr!("mcp.{name}: «{key}» parece un secreto; usa env_vars para leerlo del entorno en vez de escribir su valor", "mcp.{name}: “{key}” looks like a secret; use env_vars to read it from the \
+             environment instead of writing its value"
             ));
         }
     }
     if server.kind == McpType::Stdio && !server.header_env.is_empty() {
-        problems.push(format!(
-            "mcp.{name}: header_env solo se admite con type = \"http\""
+        problems.push(tr!(
+            "mcp.{name}: header_env solo se admite con type = \"http\"",
+            "mcp.{name}: header_env is only allowed with type = \"http\""
         ));
     }
     let env_names = server
@@ -917,7 +958,10 @@ fn check_mcp(server: &Mcp, problems: &mut Vec<String>) {
         .chain(server.env.keys());
     for env in env_names {
         if !is_env_name(env) {
-            problems.push(format!("mcp.{name}: nombre de variable inválido: {env}"));
+            problems.push(tr!(
+                "mcp.{name}: nombre de variable inválido: {env}",
+                "mcp.{name}: invalid variable name: {env}"
+            ));
         }
     }
 }

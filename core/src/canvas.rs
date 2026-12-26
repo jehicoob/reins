@@ -4,6 +4,7 @@
 //! en lo que se aplica. Un archivo ausente o dañado equivale a «sin posiciones»: el
 //! lienzo usa entonces la disposición por filas.
 
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::PathBuf;
 
@@ -51,7 +52,10 @@ pub fn file(paths: &Paths, target: &str) -> Result<PathBuf> {
         return Ok(paths.corporate_dir().join("canvas.json"));
     }
     if !is_kebab_case(target) {
-        return Err(Error::Refused(format!("perfil no válido: «{target}»")));
+        return Err(Error::Refused(tr!(
+            "perfil no válido: «{target}»",
+            "invalid profile: “{target}”"
+        )));
     }
     Ok(paths.profiles_dir().join(target).join("canvas.json"))
 }
@@ -81,8 +85,12 @@ pub fn save(paths: &Paths, target: &str, canvas: &Canvas) -> Result<()> {
         version: VERSION,
         nodes: canvas.nodes.clone(),
     };
-    let text = serde_json::to_string_pretty(&doc)
-        .map_err(|e| Error::Refused(format!("no se pudo serializar el lienzo: {e}")))?;
+    let text = serde_json::to_string_pretty(&doc).map_err(|e| {
+        Error::Refused(tr!(
+            "no se pudo serializar el lienzo: {e}",
+            "could not serialize the canvas: {e}"
+        ))
+    })?;
     write_atomic(&path, text.as_bytes())
 }
 
@@ -97,8 +105,9 @@ pub fn clear(paths: &Paths, target: &str) -> Result<()> {
 /// Comprueba límites y formato antes de aceptar un lienzo.
 fn valid(canvas: &Canvas) -> Result<()> {
     if canvas.nodes.len() > MAX_NODES {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "demasiados nodos en el lienzo ({}; máximo {MAX_NODES})",
+            "too many nodes on the canvas ({}; maximum {MAX_NODES})",
             canvas.nodes.len()
         )));
     }
@@ -112,7 +121,10 @@ fn valid(canvas: &Canvas) -> Result<()> {
             .iter()
             .all(|v| v.is_finite() && v.abs() <= MAX_COORD);
         if !id_ok || !point_ok {
-            return Err(Error::Refused(format!("posición no válida para «{id}»")));
+            return Err(Error::Refused(tr!(
+                "posición no válida para «{id}»",
+                "invalid position for “{id}”"
+            )));
         }
     }
     Ok(())

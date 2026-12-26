@@ -142,6 +142,7 @@ impl Sandbox {
     fn cli(&self, args: &[&str], stdin: &str) -> Output {
         use std::io::Write;
         let mut child = Command::new(env!("CARGO_BIN_EXE_reins"))
+            .env("REINS_LANG", "es")
             .args(["--home", &self.paths.home.display().to_string()])
             .args(args)
             .env("PATH", &self.bin)

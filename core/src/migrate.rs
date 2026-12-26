@@ -6,6 +6,8 @@
 //! convierte cada perfil en una composición y mueve la política única a
 //! `corporate/<id>/`. Las carpetas externas no se modifican.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -64,19 +66,26 @@ pub fn ensure(paths: &Paths) -> Result<Option<MigrationReport>> {
     };
     move_library_skills(paths, &mut report);
     if let Err(err) = migrate_policy(paths, &mut report) {
-        report.failed.push(format!("política corporativa: {err}"));
+        report.failed.push(tr!(
+            "política corporativa: {err}",
+            "corporate policy: {err}"
+        ));
     }
     match profile::list(paths) {
         Ok(list) => {
             for summary in list {
                 if let Err(err) = migrate_profile(paths, &summary.id, &mut report) {
-                    report
-                        .failed
-                        .push(format!("perfil «{}»: {err}", summary.id));
+                    report.failed.push(tr!(
+                        "perfil «{}»: {err}",
+                        "profile “{}”: {err}",
+                        summary.id
+                    ));
                 }
             }
         }
-        Err(err) => report.failed.push(format!("perfiles: {err}")),
+        Err(err) => report
+            .failed
+            .push(tr!("perfiles: {err}", "profiles: {err}")),
     }
     write_marker(paths, &report)?;
     Ok(Some(report))
@@ -125,8 +134,9 @@ fn move_library_skills(paths: &Paths, report: &mut MigrationReport) {
         }
     }
     if moved > 0 {
-        report.done.push(format!(
-            "{moved} skill(s) de la biblioteca → catalog/skills"
+        report.done.push(tr!(
+            "{moved} skill(s) de la biblioteca → catalog/skills",
+            "{moved} library skill(s) → catalog/skills"
         ));
     }
 }
@@ -147,7 +157,7 @@ fn migrate_policy(paths: &Paths, report: &mut MigrationReport) -> Result<()> {
         .as_ref()
         .and_then(|p| p.meta.as_ref())
         .map(|m| m.name.clone())
-        .unwrap_or_else(|| "Corporativo".into());
+        .unwrap_or_else(|| pick("Corporativo", "Corporate").into());
     let mut id = profile::slugify(&name);
     if id.is_empty() {
         id = "corporativo".into();
@@ -181,8 +191,9 @@ fn migrate_policy(paths: &Paths, report: &mut MigrationReport) -> Result<()> {
     let mut settings = Settings::load(paths)?;
     settings.active_corporate = Some(candidate.clone());
     settings.save(paths)?;
-    report.done.push(format!(
-        "política «{name}» → corporate/{candidate} (activa)"
+    report.done.push(tr!(
+        "política «{name}» → corporate/{candidate} (activa)",
+        "policy “{name}” → corporate/{candidate} (active)"
     ));
     Ok(())
 }
@@ -202,8 +213,10 @@ fn migrate_profile(paths: &Paths, id: &str, report: &mut MigrationReport) -> Res
     profile::parse_profile_text(paths, &composed, &file)?;
     write_atomic(&file.with_file_name("profile.v1.toml"), text.as_bytes())?;
     write_atomic(&file, composed.as_bytes())?;
-    report.done.push(format!(
-        "perfil «{id}» → composición (piezas en catalog/; el anterior, en profile.v1.toml)"
+    report.done.push(tr!(
+        "perfil «{id}» → composición (piezas en catalog/; el anterior, en profile.v1.toml)",
+        "profile “{id}” → composition (pieces in catalog/; the previous one, in \
+         profile.v1.toml)"
     ));
     Ok(())
 }

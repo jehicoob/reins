@@ -3,6 +3,8 @@
 //! Las reglas de decisión están en `docs/spec/04-validacion.md`. El plan nunca escribe;
 //! `apply` lo vuelve a calcular y ejecuta sus acciones.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -197,14 +199,23 @@ fn intact_whole(entry: &Entry) -> bool {
 /// un enlace adoptado de otra herramienta (spec 21).
 fn replaced_reason(path: &Path) -> String {
     if !is_symlink(path) {
-        return "sustituye el archivo registrado como propio".to_string();
+        return pick(
+            "sustituye el archivo registrado como propio",
+            "replaces the file registered as its own",
+        )
+        .to_string();
     }
     match std::fs::read_link(path) {
-        Ok(dest) => format!(
+        Ok(dest) => tr!(
             "sustituye el enlace registrado como propio (→ {})",
+            "replaces the link registered as its own (→ {})",
             dest.display()
         ),
-        Err(_) => "sustituye el enlace registrado como propio".to_string(),
+        Err(_) => pick(
+            "sustituye el enlace registrado como propio",
+            "replaces the link registered as its own",
+        )
+        .to_string(),
     }
 }
 
@@ -234,9 +245,13 @@ fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -
         }
         Current::Absent => (OpKind::Create, None, owned.and_then(|e| e.previous.clone())),
         Current::Value(value, _) if value == desired => {
-            let reason = owned
-                .is_none()
-                .then(|| "ya existe con el mismo contenido; no se toma como propio".to_string());
+            let reason = owned.is_none().then(|| {
+                pick(
+                    "ya existe con el mismo contenido; no se toma como propio",
+                    "it already exists with the same content; it is not taken as its own",
+                )
+                .to_string()
+            });
             (OpKind::Unchanged, reason, None)
         }
         Current::Value(value, parsed) => match owned {
@@ -248,13 +263,25 @@ fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -
                 current_sha256 = Some(sha256_hex(value.as_bytes()));
                 (
                     OpKind::Conflict,
-                    Some("modificado fuera de Reins (deriva)".to_string()),
+                    Some(
+                        pick(
+                            "modificado fuera de Reins (deriva)",
+                            "changed outside Reins (drift)",
+                        )
+                        .to_string(),
+                    ),
                     None,
                 )
             }
             None if target.takeover => (
                 OpKind::Update,
-                Some("reemplaza un valor existente; se guarda para restaurarlo".to_string()),
+                Some(
+                    pick(
+                        "reemplaza un valor existente; se guarda para restaurarlo",
+                        "replaces an existing value; it is saved to restore it later",
+                    )
+                    .to_string(),
+                ),
                 parsed,
             ),
             None => {
@@ -274,7 +301,13 @@ fn plan_target(target: Target, id: String, state: &State, replaces_link: bool) -
                 });
                 (
                     OpKind::Conflict,
-                    Some("ya existe y no lo gestiona Reins".to_string()),
+                    Some(
+                        pick(
+                            "ya existe y no lo gestiona Reins",
+                            "it already exists and Reins does not manage it",
+                        )
+                        .to_string(),
+                    ),
                     None,
                 )
             }
@@ -314,16 +347,24 @@ fn plan_removal(id: &str, entry: &Entry) -> Result<Op> {
     let (op, reason, action) = match current {
         Current::Absent => (
             OpKind::Remove,
-            Some("ya no existe; se deja de registrar".to_string()),
+            Some(
+                pick(
+                    "ya no existe; se deja de registrar",
+                    "it no longer exists; it stops being registered",
+                )
+                .to_string(),
+            ),
             Action::Remove {
                 entry: entry.clone(),
             },
         ),
         Current::Value(value, _) if sha256_hex(value.as_bytes()) == entry.hash => {
-            let reason = entry
-                .previous
-                .as_ref()
-                .map(|p| format!("se restaura el valor anterior: {p}"));
+            let reason = entry.previous.as_ref().map(|p| {
+                tr!(
+                    "se restaura el valor anterior: {p}",
+                    "the previous value is restored: {p}"
+                )
+            });
             (
                 OpKind::Remove,
                 reason,
@@ -334,7 +375,13 @@ fn plan_removal(id: &str, entry: &Entry) -> Result<Op> {
         }
         Current::Value(..) | Current::Foreign(_) => (
             OpKind::Conflict,
-            Some("modificado fuera de Reins; no se elimina".to_string()),
+            Some(
+                pick(
+                    "modificado fuera de Reins; no se elimina",
+                    "changed outside Reins; it is not removed",
+                )
+                .to_string(),
+            ),
             Action::Nothing,
         ),
     };
@@ -368,7 +415,11 @@ pub(crate) fn read_current(
         TargetKind::File => {
             if is_symlink(path) {
                 return Ok(Current::Foreign(
-                    "es un enlace simbólico; pertenece a otro gestor".into(),
+                    pick(
+                        "es un enlace simbólico; pertenece a otro gestor",
+                        "it is a symbolic link; it belongs to another manager",
+                    )
+                    .into(),
                 ));
             }
             Ok(match read_optional(path)? {
@@ -383,7 +434,11 @@ pub(crate) fn read_current(
                 Ok(Current::Value(link_text(&target), None))
             } else if path.exists() {
                 Ok(Current::Foreign(
-                    "existe y no es un enlace simbólico".into(),
+                    pick(
+                        "existe y no es un enlace simbólico",
+                        "it exists and is not a symbolic link",
+                    )
+                    .into(),
                 ))
             } else {
                 Ok(Current::Absent)
@@ -392,7 +447,7 @@ pub(crate) fn read_current(
         TargetKind::Block => {
             if is_symlink(path) {
                 return Ok(Current::Foreign(
-                    "es un enlace simbólico; el archivo de instrucciones pertenece a otro gestor"
+                    pick("es un enlace simbólico; el archivo de instrucciones pertenece a otro gestor", "it is a symbolic link; the instructions file belongs to another manager")
                         .into(),
                 ));
             }

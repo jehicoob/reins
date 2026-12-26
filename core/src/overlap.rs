@@ -7,6 +7,8 @@
 //!
 //! Quitar del perfil retira la referencia, nunca la pieza del catálogo.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -139,13 +141,18 @@ pub fn check(
 pub fn remove_from_profile(paths: &Paths, id: &str, kind: PieceKind, name: &str) -> Result<()> {
     if id == profile::POLICY_TARGET {
         return Err(Error::Refused(
-            "solo se quitan duplicados de un perfil personal".into(),
+            pick(
+                "solo se quitan duplicados de un perfil personal",
+                "duplicates are only removed from a personal profile",
+            )
+            .into(),
         ));
     }
     let text = profile::load_text(paths, id)?;
     let mut comp = composition(&text).ok_or_else(|| {
-        Error::Refused(format!(
-            "el perfil «{id}» aún no está en el formato de composición"
+        Error::Refused(tr!(
+            "el perfil «{id}» aún no está en el formato de composición",
+            "the profile “{id}” is not in the composition format yet"
         ))
     })?;
     let keep = |list: &mut Vec<PieceRef>| list.retain(|p| p.name() != name);
@@ -312,7 +319,7 @@ fn dependents(comp: &Composition, kind: PieceKind, name: &str) -> Vec<String> {
         PieceKind::Agent => {
             for (agent, usage) in &comp.agents {
                 if usage.delegates.iter().flatten().any(|d| d == name) {
-                    out.push(format!("«{agent}» delega en él"));
+                    out.push(tr!("«{agent}» delega en él", "“{agent}” delegates to it"));
                 }
             }
             if let Some(usage) = comp.agents.get(name) {
@@ -327,7 +334,13 @@ fn dependents(comp: &Composition, kind: PieceKind, name: &str) -> Vec<String> {
                     out.push(format!("tiene conectado: {}", connected.join(", ")));
                 }
                 if usage.delegates.as_ref().is_some_and(|d| !d.is_empty()) {
-                    out.push("delega en otros subagentes".into());
+                    out.push(
+                        pick(
+                            "delega en otros subagentes",
+                            "it delegates to other subagents",
+                        )
+                        .into(),
+                    );
                 }
             }
         }
@@ -339,7 +352,7 @@ fn dependents(comp: &Composition, kind: PieceKind, name: &str) -> Vec<String> {
                     _ => &usage.hooks,
                 };
                 if list.iter().any(|p| p.name() == name) {
-                    out.push(format!("conectado a «{agent}»"));
+                    out.push(tr!("conectado a «{agent}»", "connected to “{agent}”"));
                 }
             }
         }

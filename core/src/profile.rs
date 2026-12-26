@@ -4,6 +4,8 @@
 //! `settings.toml`, actúa como capa personal. La política corporativa vive en
 //! `corporate/policy.toml`. Ver `docs/spec/07-perfiles.md`.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -102,8 +104,12 @@ fn display_name(layer: &Layer, id: &str) -> String {
 /// Devuelve error si no existe o no es válido.
 pub fn load(paths: &Paths, id: &str) -> Result<Layer> {
     let path = profile_file(paths, id);
-    let text = read_optional(&path)?
-        .ok_or_else(|| Error::Refused(format!("no existe el perfil «{id}»")))?;
+    let text = read_optional(&path)?.ok_or_else(|| {
+        Error::Refused(tr!(
+            "no existe el perfil «{id}»",
+            "the profile “{id}” does not exist"
+        ))
+    })?;
     let mut layer = parse_profile_text(paths, &text, &path)?;
     // La descripción de un agente con archivo nativo es la de ese archivo (spec 02).
     crate::subagent::use_native_descriptions(&mut layer.agents);
@@ -116,7 +122,12 @@ pub fn load(paths: &Paths, id: &str) -> Result<Layer> {
 /// Devuelve error si no existe.
 pub fn load_text(paths: &Paths, id: &str) -> Result<String> {
     let path = profile_file(paths, id);
-    read_optional(&path)?.ok_or_else(|| Error::Refused(format!("no existe el perfil «{id}»")))
+    read_optional(&path)?.ok_or_else(|| {
+        Error::Refused(tr!(
+            "no existe el perfil «{id}»",
+            "the profile “{id}” does not exist"
+        ))
+    })
 }
 
 /// Catálogo personal de piezas.
@@ -202,7 +213,10 @@ pub fn profile_composition(paths: &Paths, layer: &Layer, existing: Option<&str>)
 pub fn save(paths: &Paths, id: &str, profile: &Layer) -> Result<()> {
     let path = profile_file(paths, id);
     if !path.is_file() {
-        return Err(Error::Refused(format!("no existe el perfil «{id}»")));
+        return Err(Error::Refused(tr!(
+            "no existe el perfil «{id}»",
+            "the profile “{id}” does not exist"
+        )));
     }
     let existing = read_optional(&path)?;
     let text = profile_composition(paths, profile, existing.as_deref())?;
@@ -217,7 +231,10 @@ pub fn save(paths: &Paths, id: &str, profile: &Layer) -> Result<()> {
 pub fn save_text(paths: &Paths, id: &str, text: &str) -> Result<()> {
     let path = profile_file(paths, id);
     let Some(saved) = read_optional(&path)? else {
-        return Err(Error::Refused(format!("no existe el perfil «{id}»")));
+        return Err(Error::Refused(tr!(
+            "no existe el perfil «{id}»",
+            "the profile “{id}” does not exist"
+        )));
     };
     reject_mark(Some(&saved), text)?;
     if !compose::is_composition(text) {
@@ -232,7 +249,7 @@ pub fn save_text(paths: &Paths, id: &str, text: &str) -> Result<()> {
 /// del valor.
 fn reject_mark(saved: Option<&str>, text: &str) -> Result<()> {
     match crate::redact::mark_problem(saved, text) {
-        Some(why) => Err(Error::Refused(format!("el texto {why}"))),
+        Some(why) => Err(Error::Refused(tr!("el texto {why}", "the text {why}"))),
         None => Ok(()),
     }
 }
@@ -244,7 +261,9 @@ fn reject_mark(saved: Option<&str>, text: &str) -> Result<()> {
 pub fn create(paths: &Paths, name: &str, copy_of: Option<&str>) -> Result<String> {
     let name = name.trim();
     if name.is_empty() {
-        return Err(Error::Refused("el perfil necesita un nombre".into()));
+        return Err(Error::Refused(
+            pick("el perfil necesita un nombre", "the profile needs a name").into(),
+        ));
     }
     let mut profile = match copy_of {
         Some(source) => load(paths, source)?,
@@ -300,11 +319,18 @@ pub fn create_from_text(paths: &Paths, text: &str, meta: Option<Meta>) -> Result
 pub fn delete(paths: &Paths, id: &str) -> Result<()> {
     if Settings::load(paths)?.active_profile.as_deref() == Some(id) {
         return Err(Error::Refused(
-            "no se puede eliminar el perfil activo; activa otro antes".into(),
+            pick(
+                "no se puede eliminar el perfil activo; activa otro antes",
+                "the active profile cannot be deleted; activate another one first",
+            )
+            .into(),
         ));
     }
     if !profile_file(paths, id).is_file() {
-        return Err(Error::Refused(format!("no existe el perfil «{id}»")));
+        return Err(Error::Refused(tr!(
+            "no existe el perfil «{id}»",
+            "the profile “{id}” does not exist"
+        )));
     }
     remove_dir_if_exists(&paths.profiles_dir().join(id))
 }
@@ -360,7 +386,7 @@ pub fn save_policy(paths: &Paths, policy: &Layer) -> Result<()> {
     ensure_corporate(paths, policy.meta.as_ref().map(|m| m.name.as_str()))?;
     let existing = read_optional(&paths.corporate_policy())?
         .filter(|t| compose::is_composition(t))
-        .and_then(|t| compose::parse(&t, Path::new("<política>")).ok());
+        .and_then(|t| compose::parse(&t, Path::new(pick("<política>", "<policy>"))).ok());
     let comp = compose::decompose(
         policy,
         &corporate_catalog(paths),
@@ -448,14 +474,19 @@ pub fn migrate_legacy(paths: &Paths) -> Result<Vec<String>> {
         if profile.meta.is_none() {
             profile.meta = Some(Meta {
                 name: "Personal".into(),
-                description: Some("Migrado desde personal.toml".into()),
+                description: Some(
+                    pick("Migrado desde personal.toml", "Migrated from personal.toml").into(),
+                ),
                 version: None,
             });
         }
         let id = create_from_layer(paths, &profile)?;
         activate(paths, Some(&id))?;
         rename_migrated(&legacy_personal)?;
-        done.push(format!("personal.toml → perfil «{id}» (activo)"));
+        done.push(tr!(
+            "personal.toml → perfil «{id}» (activo)",
+            "personal.toml → profile “{id}” (active)"
+        ));
     }
     let legacy_corporate = paths.corporate_layer();
     if legacy_corporate.is_file() && !paths.corporate_policy().is_file() {

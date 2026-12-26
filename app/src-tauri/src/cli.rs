@@ -13,6 +13,8 @@
 //!
 //! Nada se hace sin pulsar el botón, y nunca se sustituye un `reins` que no haya puesto Reins.
 
+use reins_core::i18n::{Text, pick};
+use reins_core::tr;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -154,12 +156,16 @@ fn existing(layout: &LinkLayout) -> Existing {
 fn conflict_text(layout: &LinkLayout, found: &Existing) -> Option<String> {
     let link = layout.link.display();
     match found {
-        Existing::OtherLink(to) => Some(format!(
+        Existing::OtherLink(to) => Some(tr!(
             "Ya hay un {link} que apunta a {}. Reins no lo sustituye: quítalo o cámbialo a mano.",
+            "There is already a {link} pointing to {}. Reins does not replace it: remove \
+             it or change it yourself.",
             to.display()
         )),
-        Existing::NotALink => Some(format!(
-            "Ya hay un archivo {link} que no es de Reins. Reins no lo sustituye: quítalo a mano."
+        Existing::NotALink => Some(tr!(
+            "Ya hay un archivo {link} que no es de Reins. Reins no lo sustituye: quítalo a mano.",
+            "There is already a {link} file that is not from Reins. Reins does not replace \
+             it: remove it yourself."
         )),
         _ => None,
     }
@@ -173,9 +179,11 @@ pub fn link_status(layout: &LinkLayout, path_var: Option<&OsString>) -> CliStatu
     let dir = layout.link.parent().unwrap_or(Path::new(""));
     let on_path = dir_on_path(dir, path_var);
     let note = (installed && !on_path).then(|| {
-        format!(
+        tr!(
             "{} no está en tu PATH: añade «export PATH=\"$HOME/.local/bin:$PATH\"» al archivo de \
              inicio de tu shell y abre una terminal nueva.",
+            "{} is not in your PATH: add “export PATH=\"$HOME/.local/bin:$PATH\"” to your \
+             shell's startup file and open a new terminal.",
             dir.display()
         )
     });
@@ -194,9 +202,11 @@ pub fn link_status(layout: &LinkLayout, path_var: Option<&OsString>) -> CliStatu
 /// Mensaje cuando esta copia de la app no trae el CLI (por ejemplo, una compilación local sin
 /// el binario de `bundle.externalBin`).
 fn not_bundled(binary: &Path) -> String {
-    format!(
+    tr!(
         "Esta copia de Reins no incluye el comando `reins` (falta {}). Las versiones publicadas \
          lo traen dentro de la app.",
+        "This copy of Reins does not include the `reins` command ({} is missing). \
+         Published versions include it inside the app.",
         binary.display()
     )
 }
@@ -210,16 +220,22 @@ pub fn refresh_copy(layout: &LinkLayout) -> Result<bool, String> {
     let Some(from) = &layout.copy_from else {
         return Ok(false);
     };
-    let fresh =
-        std::fs::read(from).map_err(|e| format!("no se pudo leer {}: {e}", from.display()))?;
+    let fresh = std::fs::read(from).map_err(|e| {
+        tr!(
+            "no se pudo leer {}: {e}",
+            "could not read {}: {e}",
+            from.display()
+        )
+    })?;
     if std::fs::read(&layout.target).is_ok_and(|current| current == fresh) {
         return Ok(false);
     }
     reins_core::fsutil::write_atomic(&layout.target, &fresh).map_err(|e| e.to_string())?;
     std::fs::set_permissions(&layout.target, std::fs::Permissions::from_mode(0o755)).map_err(
         |e| {
-            format!(
+            tr!(
                 "no se pudo hacer ejecutable {}: {e}",
+                "could not make {} executable: {e}",
                 layout.target.display()
             )
         },
@@ -244,7 +260,13 @@ pub fn install_link(layout: &LinkLayout) -> Result<(), String> {
     }
     refresh_copy(layout)?;
     let dir = layout.link.parent().unwrap_or(Path::new(""));
-    std::fs::create_dir_all(dir).map_err(|e| format!("no se pudo crear {}: {e}", dir.display()))?;
+    std::fs::create_dir_all(dir).map_err(|e| {
+        tr!(
+            "no se pudo crear {}: {e}",
+            "could not create {}: {e}",
+            dir.display()
+        )
+    })?;
     match found {
         Existing::Ours => Ok(()),
         Existing::Broken(_) => {
@@ -254,10 +276,21 @@ pub fn install_link(layout: &LinkLayout) -> Result<(), String> {
             let _ = std::fs::remove_file(&temp);
             std::os::unix::fs::symlink(&layout.target, &temp)
                 .and_then(|()| std::fs::rename(&temp, &layout.link))
-                .map_err(|e| format!("no se pudo crear {}: {e}", layout.link.display()))
+                .map_err(|e| {
+                    tr!(
+                        "no se pudo crear {}: {e}",
+                        "could not create {}: {e}",
+                        layout.link.display()
+                    )
+                })
         }
-        _ => std::os::unix::fs::symlink(&layout.target, &layout.link)
-            .map_err(|e| format!("no se pudo crear {}: {e}", layout.link.display())),
+        _ => std::os::unix::fs::symlink(&layout.target, &layout.link).map_err(|e| {
+            tr!(
+                "no se pudo crear {}: {e}",
+                "could not create {}: {e}",
+                layout.link.display()
+            )
+        }),
     }
 }
 
@@ -269,15 +302,28 @@ pub fn install_link(layout: &LinkLayout) -> Result<(), String> {
 pub fn uninstall_link(layout: &LinkLayout) -> Result<(), String> {
     let found = existing(layout);
     if let Some(conflict) = conflict_text(layout, &found) {
-        return Err(conflict.replace("no lo sustituye", "no lo quita"));
+        return Err(conflict.replace(
+            pick("no lo sustituye", "does not replace it"),
+            pick("no lo quita", "does not remove it"),
+        ));
     }
     if matches!(found, Existing::Ours | Existing::Broken(_)) {
-        std::fs::remove_file(&layout.link)
-            .map_err(|e| format!("no se pudo quitar {}: {e}", layout.link.display()))?;
+        std::fs::remove_file(&layout.link).map_err(|e| {
+            tr!(
+                "no se pudo quitar {}: {e}",
+                "could not remove {}: {e}",
+                layout.link.display()
+            )
+        })?;
     }
     if layout.copy_from.is_some() && layout.target.is_file() {
-        std::fs::remove_file(&layout.target)
-            .map_err(|e| format!("no se pudo quitar {}: {e}", layout.target.display()))?;
+        std::fs::remove_file(&layout.target).map_err(|e| {
+            tr!(
+                "no se pudo quitar {}: {e}",
+                "could not remove {}: {e}",
+                layout.target.display()
+            )
+        })?;
     }
     Ok(())
 }
@@ -351,7 +397,11 @@ $k.SetValue('Path', $env:REINS_USER_PATH, [Microsoft.Win32.RegistryValueKind]::E
 
 /// Aviso tras añadir la carpeta al `PATH` del usuario.
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
-const NEW_TERMINAL: &str = "Abre una terminal nueva para usar reins: las que ya estaban abiertas conservan el PATH anterior.";
+const NEW_TERMINAL: Text = Text::new(
+    "Abre una terminal nueva para usar reins: las que ya estaban abiertas conservan el PATH anterior.",
+    "Open a new terminal to use reins: the ones already open keep the previous \
+     PATH.",
+);
 
 /// Estado del comando en Windows a partir del `PATH` del usuario (`user_path`).
 #[cfg_attr(not(any(windows, test)), allow(dead_code))]
@@ -366,7 +416,7 @@ pub fn windows_status(exe: &Path, user_path: &str) -> CliStatus {
         location: dir,
         method: Method::UserPath,
         on_path: installed,
-        note: installed.then(|| NEW_TERMINAL.to_string()),
+        note: installed.then(|| NEW_TERMINAL.get().to_string()),
         conflict: None,
     }
 }
@@ -384,12 +434,16 @@ fn powershell(script: &str, user_path: Option<&str>) -> Result<String, String> {
     if let Some(value) = user_path {
         command.env("REINS_USER_PATH", value);
     }
-    let output = command
-        .output()
-        .map_err(|e| format!("no se pudo ejecutar PowerShell: {e}"))?;
+    let output = command.output().map_err(|e| {
+        tr!(
+            "no se pudo ejecutar PowerShell: {e}",
+            "could not run PowerShell: {e}"
+        )
+    })?;
     if !output.status.success() {
-        return Err(format!(
+        return Err(tr!(
             "PowerShell no pudo cambiar el PATH del usuario: {}",
+            "PowerShell could not change the user's PATH: {}",
             String::from_utf8_lossy(&output.stderr).trim()
         ));
     }
@@ -406,7 +460,12 @@ fn read_user_path() -> Result<String, String> {
 
 /// Ejecutable de la app en curso.
 fn current_exe() -> Result<PathBuf, String> {
-    std::env::current_exe().map_err(|e| format!("no se pudo localizar la aplicación: {e}"))
+    std::env::current_exe().map_err(|e| {
+        tr!(
+            "no se pudo localizar la aplicación: {e}",
+            "could not locate the application: {e}"
+        )
+    })
 }
 
 /// Rutas de la instalación con enlace para la app en curso.
@@ -502,7 +561,13 @@ pub fn refresh_on_start(home: &Path) {
     if existing(&layout) == Existing::Ours
         && let Err(err) = refresh_copy(&layout)
     {
-        eprintln!("aviso: no se pudo renovar el comando reins: {err}");
+        eprintln!(
+            "{}",
+            tr!(
+                "aviso: no se pudo renovar el comando reins: {err}",
+                "warning: could not refresh the reins command: {err}"
+            )
+        );
     }
 }
 
@@ -574,7 +639,7 @@ mod tests {
         assert!(status.installed && status.on_path);
         assert_eq!(status.method, Method::UserPath);
         assert_eq!(status.location, dir.path());
-        assert_eq!(status.note.as_deref(), Some(NEW_TERMINAL));
+        assert_eq!(status.note.as_deref(), Some(NEW_TERMINAL.get()));
         assert!(!status.bundled);
 
         std::fs::write(bundled_binary(&exe), b"bin").unwrap();

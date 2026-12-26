@@ -4,6 +4,8 @@
 //! Nunca escribe ni sigue enlaces simbólicos fuera de la raíz. Ver
 //! `docs/spec/13-explorador-y-subagentes.md`.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
@@ -168,8 +170,9 @@ pub fn preview(root: &Path, relative: &str) -> Result<Preview> {
     };
     let meta = std::fs::symlink_metadata(&file).map_err(|e| Error::io(&file, e))?;
     if !meta.is_file() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "{} no es un archivo normal",
+            "{} is not a regular file",
             file.display()
         )));
     }
@@ -201,7 +204,7 @@ pub fn preview(root: &Path, relative: &str) -> Result<Preview> {
                 .map(|(key, value)| FrontField {
                     key: key.clone(),
                     value: match value {
-                        Value::Nested => "(estructura anidada)".into(),
+                        Value::Nested => pick("(estructura anidada)", "(nested structure)").into(),
                         other => other.display(),
                     },
                 })
@@ -250,7 +253,11 @@ pub fn script_in_command(command: &str, home: &Path) -> Option<PathBuf> {
 /// Devuelve error si la ruta no existe o no se puede lanzar el explorador.
 pub fn reveal(path: &Path) -> Result<()> {
     if !path.exists() {
-        return Err(Error::Refused(format!("{} no existe", path.display())));
+        return Err(Error::Refused(tr!(
+            "{} no existe",
+            "{} does not exist",
+            path.display()
+        )));
     }
     reveal_command(path)
         .spawn()
@@ -264,8 +271,9 @@ pub fn reveal(path: &Path) -> Result<()> {
 /// Se niega si no es una de ellas; devuelve error si el sistema no puede abrirla.
 pub fn open_docs(url: &str) -> Result<()> {
     if !crate::problems::is_official_doc(url) {
-        return Err(Error::Refused(format!(
-            "«{url}» no es documentación que Reins pueda abrir"
+        return Err(Error::Refused(tr!(
+            "«{url}» no es documentación que Reins pueda abrir",
+            "“{url}” is not documentation Reins can open"
         )));
     }
     let program = if cfg!(target_os = "macos") {

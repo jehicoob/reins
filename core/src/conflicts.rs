@@ -7,6 +7,8 @@
 //! evidencia y sugiere cómo resolverlo. Los conflictos semánticos (instrucciones que se
 //! contradicen) los analiza el asistente.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::BTreeSet;
 use std::path::Path;
 
@@ -90,7 +92,7 @@ fn clients(providers: &[Provider]) -> String {
         .iter()
         .map(|p| client_name(*p))
         .collect::<Vec<_>>()
-        .join(" y ")
+        .join(pick(" y ", " and "))
 }
 
 // ---------------------------------------------------------------- solapamiento
@@ -228,19 +230,27 @@ fn overlaps(effective: &Effective, providers: &[Provider], out: &mut Vec<Conflic
             let (na, nb) = (short(&a.id), short(&b.id));
             let words = shared
                 .iter()
-                .map(|w| format!("«{w}»"))
+                .map(|w| tr!("«{w}»", "“{w}”"))
                 .collect::<Vec<_>>()
                 .join(", ");
             out.push(Conflict {
                 kind: Kind::Overlap,
                 subjects: vec![a.id.clone(), b.id.clone()],
                 providers: on,
-                message: format!("{na} y {nb} se solapan: sus descripciones comparten {words}."),
-                hint: format!(
-                    "Acota la descripción de una de las dos para que diga qué hace y qué no \
-                     (por ejemplo, que {nb} no cubre lo que hace {na})."
+                message: tr!(
+                    "{na} y {nb} se solapan: sus descripciones comparten {words}.",
+                    "{na} and {nb} overlap: their descriptions share {words}."
                 ),
-                detail: vec![format!("palabras compartidas: {words}")],
+                hint: tr!(
+                    "Acota la descripción de una de las dos para que diga qué hace y qué no \
+                     (por ejemplo, que {nb} no cubre lo que hace {na}).",
+                    "Narrow the description of one of them so it says what it does and what it \
+                     does not (for example, that {nb} does not cover what {na} does)."
+                ),
+                detail: vec![tr!(
+                    "palabras compartidas: {words}",
+                    "shared words: {words}"
+                )],
             });
         }
     }
@@ -378,7 +388,7 @@ fn hook_events(
                 }
                 let label = |h: &SeenHook| {
                     if h.id.starts_with("foreign-") {
-                        "un hook ajeno a Reins".to_string()
+                        pick("un hook ajeno a Reins", "a hook from outside Reins").to_string()
                     } else {
                         short(&h.id).to_string()
                     }
@@ -392,16 +402,21 @@ fn hook_events(
                     kind: Kind::HookEvent,
                     subjects: vec![a.id.clone(), b.id.clone()],
                     providers: vec![provider],
-                    message: format!(
+                    message: tr!(
                         "{} y {} se ejecutan a la vez en {} ({}, {filter}).",
+                        "{} and {} run at the same time in {} ({}, {filter}).",
                         label(a),
                         label(b),
                         client_name(provider),
                         a.event
                     ),
-                    hint: "Deja uno de los dos, o limita uno a otro cliente con «providers» o \
-                           con un filtro distinto."
-                        .into(),
+                    hint: pick(
+                        "Deja uno de los dos, o limita uno a otro cliente con «providers» o \
+                           con un filtro distinto.",
+                        "Keep only one, or limit one to another client with “providers” or with a \
+                         different filter.",
+                    )
+                    .into(),
                     detail: vec![
                         format!("{}: {}", label(a), a.command),
                         format!("{}: {}", label(b), b.command),
@@ -443,14 +458,15 @@ fn mcp_duplicates(effective: &Effective, providers: &[Provider], out: &mut Vec<C
                 kind: Kind::McpDuplicate,
                 subjects: vec![format!("mcp:{}", a.name), format!("mcp:{}", b.name)],
                 providers: on.clone(),
-                message: format!(
+                message: tr!(
                     "{} y {} apuntan al mismo servidor en {}: sus herramientas se duplican.",
+                    "{} and {} point to the same server in {}: their tools are duplicated.",
                     a.name,
                     b.name,
                     clients(&on)
                 ),
-                hint: "Deja solo uno de los dos.".into(),
-                detail: vec![format!("destino: {ta}")],
+                hint: pick("Deja solo uno de los dos.", "Keep only one of them.").into(),
+                detail: vec![tr!("destino: {ta}", "target: {ta}")],
             });
         }
     }
@@ -474,11 +490,16 @@ fn delegation_targets(effective: &Effective, providers: &[Provider], out: &mut V
             kind: Kind::DelegationTarget,
             subjects: vec!["main".into()],
             providers: vec![provider],
-            message: format!(
+            message: tr!(
                 "La delegación está activada en {}, pero no hay subagentes para ese cliente.",
+                "Delegation is on in {}, but there are no subagents for that client.",
                 client_name(provider)
             ),
-            hint: "Añade un subagente para ese cliente o desactiva la delegación.".into(),
+            hint: pick(
+                "Añade un subagente para ese cliente o desactiva la delegación.",
+                "Add a subagent for that client or turn off delegation.",
+            )
+            .into(),
             detail: Vec::new(),
         });
     }
@@ -499,12 +520,13 @@ fn name_clashes(effective: &Effective, providers: &[Provider], out: &mut Vec<Con
                     format!("skill:{}", skill.value.name),
                 ],
                 providers: on.clone(),
-                message: format!(
+                message: tr!(
                     "{} es a la vez subagente y skill en {}: el agente puede confundirlos.",
+                    "{} is both a subagent and a skill in {}: the agent may confuse them.",
                     agent.value.name,
                     clients(&on)
                 ),
-                hint: "Renombra uno de los dos.".into(),
+                hint: pick("Renombra uno de los dos.", "Rename one of them.").into(),
                 detail: Vec::new(),
             });
         }

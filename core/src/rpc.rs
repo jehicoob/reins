@@ -35,6 +35,8 @@
 //! Un argumento opcional ausente o `null` equivale a `None`, como en Tauri. Nada se ejecuta
 //! hasta que todos los argumentos son válidos.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::io::{BufReader, ErrorKind, Read, Write};
 use std::path::PathBuf;
 
@@ -118,6 +120,8 @@ pub const COMMANDS: &[&str] = &[
     "reviewer_choice",
     "get_security",
     "set_security",
+    "get_language",
+    "set_language",
     "propose_profile",
     "chat_profile",
     "assistant_evidence",
@@ -206,13 +210,18 @@ pub fn is_cancellable(command: &str) -> bool {
 /// falla.
 pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> Result<Value> {
     if WINDOW_COMMANDS.contains(&command) {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "`{command}` es un comando de la ventana: lo resuelve la aplicación y no está \
-             disponible en este entorno"
+             disponible en este entorno",
+            "`{command}` is a window command: the application handles it and it is not \
+             available in this environment"
         )));
     }
     if !COMMANDS.contains(&command) {
-        return Err(Error::Refused(format!("comando desconocido: `{command}`")));
+        return Err(Error::Refused(tr!(
+            "comando desconocido: `{command}`",
+            "unknown command: `{command}`"
+        )));
     }
     let mut a = Args::new(command, args)?;
     match command {
@@ -481,7 +490,11 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
                 // Quien aplica tiene que haber visto antes esa misma versión.
                 if mode != Mode::Preview && commit.is_none() {
                     return Err(Error::Refused(
-                        "falta el commit que se enseñó en la vista previa".into(),
+                        pick(
+                            "falta el commit que se enseñó en la vista previa",
+                            "the commit shown in the preview is missing",
+                        )
+                        .into(),
                     ));
                 }
                 crate::update_skill(paths, scope, &name, mode, commit.as_deref(), cancel)
@@ -510,6 +523,11 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
                 let corporate = profile::load_policy(paths)?;
                 settings::update_security(paths, policy, corporate.as_ref())
             })
+        }
+        "get_language" => a.run(|| crate::i18n::choice(paths)),
+        "set_language" => {
+            let language = a.opt("language")?;
+            a.run(|| crate::i18n::choose(paths, language))
         }
         "propose_profile" => {
             let id: String = a.req("id")?;
@@ -657,8 +675,9 @@ pub fn dispatch(paths: &Paths, cancel: &Cancel, command: &str, args: Value) -> R
         }
 
         // `COMMANDS` y este `match` deben coincidir; una prueba lo comprueba.
-        other => Err(Error::Refused(format!(
-            "comando sin implementación en el despachador: `{other}`"
+        other => Err(Error::Refused(tr!(
+            "comando sin implementación en el despachador: `{other}`",
+            "command without an implementation in the dispatcher: `{other}`"
         ))),
     }
 }
@@ -716,8 +735,12 @@ fn read_request<R: Read>(reader: &mut R) -> std::result::Result<Request, String>
     let mut stream = serde_json::Deserializer::from_reader(reader).into_iter::<Request>();
     match stream.next() {
         Some(Ok(request)) => Ok(request),
-        Some(Err(err)) => Err(format!("petición ilegible: {err}")),
-        None => Err("petición ilegible: la entrada estándar está vacía".into()),
+        Some(Err(err)) => Err(tr!("petición ilegible: {err}", "unreadable request: {err}")),
+        None => Err(pick(
+            "petición ilegible: la entrada estándar está vacía",
+            "unreadable request: standard input is empty",
+        )
+        .into()),
     }
 }
 
@@ -751,8 +774,9 @@ impl<'c> Args<'c> {
             Value::Object(map) => map,
             Value::Null => Map::new(),
             other => {
-                return Err(Error::Refused(format!(
-                    "los argumentos de `{command}` deben ser un objeto JSON, no {other}"
+                return Err(Error::Refused(tr!(
+                    "los argumentos de `{command}` deben ser un objeto JSON, no {other}",
+                    "the arguments of `{command}` must be a JSON object, not {other}"
                 )));
             }
         };
@@ -762,8 +786,9 @@ impl<'c> Args<'c> {
     /// Argumento obligatorio `key`.
     fn req<T: DeserializeOwned>(&mut self, key: &str) -> Result<T> {
         let Some(value) = self.map.remove(key) else {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "falta el argumento `{key}` de `{}`",
+                "the argument `{key}` of `{}` is missing",
                 self.command
             )));
         };
@@ -781,8 +806,9 @@ impl<'c> Args<'c> {
     /// Convierte el valor de `key` a su tipo; el error nombra la clave.
     fn decode<T: DeserializeOwned>(&self, key: &str, value: Value) -> Result<T> {
         serde_json::from_value(value).map_err(|err| {
-            Error::Refused(format!(
+            Error::Refused(tr!(
                 "el argumento `{key}` de `{}` no es válido: {err}",
+                "the argument `{key}` of `{}` is not valid: {err}",
                 self.command
             ))
         })
@@ -791,15 +817,17 @@ impl<'c> Args<'c> {
     /// Comprueba que no sobra ningún argumento, ejecuta `work` y serializa su resultado.
     fn run<T: Serialize>(self, work: impl FnOnce() -> Result<T>) -> Result<Value> {
         if let Some(key) = self.map.keys().next() {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "argumento desconocido `{key}` en `{}`",
+                "unknown argument `{key}` in `{}`",
                 self.command
             )));
         }
         let value = work()?;
         serde_json::to_value(value).map_err(|err| {
-            Error::Refused(format!(
+            Error::Refused(tr!(
                 "no se pudo serializar la respuesta de `{}`: {err}",
+                "could not serialize the answer of `{}`: {err}",
                 self.command
             ))
         })
@@ -823,8 +851,15 @@ struct ProfileDetail {
 /// Perfil (o la política, con `@policy`) con su texto y su ruta.
 fn get_profile(paths: &Paths, id: String) -> Result<ProfileDetail> {
     if is_policy(&id) {
-        let layer = profile::load_policy(paths)?
-            .ok_or_else(|| Error::Refused("no hay política corporativa".into()))?;
+        let layer = profile::load_policy(paths)?.ok_or_else(|| {
+            Error::Refused(
+                pick(
+                    "no hay política corporativa",
+                    "there is no corporate policy",
+                )
+                .into(),
+            )
+        })?;
         return Ok(ProfileDetail {
             text: profile::load_policy_text(paths)?.unwrap_or_default(),
             path: paths.corporate_policy(),
@@ -843,7 +878,13 @@ fn get_profile(paths: &Paths, id: String) -> Result<ProfileDetail> {
 /// Crea una política corporativa vacía con ese nombre (si no existe ya).
 fn create_policy(paths: &Paths, name: &str) -> Result<()> {
     if profile::load_policy(paths)?.is_some() {
-        return Err(Error::Refused("ya existe una política corporativa".into()));
+        return Err(Error::Refused(
+            pick(
+                "ya existe una política corporativa",
+                "a corporate policy already exists",
+            )
+            .into(),
+        ));
     }
     let policy = Layer {
         schema: crate::layer::SCHEMA_VERSION,

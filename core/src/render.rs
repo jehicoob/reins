@@ -4,6 +4,8 @@
 //! nativos que el perfil referencia (subagentes e instrucciones); el módulo `plan` compara
 //! estos destinos con lo que hay en disco.
 
+use crate::i18n::{generated, pick};
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -111,7 +113,7 @@ pub fn render(
                     &["agents", "enabled"],
                     json!(enabled.value),
                     true,
-                    "delegación (agents.enabled)",
+                    pick("delegación (agents.enabled)", "delegation (agents.enabled)"),
                 )),
                 // Denegar la herramienta `Agent` quita a Claude Code la capacidad de lanzar
                 // cualquier subagente, incluidos los integrados. Se añade a la lista sin
@@ -126,7 +128,11 @@ pub fn render(
                     ],
                     desired: Desired::JsonItem(json!("Agent")),
                     takeover: false,
-                    label: "delegación desactivada (permissions.deny: Agent)".into(),
+                    label: pick(
+                        "delegación desactivada (permissions.deny: Agent)",
+                        "delegation turned off (permissions.deny: Agent)",
+                    )
+                    .into(),
                 }),
                 Provider::Claude => {}
             }
@@ -143,7 +149,11 @@ pub fn render(
                 key: vec!["enabledPlugins".into(), plugin],
                 desired: Desired::Json(json!(cross.value)),
                 takeover: true,
-                label: "delegación en Codex (plugin)".into(),
+                label: pick(
+                    "delegación en Codex (plugin)",
+                    "delegation to Codex (plugin)",
+                )
+                .into(),
             });
         }
 
@@ -176,7 +186,11 @@ pub fn render(
                     level: Level::Info,
                     provider: Some(provider),
                     subject: format!("mcp.{}", server.name),
-                    message: "desactivado: no se instala".into(),
+                    message: pick(
+                        "desactivado: no se instala",
+                        "turned off: it is not installed",
+                    )
+                    .into(),
                     cause: Cause::Invalid,
                 });
                 continue;
@@ -224,8 +238,9 @@ pub fn render(
                         level: Level::Warning,
                         provider: Some(provider),
                         subject: format!("hooks.{}", hook.name),
-                        message: format!(
+                        message: tr!(
                             "{} no admite el evento «{}»; no se instala",
+                            "{} does not support the event “{}”; it is not installed",
                             provider.id(),
                             hook.event
                         ),
@@ -247,7 +262,7 @@ pub fn render(
                 &["agents", "max_depth"],
                 json!(depth),
                 true,
-                "profundidad de delegación",
+                pick("profundidad de delegación", "delegation depth"),
             ));
         }
         if codex_hooks > 0 {
@@ -255,7 +270,8 @@ pub fn render(
                 level: Level::Info,
                 provider: Some(Provider::Codex),
                 subject: "hooks".into(),
-                message: "Codex pide revisar y confiar en los hooks que no son gestionados por la empresa antes de ejecutarlos".into(),
+                message: pick("Codex pide revisar y confiar en los hooks que no son gestionados por la empresa antes de ejecutarlos", "Codex asks you to review and trust hooks that are not managed by the company \
+                 before running them").into(),
                 cause: Cause::Invalid,
             });
         }
@@ -302,7 +318,7 @@ fn render_instructions(
                 key: Vec::new(),
                 desired: Desired::Block(content),
                 takeover: false,
-                label: "instrucciones".into(),
+                label: pick("instrucciones", "instructions").into(),
             });
         }
         return;
@@ -317,7 +333,7 @@ fn render_instructions(
                 level: Level::Error,
                 provider: Some(provider),
                 subject: "instructions_file".into(),
-                message: format!("no existe {}", file.value.display()),
+                message: tr!("no existe {}", "{} does not exist", file.value.display()),
                 cause: Cause::FileMissing,
             });
         }
@@ -348,9 +364,13 @@ fn render_instructions(
         desired,
         takeover: false,
         label: if files.len() > 1 {
-            "archivos de instrucciones combinados".into()
+            pick(
+                "archivos de instrucciones combinados",
+                "combined instructions files",
+            )
+            .into()
         } else {
-            "archivo de instrucciones".into()
+            pick("archivo de instrucciones", "instructions file").into()
         },
     });
     if let Some(content) = content {
@@ -359,11 +379,11 @@ fn render_instructions(
                 provider,
                 path: paths.claude_dir.join("rules").join("reins.md"),
                 key: Vec::new(),
-                desired: Desired::File(format!(
-                    "<!-- Gestionado por Reins: las ediciones manuales se detectan como deriva. -->\n{content}\n"
-                )),
+                desired: Desired::File(generated(|| {
+ tr!("<!-- Gestionado por Reins: las ediciones manuales se detectan como deriva. -->\n{content}\n", "<!-- Managed by Reins: manual edits are detected as drift. -->\n{content}\n")
+ })),
                 takeover: false,
-                label: "instrucciones adicionales".into(),
+                label: pick("instrucciones adicionales", "additional instructions").into(),
             },
             Provider::Codex => toml_target(
                 provider,
@@ -371,7 +391,7 @@ fn render_instructions(
                 &["developer_instructions"],
                 json!(content),
                 true,
-                "instrucciones adicionales",
+                pick("instrucciones adicionales", "additional instructions"),
             ),
         });
     }
@@ -394,13 +414,18 @@ fn combined_instructions(
     files: &[&crate::merge::Sourced<PathBuf>],
     provider: Provider,
 ) -> std::result::Result<String, String> {
-    let label = |origin: Origin| match origin {
-        Origin::Corporate => "política corporativa",
-        Origin::Personal => "perfil personal",
+    let label = |origin: Origin| {
+        generated(|| match origin {
+            Origin::Corporate => pick("política corporativa", "corporate policy"),
+            Origin::Personal => pick("perfil personal", "personal profile"),
+        })
     };
-    let mut out = String::from(
-        "<!-- Gestionado por Reins: combina los archivos base de la política y del perfil. -->\n",
-    );
+    let mut out = String::from(generated(|| {
+        pick(
+            "<!-- Gestionado por Reins: combina los archivos base de la política y del perfil. -->\n",
+            "<!-- Managed by Reins: combines the base files of the policy and the profile. -->\n",
+        )
+    }));
     for file in files {
         match provider {
             Provider::Claude => {
@@ -457,11 +482,11 @@ fn inline_instructions(effective: &Effective) -> Option<String> {
             .instructions
             .iter()
             .map(|block| {
-                let layer = match block.origin {
-                    Origin::Corporate => "corporativa",
-                    Origin::Personal => "personal",
-                };
-                format!("<!-- capa {layer} -->\n{}", block.value.trim())
+                let layer = generated(|| match block.origin {
+                    Origin::Corporate => pick("capa corporativa", "corporate layer"),
+                    Origin::Personal => pick("capa personal", "personal layer"),
+                });
+                format!("<!-- {layer} -->\n{}", block.value.trim())
             })
             .collect::<Vec<_>>()
             .join("\n\n"),
@@ -577,7 +602,7 @@ fn render_orchestrator(
                     key: vec!["model".into()],
                     desired: Desired::Json(json!(model)),
                     takeover: true,
-                    label: "modelo del orquestador".into(),
+                    label: pick("modelo del orquestador", "orchestrator model").into(),
                 });
             }
             match choice.effort {
@@ -587,7 +612,9 @@ fn render_orchestrator(
                     level: Level::Warning,
                     provider: Some(provider),
                     subject: "orchestrator.claude.effort".into(),
-                    message: "«máximo» no se admite en la configuración de Claude Code (effortLevel); se usa el que tenga el cliente. Elige «muy alto» o define CLAUDE_CODE_EFFORT_LEVEL=max".into(),
+                    message: pick("«máximo» no se admite en la configuración de Claude Code (effortLevel); se usa el que tenga el cliente. Elige «muy alto» o define CLAUDE_CODE_EFFORT_LEVEL=max", "“maximum” is not supported in Claude Code's configuration (effortLevel); the \
+                     client's own is used. Choose “very high” or define \
+                     CLAUDE_CODE_EFFORT_LEVEL=max").into(),
                     cause: Cause::Invalid,
                 }),
                 Some(effort) => targets.push(Target {
@@ -596,7 +623,7 @@ fn render_orchestrator(
                     key: vec!["effortLevel".into()],
                     desired: Desired::Json(json!(effort.as_str())),
                     takeover: true,
-                    label: "esfuerzo del orquestador".into(),
+                    label: pick("esfuerzo del orquestador", "orchestrator effort").into(),
                 }),
                 None => {}
             }
@@ -610,7 +637,7 @@ fn render_orchestrator(
                     &["model"],
                     json!(model),
                     true,
-                    "modelo del orquestador",
+                    pick("modelo del orquestador", "orchestrator model"),
                 ));
             }
             if let Some(effort) = choice.effort {
@@ -620,7 +647,7 @@ fn render_orchestrator(
                     &["model_reasoning_effort"],
                     json!(effort.as_str()),
                     true,
-                    "esfuerzo del orquestador",
+                    pick("esfuerzo del orquestador", "orchestrator effort"),
                 ));
             }
         }
@@ -641,19 +668,22 @@ fn render_privacy(
             privacy.disable_telemetry,
             "DISABLE_TELEMETRY",
             Some("analytics"),
-            "sin métricas de uso",
+            pick("sin métricas de uso", "no usage metrics"),
         ),
         (
             privacy.disable_reports,
             "DISABLE_ERROR_REPORTING",
             Some("feedback"),
-            "sin envío de errores ni comentarios",
+            pick(
+                "sin envío de errores ni comentarios",
+                "no error reports or feedback",
+            ),
         ),
         (
             privacy.disable_nonessential_traffic,
             "CLAUDE_CODE_DISABLE_NONESSENTIAL_TRAFFIC",
             None,
-            "sin tráfico no esencial",
+            pick("sin tráfico no esencial", "no nonessential traffic"),
         ),
     ];
     for (asked, variable, table, label) in settings {
@@ -745,7 +775,7 @@ fn agent_target(
         key: Vec::new(),
         desired: Desired::File(content),
         takeover: false,
-        label: format!("subagente {}", agent.name),
+        label: tr!("subagente {}", "subagent {}", agent.name),
     })
 }
 
@@ -937,7 +967,13 @@ fn compose_codex_agent(content: &str, agent: &Agent, effective: &Effective) -> S
 
 /// Lee un archivo nativo referenciado por el perfil.
 fn read_native(file: &Path) -> std::result::Result<String, String> {
-    std::fs::read_to_string(file).map_err(|e| format!("no se puede leer {}: {e}", file.display()))
+    std::fs::read_to_string(file).map_err(|e| {
+        tr!(
+            "no se puede leer {}: {e}",
+            "cannot read {}: {e}",
+            file.display()
+        )
+    })
 }
 
 /// Cadena entre comillas dobles con escapes JSON: válida en YAML y en TOML.
@@ -1009,7 +1045,12 @@ pub fn codex_agent_toml(
         }
     }
     let body = toml::to_string_pretty(&table).unwrap_or_default();
-    format!("# Gestionado por Reins: las ediciones manuales se detectan como deriva.\n{body}")
+    generated(|| {
+        tr!(
+            "# Gestionado por Reins: las ediciones manuales se detectan como deriva.\n{body}",
+            "# Managed by Reins: manual edits are detected as drift.\n{body}"
+        )
+    })
 }
 
 /// Entrada de servidor MCP en el formato de cada provider.
@@ -1125,7 +1166,7 @@ pub fn mcp_preview(server: &Mcp) -> BTreeMap<Provider, String> {
             root.insert("mcp_servers".into(), toml::Value::Table(servers));
             toml::to_string_pretty(&root).unwrap_or_default()
         })
-        .unwrap_or_else(|e| format!("# no se pudo generar: {e}"));
+        .unwrap_or_else(|e| tr!("# no se pudo generar: {e}", "# could not be generated: {e}"));
     out.insert(Provider::Codex, codex);
     out
 }

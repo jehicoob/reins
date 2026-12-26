@@ -2,6 +2,16 @@
 
 ## Sin publicar
 
+### Idioma y tamaño (spec 25)
+
+- Reins está en español y en inglés: la app, la ayuda y los mensajes del CLI, y los errores. Sigue el
+  idioma del sistema y se puede elegir en Ajustes o con `reins settings set language es|en|system`.
+  `REINS_LANG` lo cambia en una sola ejecución.
+- «Tamaño de la interfaz» en Ajustes, del 80 % al 150 %.
+- Con la ventana estrecha, el filtro de clientes baja a una segunda línea y el asistente ya no tapa el
+  zoom del lienzo.
+- Una política sin versión se archiva como `unversioned`.
+
 ### Resolución de problemas (spec 24)
 
 - «Clientes y avisos», la pieza y «Aplicar» muestran los mismos problemas, cada uno con acciones que

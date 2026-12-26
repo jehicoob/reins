@@ -12,6 +12,8 @@
 // En Windows, evita abrir una consola junto a la ventana en compilaciones de release.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+use reins_core::i18n::pick;
+use reins_core::tr;
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -64,7 +66,12 @@ async fn blocking<T: Send + 'static>(
 ) -> Result<T, String> {
     tauri::async_runtime::spawn_blocking(work)
         .await
-        .map_err(|e| format!("la tarea terminó de forma inesperada: {e}"))?
+        .map_err(|e| {
+            tr!(
+                "la tarea terminó de forma inesperada: {e}",
+                "the task ended unexpectedly: {e}"
+            )
+        })?
         .map_err(message)
 }
 
@@ -74,7 +81,11 @@ async fn blocking<T: Send + 'static>(
 fn json_args(request: &Request<'_>) -> Result<Value, String> {
     match request.body() {
         InvokeBody::Json(args) => Ok(args.clone()),
-        InvokeBody::Raw(_) => Err("los argumentos deben llegar como JSON".into()),
+        InvokeBody::Raw(_) => Err(pick(
+            "los argumentos deben llegar como JSON",
+            "arguments must arrive as JSON",
+        )
+        .into()),
     }
 }
 
@@ -170,6 +181,8 @@ rpc_commands![
     update_skill,
     get_security,
     set_security,
+    get_language,
+    set_language,
     propose_profile,
     chat_profile,
     verify_provider,
@@ -214,7 +227,7 @@ fn launch(mut command: std::process::Command, what: &str) -> Result<(), String> 
     command
         .spawn()
         .map(|_| ())
-        .map_err(|e| format!("no se pudo abrir {what}: {e}"))
+        .map_err(|e| tr!("no se pudo abrir {what}: {e}", "could not open {what}: {e}"))
 }
 
 /// Entorno de un comando de la ventana (`local` si no se indica).
@@ -236,7 +249,7 @@ async fn reveal_path(
             state
                 .bridge
                 .reveal_command(&distro, &path.to_string_lossy()),
-            "el Explorador",
+            pick("el Explorador", "File Explorer"),
         ),
     }
 }
@@ -271,7 +284,7 @@ async fn open_terminal(
                     &dir.to_string_lossy(),
                     wt.as_deref(),
                 ),
-                "la terminal",
+                pick("la terminal", "the terminal"),
             )
         }
     }
@@ -306,11 +319,25 @@ fn resolve_paths(sandbox_home: Option<OsString>) -> Option<Paths> {
 /// arranca igualmente para que se pueda revisar el estado.
 fn migrate_on_start(paths: &Paths) {
     match profile::migrate_legacy(paths) {
-        Ok(done) => done.iter().for_each(|d| eprintln!("migrado: {d}")),
-        Err(err) => eprintln!("aviso: no se pudo migrar la configuración anterior: {err}"),
+        Ok(done) => done
+            .iter()
+            .for_each(|d| eprintln!("{}", tr!("migrado: {d}", "migrated: {d}"))),
+        Err(err) => eprintln!(
+            "{}",
+            tr!(
+                "aviso: no se pudo migrar la configuración anterior: {err}",
+                "warning: could not migrate the previous configuration: {err}"
+            )
+        ),
     }
     if let Err(err) = reins_core::migrate::ensure(paths) {
-        eprintln!("No se pudo migrar al catálogo: {err}");
+        eprintln!(
+            "{}",
+            tr!(
+                "No se pudo migrar al catálogo: {err}",
+                "Could not migrate to the catalog: {err}"
+            )
+        );
     }
 }
 
@@ -402,6 +429,8 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
         update_skill,
         get_security,
         set_security,
+        get_language,
+        set_language,
         propose_profile,
         cancel_agent,
         create_policy,
@@ -445,8 +474,15 @@ fn with_commands<R: tauri::Runtime>(builder: tauri::Builder<R>) -> tauri::Builde
 }
 
 fn main() {
+    reins_core::i18n::init(None);
     let Some(paths) = resolve_paths(std::env::var_os("REINS_SANDBOX_HOME")) else {
-        eprintln!("error: no se pudo determinar el directorio personal ($HOME)");
+        eprintln!(
+            "{}",
+            tr!(
+                "error: no se pudo determinar el directorio personal ($HOME)",
+                "error: could not determine the home directory ($HOME)"
+            )
+        );
         std::process::exit(1);
     };
     // Desde el Dock, launchd da un PATH mínimo y ninguna variable de la shell: se toma el
@@ -461,6 +497,7 @@ fn main() {
         paths.shell_env = launch.shell;
         paths
     };
+    reins_core::i18n::init(Some(&paths));
     migrate_on_start(&paths);
     #[cfg(unix)]
     cli::refresh_on_start(&paths.home);
@@ -484,7 +521,13 @@ fn main() {
             Ok(())
         });
     if let Err(err) = register(builder, paths).run(tauri::generate_context!()) {
-        eprintln!("error al iniciar la aplicación: {err}");
+        eprintln!(
+            "{}",
+            tr!(
+                "error al iniciar la aplicación: {err}",
+                "error starting the application: {err}"
+            )
+        );
         std::process::exit(1);
     }
 }

@@ -4,6 +4,8 @@
 //! tamaño) antes de enviarlas: a Claude Code como bloque `image` del mensaje y a Codex
 //! como archivo con `-i`.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
@@ -50,8 +52,9 @@ impl Image {
 /// Se niega con tipos no admitidos, demasiadas imágenes o imágenes demasiado grandes.
 pub fn validate(images: &[Image]) -> Result<()> {
     if images.len() > MAX_IMAGES {
-        return Err(Error::Refused(format!(
-            "como máximo {MAX_IMAGES} imágenes por mensaje"
+        return Err(Error::Refused(tr!(
+            "como máximo {MAX_IMAGES} imágenes por mensaje",
+            "at most {MAX_IMAGES} images per message"
         )));
     }
     for image in images {
@@ -59,13 +62,16 @@ pub fn validate(images: &[Image]) -> Result<()> {
             image.media_type.as_str(),
             "image/png" | "image/jpeg" | "image/gif" | "image/webp"
         ) {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "tipo de imagen no admitido: {}",
+                "image type not supported: {}",
                 image.media_type
             )));
         }
         if image.data.len() / 4 * 3 > MAX_BYTES {
-            return Err(Error::Refused("una imagen supera los 5 MB".into()));
+            return Err(Error::Refused(
+                pick("una imagen supera los 5 MB", "an image is larger than 5 MB").into(),
+            ));
         }
         decode_base64(&image.data)?;
     }
@@ -88,15 +94,18 @@ pub fn from_path(path: &Path) -> Result<Image> {
         "gif" => "image/gif",
         "webp" => "image/webp",
         _ => {
-            return Err(Error::Refused(format!(
+            return Err(Error::Refused(tr!(
                 "{} no es una imagen admitida",
+                "{} is not a supported image",
                 path.display()
             )));
         }
     };
     let bytes = std::fs::read(path).map_err(|e| Error::io(path, e))?;
     if bytes.len() > MAX_BYTES {
-        return Err(Error::Refused("la imagen supera los 5 MB".into()));
+        return Err(Error::Refused(
+            pick("la imagen supera los 5 MB", "the image is larger than 5 MB").into(),
+        ));
     }
     Ok(Image {
         media_type: media_type.into(),
@@ -159,7 +168,11 @@ pub fn decode_base64(text: &str) -> Result<Vec<u8>> {
             b'+' => 62,
             b'/' => 63,
             b'=' | b'\n' | b'\r' | b' ' => continue,
-            _ => return Err(Error::Refused("imagen con base64 no válido".into())),
+            _ => {
+                return Err(Error::Refused(
+                    pick("imagen con base64 no válido", "image with invalid base64").into(),
+                ));
+            }
         };
         buffer = (buffer << 6) | u32::from(value);
         bits += 6;

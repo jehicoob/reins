@@ -10,6 +10,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import type { CatalogListing, PieceKind, PieceSummary } from "../types";
 import { Icon } from "./Icon";
+import { tr } from "../i18n";
 
 /** Pieza que se suelta. */
 export interface DroppedPiece {
@@ -20,10 +21,10 @@ export interface DroppedPiece {
 
 const TABS: { kind: PieceKind; label: string; key: keyof CatalogListing["personal"] }[] = [
   { kind: "skill", label: "Skills", key: "skills" },
-  { kind: "agent", label: "Subagentes", key: "agents" },
+  { kind: "agent", label: tr("Subagentes", "Subagents"), key: "agents" },
   { kind: "mcp", label: "MCP", key: "mcp" },
   { kind: "hook", label: "Hooks", key: "hooks" },
-  { kind: "instructions", label: "Instrucciones", key: "instructions" },
+  { kind: "instructions", label: tr("Instrucciones", "Instructions"), key: "instructions" },
 ];
 
 interface Props {
@@ -97,12 +98,12 @@ export function CatalogPanel({ listing, agents, narrow, onDrop, onClose }: Props
   return (
     <aside className={narrow ? "lz-panel lz-cat narrow" : "lz-panel lz-cat"} aria-labelledby="lz-cat-title">
       <div className="lz-cat-head">
-        <h2 id="lz-cat-title">Añadir piezas</h2>
-        <button type="button" className="lz-btn icon" aria-label="Cerrar el catálogo" onClick={onClose}>
+        <h2 id="lz-cat-title">{tr("Añadir piezas", "Add pieces")}</h2>
+        <button type="button" className="lz-btn icon" aria-label={tr("Cerrar el catálogo", "Close the catalog")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>
-      <div className="lz-seg lz-cat-tabs" role="tablist" aria-label="Tipo de pieza">
+      <div className="lz-seg lz-cat-tabs" role="tablist" aria-label={tr("Tipo de pieza", "Piece type")}>
         {TABS.map((t) => (
           <button key={t.kind} type="button" role="tab" aria-selected={tab === t.kind} aria-pressed={tab === t.kind} onClick={() => setTab(t.kind)}>
             {t.label}
@@ -110,12 +111,12 @@ export function CatalogPanel({ listing, agents, narrow, onDrop, onClose }: Props
         ))}
       </div>
       <label className="lz-sr" htmlFor="lz-cat-search">
-        Buscar en {current?.label}
+        {tr("Buscar en ", "Search in ")}{current?.label}
       </label>
-      <input id="lz-cat-search" ref={search} className="lz-cat-search" placeholder={`Buscar en ${current?.label.toLowerCase()}`} value={query} onChange={(e) => setQuery(e.target.value)} />
-      <p className="lz-hint lz-cat-help">Arrastra una pieza al agente principal o a un subagente, o pulsa para elegir dónde añadirla.</p>
+      <input id="lz-cat-search" ref={search} className="lz-cat-search" placeholder={tr(`Buscar en ${current?.label.toLowerCase()}`, `Search ${current?.label.toLowerCase()}`)} value={query} onChange={(e) => setQuery(e.target.value)} />
+      <p className="lz-hint lz-cat-help">{tr("Arrastra una pieza al agente principal o a un subagente, o pulsa para elegir dónde añadirla.", "Drag a piece onto the main agent or a subagent, or click it to choose where to add it.")}</p>
       <ul className="lz-cat-list" role="list">
-        {rows.length === 0 && <li className="lz-hint">{listing ? "Nada que coincida." : "Leyendo el catálogo…"}</li>}
+        {rows.length === 0 && <li className="lz-hint">{listing ? tr("Nada que coincida.", "No matches.") : tr("Leyendo el catálogo…", "Reading the catalog…")}</li>}
         {rows.map((p) => (
           <li key={`${p.corporate ? "c" : "p"}:${p.name}`}>
             <button
@@ -136,7 +137,7 @@ export function CatalogPanel({ listing, agents, narrow, onDrop, onClose }: Props
             >
               <span className="nm">
                 {p.name}
-                {p.corporate && <span className="lz-muted"> · corporativo</span>}
+                {p.corporate && <span className="lz-muted">{tr(" · corporativo", " · corporate")}</span>}
               </span>
               {p.description && <span className="ds">{p.description}</span>}
             </button>
@@ -149,12 +150,12 @@ export function CatalogPanel({ listing, agents, narrow, onDrop, onClose }: Props
         </div>
       )}
       {menuFor && (
-        <div className="lz-pop lz-cat-menu" role="menu" aria-label={`Añadir ${menuFor.piece.name} a…`} style={{ left: Math.min(menuFor.x, window.innerWidth - 260), top: Math.min(menuFor.y, window.innerHeight - 240) }}>
+        <div className="lz-pop lz-cat-menu" role="menu" aria-label={tr(`Añadir ${menuFor.piece.name} a…`, `Add ${menuFor.piece.name} to…`)} style={{ left: Math.min(menuFor.x, window.innerWidth - 260), top: Math.min(menuFor.y, window.innerHeight - 240) }}>
           <p className="lz-hint" style={{ margin: "0 0 6px" }}>
-            Añadir «{menuFor.piece.name}» a…
+            {tr("Añadir «", "Add “")}{menuFor.piece.name}{tr("» a…", "” to…")}
           </p>
           <button type="button" role="menuitem" className="lz-link" autoFocus onClick={() => (onDrop(menuFor.piece, "main"), setMenuFor(null))}>
-            Agente principal
+            {tr("Agente principal", "Main agent")}
           </button>
           {menuFor.piece.kind !== "instructions" &&
             agents
@@ -165,7 +166,7 @@ export function CatalogPanel({ listing, agents, narrow, onDrop, onClose }: Props
                 </button>
               ))}
           <button type="button" role="menuitem" className="lz-link muted" onClick={() => setMenuFor(null)}>
-            Cancelar
+            {tr("Cancelar", "Cancel")}
           </button>
         </div>
       )}

@@ -8,6 +8,7 @@
 //!
 //! La detección por patrones no es infalible; por eso la interfaz enseña siempre lo que se envía.
 
+use crate::tr;
 use std::sync::LazyLock;
 
 use regex::{Captures, Regex};
@@ -162,7 +163,11 @@ pub fn neutralize(text: &str) -> String {
 pub fn mark_problem(before: Option<&str>, after: &str) -> Option<String> {
     let count = |text: &str| text.matches(MARK).count();
     (count(after) > before.map_or(0, count)).then(|| {
-        format!("contiene «{MARK}», que sustituye a un secreto que el agente no vio: escríbelo tú")
+        tr!(
+            "contiene «{MARK}», que sustituye a un secreto que el agente no vio: escríbelo tú",
+            "it contains «{MARK}», which replaces a secret the agent did not see: write it \
+             yourself"
+        )
     })
 }
 

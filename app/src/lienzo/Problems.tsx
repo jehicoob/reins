@@ -11,6 +11,7 @@ import { Code, compact, lineDiff } from "./Code";
 import { Icon } from "./Icon";
 import type { IconName } from "./Icon";
 import { Menu } from "./Menus";
+import { tr } from "../i18n";
 
 /** Ejecuta una acción del núcleo. La lleva el marco: abre pantallas y recarga el estado. */
 export type RunAction = (problem: Problem, action: ProblemAction) => void;
@@ -30,8 +31,8 @@ const KIND_ICON: Record<Problem["kind"], IconName> = {
 
 /** Acciones que quitan algo del perfil: se confirman en línea antes de hacerlas. */
 const CONFIRM: Partial<Record<ProblemAction["do"], string>> = {
-  remove_from_profile: "Se quita de este perfil. El catálogo no cambia.",
-  remove_reference: "El perfil deja de usar ese archivo de instrucciones.",
+  remove_from_profile: tr("Se quita de este perfil. El catálogo no cambia.", "It is removed from this profile. The catalog does not change."),
+  remove_reference: tr("El perfil deja de usar ese archivo de instrucciones.", "The profile stops using that instructions file."),
 };
 
 /** Acción principal y, en «⋯», las demás. Sin agente, pedir ayuda queda deshabilitado con su
@@ -49,7 +50,7 @@ export function ProblemActions({ problem, actions, run, askBlocked }: { problem:
       <div className="lz-actions" role="group" aria-label={asking.label}>
         <span>{CONFIRM[asking.do]}</span>
         <button type="button" className="lz-btn line" autoFocus onClick={() => setAsking(null)}>
-          Cancelar
+          {tr("Cancelar", "Cancel")}
         </button>
         <button
           type="button"
@@ -74,7 +75,7 @@ export function ProblemActions({ problem, actions, run, askBlocked }: { problem:
         </button>
       ) : (
         rest.length > 0 && (
-          <button type="button" className="lz-btn icon" aria-label="Más acciones" aria-haspopup="menu" aria-expanded={!!anchor} onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
+          <button type="button" className="lz-btn icon" aria-label={tr("Más acciones", "More actions")} aria-haspopup="menu" aria-expanded={!!anchor} onClick={(e) => setAnchor(anchor ? null : e.currentTarget)}>
             <Icon name="dots" size={16} />
           </button>
         )
@@ -87,12 +88,12 @@ export function ProblemActions({ problem, actions, run, askBlocked }: { problem:
       {anchor && (
         <Menu
           anchor={anchor}
-          label="Más acciones"
+          label={tr("Más acciones", "More actions")}
           items={rest.map((a) => ({
             kind: "item" as const,
             label: a.label,
             disabled: a.do === "ask" && !!askBlocked,
-            hint: a.do === "ask" && askBlocked ? "sin agente" : undefined,
+            hint: a.do === "ask" && askBlocked ? tr("sin agente", "no agent") : undefined,
             run: () => start(a),
           }))}
           onClose={() => setAnchor(null)}
@@ -125,14 +126,14 @@ export function ProblemNote({ problem, run, askBlocked }: { problem: Problem; ru
 /** Todos los problemas: primero los que impiden aplicar. */
 export function ProblemList({ problems, run, askBlocked }: { problems: Problem[]; run: RunAction; askBlocked: string | null }) {
   const groups: [string, Problem[]][] = [
-    ["Impiden aplicar", problems.filter((p) => p.level === "error")],
-    ["Avisos", problems.filter((p) => p.level !== "error")],
+    [tr("Impiden aplicar", "Prevent applying"), problems.filter((p) => p.level === "error")],
+    [tr("Avisos", "Warnings"), problems.filter((p) => p.level !== "error")],
   ];
   if (problems.length === 0)
     return (
       <div className="lz-note ok plain" role="status">
         <Icon name="check" />
-        <div className="grow">Sin problemas: Reins no detecta nada que resolver.</div>
+        <div className="grow">{tr("Sin problemas: Reins no detecta nada que resolver.", "No problems: Reins finds nothing to resolve.")}</div>
       </div>
     );
   return (
@@ -154,10 +155,10 @@ export function ProblemList({ problems, run, askBlocked }: { problems: Problem[]
 }
 
 const OUTCOME: Record<ProblemCheck["outcome"], { text: string; icon: IconName; tone: string }> = {
-  resolved: { text: "Resuelto", icon: "check", tone: "ok plain" },
-  needs_apply: { text: "Falta aplicar", icon: "ring", tone: "plain" },
-  needs_probe: { text: "Falta volver a probar", icon: "ring", tone: "plain" },
-  pending: { text: "Sigue pendiente", icon: "tri", tone: "warn" },
+  resolved: { text: tr("Resuelto", "Resolved"), icon: "check", tone: "ok plain" },
+  needs_apply: { text: tr("Falta aplicar", "Not applied yet"), icon: "ring", tone: "plain" },
+  needs_probe: { text: tr("Falta volver a probar", "Needs another test"), icon: "ring", tone: "plain" },
+  pending: { text: tr("Sigue pendiente", "Still pending"), icon: "tri", tone: "warn" },
 };
 
 /** Si una prueba ya ve la pieza de un problema «no cargado» (`not_loaded:cliente:tipo:nombre`). */
@@ -199,7 +200,7 @@ export function ProblemOutcome({
       live = false;
     };
   }, [problem.id, target, problems]);
-  if (error) return <p className="lz-hint">No se pudo comprobar si se resolvió: {error}</p>;
+  if (error) return <p className="lz-hint">{tr("No se pudo comprobar si se resolvió: ", "Could not check whether it was resolved: ")}{error}</p>;
   if (!check) return null;
   const outcome = check.outcome === "needs_probe" && seenByProbe(problem.id, probes) ? "resolved" : check.outcome;
   const { text, icon, tone } = OUTCOME[outcome];
@@ -222,10 +223,10 @@ const DECISIONS = ["take_over", "remove_anyway", "claim", "forget"] as const;
 type Decision = (typeof DECISIONS)[number];
 const isDecision = (a: ProblemAction): a is ProblemAction & { do: Decision; op: string } => (DECISIONS as readonly string[]).includes(a.do);
 const DONE: Record<Decision, string> = {
-  take_over: "Se sustituirá al aplicar; lo que hay en el disco quedará en el respaldo.",
-  remove_anyway: "Se quitará al aplicar; lo que hay en el disco quedará en el respaldo.",
-  claim: "Reins lo escribirá al aplicar; lo que había quedará en el respaldo.",
-  forget: "Reins ya no lo gestiona. El archivo no ha cambiado.",
+  take_over: tr("Se sustituirá al aplicar; lo que hay en el disco quedará en el respaldo.", "It will be replaced when you apply; what is on disk will be kept in the backup."),
+  remove_anyway: tr("Se quitará al aplicar; lo que hay en el disco quedará en el respaldo.", "It will be removed when you apply; what is on disk will be kept in the backup."),
+  claim: tr("Reins lo escribirá al aplicar; lo que había quedará en el respaldo.", "Reins will write it when you apply; what was there will be kept in the backup."),
+  forget: tr("Reins ya no lo gestiona. El archivo no ha cambiado.", "Reins no longer manages it. The file has not changed."),
 };
 
 /** Cajón que enseña lo que hay en el cliente y lo que escribiría Reins, y donde se decide. La
@@ -280,21 +281,21 @@ export function CompareDrawer({
   const decisions = problem.actions.filter(isDecision);
   const others = problem.actions.filter((a) => !isDecision(a) && a.do !== "compare" && a.do !== "reveal");
   const lines = seen ? (seen.reins === null ? seen.current.split("\n").map((text) => ({ text, op: " " as const })) : compact(lineDiff(seen.current, seen.reins), 6)) : null;
-  let body: ReactNode = <p className="lz-hint">Leyendo el archivo…</p>;
+  let body: ReactNode = <p className="lz-hint">{tr("Leyendo el archivo…", "Reading the file…")}</p>;
   if (seen && lines)
     body = (
       <>
         <div className="lz-d-cap">
           <span>{seen.label}</span>
-          <span>{seen.reins === null ? "Así está en el disco. Reins ya no lo declara." : "− lo que hay ahora en el disco · + lo que escribe Reins"}</span>
+          <span>{seen.reins === null ? tr("Así está en el disco. Reins ya no lo declara.", "This is what is on disk. Reins no longer declares it.") : tr("− lo que hay ahora en el disco · + lo que escribe Reins", "− what is on disk now · + what Reins writes")}</span>
         </div>
-        <Code lines={lines} label={`${seen.label} en ${providerName[seen.provider]}`} />
+        <Code lines={lines} label={tr(`${seen.label} en ${providerName[seen.provider]}`, `${seen.label} in ${providerName[seen.provider]}`)} />
       </>
     );
   else if (error) body = null;
 
   return (
-    <section className="lz-panel lz-drawer" aria-label="Comparar con el disco" onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && onClose()}>
+    <section className="lz-panel lz-drawer" aria-label={tr("Comparar con el disco", "Compare with the disk")} onKeyDown={(e) => e.key === "Escape" && !e.defaultPrevented && onClose()}>
       <div className="lz-d-head">
         {back && (
           <button type="button" className="lz-back" onClick={back.run}>
@@ -303,7 +304,7 @@ export function CompareDrawer({
         )}
         <div className="t">
           <b ref={title} tabIndex={-1}>
-            Comparar con el disco
+            {tr("Comparar con el disco", "Compare with the disk")}
           </b>
           {seen && (
             <span className="lz-mono" title={seen.path}>
@@ -313,10 +314,10 @@ export function CompareDrawer({
         </div>
         {seen && (
           <button type="button" className="lz-btn" onClick={() => api.revealPath(seen.path).catch((err) => setError(errorText(err)))}>
-            Mostrar en Finder
+            {tr("Mostrar en Finder", "Show in Finder")}
           </button>
         )}
-        <button type="button" className="lz-btn icon" aria-label="Cerrar la comparación" onClick={onClose}>
+        <button type="button" className="lz-btn icon" aria-label={tr("Cerrar la comparación", "Close the comparison")} onClick={onClose}>
           <Icon name="x" />
         </button>
       </div>
@@ -343,7 +344,7 @@ export function CompareDrawer({
           </button>
         ))}
         <span className="lz-hint">
-          Decidir no escribe en el cliente: se hace al aplicar, con respaldo.
+          {tr("Decidir no escribe en el cliente: se hace al aplicar, con respaldo.", "Deciding does not write to the client: that happens when you apply, with a backup.")}
         </span>
       </div>
     </section>

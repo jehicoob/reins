@@ -35,9 +35,10 @@ import {
 import { Elapsed, tildePath } from "../components";
 import type { PieceEnv, PieceIncoming } from "./pieceParts";
 import { entryState, entryView, usePieceFiles } from "./usePieceFiles";
+import { tr } from "../i18n";
 
 const PROVIDERS: Provider[] = ["claude", "codex"];
-const KIND_NAME: Record<PieceKind, string> = { agent: "Subagente", skill: "Skill", mcp: "MCP", hook: "Hook", instructions: "Bloque de instrucciones" };
+const KIND_NAME: Record<PieceKind, string> = { agent: tr("Subagente", "Subagent"), skill: "Skill", mcp: "MCP", hook: "Hook", instructions: tr("Bloque de instrucciones", "Instruction block") };
 const EFFORTS: Effort[] = ["low", "medium", "high", "xhigh", "max"];
 const EVENTS = [
   "SessionStart", "SessionEnd", "UserPromptSubmit", "PreToolUse", "PostToolUse", "PostToolUseFailure", "PermissionRequest",
@@ -67,18 +68,18 @@ function modelKeys(file: PieceFile, p: Provider): { model: string; effort: strin
 
 /** Nombre en la interfaz de las claves que se enseñan en solo lectura. */
 const KEY_LABEL: Record<string, string> = {
-  model: "Modelo",
-  effort: "Esfuerzo",
-  model_reasoning_effort: "Esfuerzo",
-  type: "Transporte",
+  model: tr("Modelo", "Model"),
+  effort: tr("Esfuerzo", "Effort"),
+  model_reasoning_effort: tr("Esfuerzo", "Effort"),
+  type: tr("Transporte", "Transport"),
   url: "URL",
-  command: "Orden",
-  args: "Argumentos",
-  bearer_env: "Credencial",
+  command: tr("Orden", "Command"),
+  args: tr("Argumentos", "Arguments"),
+  bearer_env: tr("Credencial", "Credential"),
   env_vars: "Variables",
-  event: "Evento",
-  matcher: "Filtro",
-  timeout: "Tiempo máximo",
+  event: tr("Evento", "Event"),
+  matcher: tr("Filtro", "Filter"),
+  timeout: tr("Tiempo máximo", "Timeout"),
 };
 
 const asText = (v: unknown): string => (v === undefined || v === null ? "" : Array.isArray(v) ? v.join(", ") : String(v));
@@ -357,9 +358,9 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   const dirty = dirtyCount > 0;
 
   const errors: string[] = [];
-  for (const f of files) if (fields[f.id]?.error) errors.push(`${f.label}: línea ${fields[f.id].error!.line}`);
+  for (const f of files) if (fields[f.id]?.error) errors.push(tr(`${f.label}: línea ${fields[f.id].error!.line}`, `${f.label}: line ${fields[f.id].error!.line}`));
   const needsDescription = (kind === "agent" || kind === "skill") && fieldsFile && editable && !headerBroken && fieldsFile.id !== "agent" ? !asText(values.description).trim() : false;
-  const descriptionError = needsDescription ? (kind === "skill" ? "Explica cuándo debe cargarse." : "Explica cuándo debe usarse.") : null;
+  const descriptionError = needsDescription ? (kind === "skill" ? tr("Explica cuándo debe cargarse.", "Explain when it should be loaded.") : tr("Explica cuándo debe usarse.", "Explain when it should be used.")) : null;
   if (descriptionError) errors.push(descriptionError);
   for (const e of Object.values(fieldErrors)) errors.push(e);
 
@@ -396,7 +397,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
       setSave({ phase: "idle" });
       setSavedPending(!liveOnly);
       setSavedLive(liveOnly);
-      setAnnounce(liveOnly ? "Guardado: ya está activo en los clientes." : "Guardado en Reins. Falta aplicar.");
+      setAnnounce(liveOnly ? tr("Guardado: ya está activo en los clientes.", "Saved: already active in the clients.") : tr("Guardado en Reins. Falta aplicar.", "Saved in Reins. Not applied yet."));
       env.onDirty(false);
       setReload((r) => r + 1);
       env.actions.changed();
@@ -482,38 +483,38 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   if (kind === "agent") {
     for (const p of PROVIDERS.filter(forClient)) {
       if (!installed(p)) {
-        summary.push([client[p], <span className="lz-muted">No se instala</span>]);
+        summary.push([client[p], <span className="lz-muted">{tr("No se instala", "Not installed")}</span>]);
         continue;
       }
       const over = overrideModel(p);
       const own = fileModel(p);
-      summary.push([client[p], over ? `${over} · solo en este perfil` : own ? `${own} · del archivo` : `hereda · ${orch.get(p)?.value.model ?? "el del cliente"} del agente principal`]);
+      summary.push([client[p], over ? tr(`${over} · solo en este perfil`, `${over} · only in this profile`) : own ? tr(`${own} · del archivo`, `${own} · from the file`) : tr(`hereda · ${orch.get(p)?.value.model ?? "el del cliente"} del agente principal`, `inherits · ${orch.get(p)?.value.model ?? "the client's"} from the main agent`)]);
     }
   } else if (node?.data.kind === "mcp") {
     const m = node.data.mcp;
-    summary.push(m.type === "http" ? ["URL", <span className="lz-mono">{m.url}</span>] : ["Orden", <span className="lz-mono">{[m.command, ...(m.args ?? [])].join(" ")}</span>]);
-    if (m.bearer_env) summary.push(["Credencial", <>variable <span className="lz-mono">{m.bearer_env}</span></>]);
+    summary.push(m.type === "http" ? ["URL", <span className="lz-mono">{m.url}</span>] : [tr("Orden", "Command"), <span className="lz-mono">{[m.command, ...(m.args ?? [])].join(" ")}</span>]);
+    if (m.bearer_env) summary.push([tr("Credencial", "Credential"), <>variable <span className="lz-mono">{m.bearer_env}</span></>]);
   } else if (node?.data.kind === "hook") {
     const h = node.data.hook;
-    summary.push(["Evento", <span className="lz-mono">{h.event}</span>], ["Clientes", node.clients.map((p) => client[p]).join(", ")]);
+    summary.push([tr("Evento", "Event"), <span className="lz-mono">{h.event}</span>], [tr("Clientes", "Clients"), node.clients.map((p) => client[p]).join(", ")]);
   } else if (node?.data.kind === "skill") {
-    summary.push(["Clientes", node.clients.map((p) => client[p]).join(", ")]);
+    summary.push([tr("Clientes", "Clients"), node.clients.map((p) => client[p]).join(", ")]);
   }
 
   // ---------- menú ⋯
   const probeable = !!node && ["agent", "mcp", "skill"].includes(node.kind) && status.detections.some((d) => d.binary);
   const menu: MenuItem[] = [
-    { kind: "item", label: "Pedir un cambio al asistente", run: () => env.actions.ask(node) },
-    ...(probeable && node ? [{ kind: "item", label: "Probar", run: () => env.actions.probe(node) } as MenuItem] : []),
-    ...(node ? [{ kind: "item", label: "¿De dónde sale?", run: () => setOrigin((o) => !o) } as MenuItem] : []),
-    { kind: "item", label: "Mostrar en Finder", disabled: !files[0], run: () => files[0] && api.revealPath(files[0].path).catch(() => undefined) },
+    { kind: "item", label: tr("Pedir un cambio al asistente", "Ask the assistant for a change"), run: () => env.actions.ask(node) },
+    ...(probeable && node ? [{ kind: "item", label: tr("Probar", "Test"), run: () => env.actions.probe(node) } as MenuItem] : []),
+    ...(node ? [{ kind: "item", label: tr("¿De dónde sale?", "Where does it come from?"), run: () => setOrigin((o) => !o) } as MenuItem] : []),
+    { kind: "item", label: tr("Mostrar en Finder", "Show in Finder"), disabled: !files[0], run: () => files[0] && api.revealPath(files[0].path).catch(() => undefined) },
     ...(kind !== "instructions" && editable && usage
-      ? [{ kind: "separator" } as MenuItem, { kind: "item", label: "Quitar de este perfil", run: () => setAskRemove(true) } as MenuItem]
+      ? [{ kind: "separator" } as MenuItem, { kind: "item", label: tr("Quitar de este perfil", "Remove from this profile"), run: () => setAskRemove(true) } as MenuItem]
       : []),
   ];
 
   const meta = doc
-    ? `${KIND_NAME[kind]} · ${doc.source === "corporate" ? (env.scope === "policy" ? "Política · catálogo corporativo" : `Política «${status.policy ?? "corporativa"}» · solo lectura`) : `${env.scope === "policy" ? "Política" : "Perfil"} · catálogo personal`}`
+    ? tr(`${KIND_NAME[kind]} · ${doc.source === "corporate" ? (env.scope === "policy" ? "Política · catálogo corporativo" : `Política «${status.policy ?? "corporativa"}» · solo lectura`) : `${env.scope === "policy" ? "Política" : "Perfil"} · catálogo personal`}`, `${KIND_NAME[kind]} · ${doc.source === "corporate" ? (env.scope === "policy" ? "Policy · corporate catalog" : `Policy “${status.policy ?? "corporate"}” · read-only`) : `${env.scope === "policy" ? "Policy" : "Profile"} · personal catalog`}`)
     : `${KIND_NAME[kind]}${node ? ` · ${layerName(node)}` : ""}`;
 
   // ---------- partes
@@ -524,10 +525,10 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         <div className="lz-note plain">
           <Icon name="lock" />
           <div className="grow">
-            {doc.readonly_reason ?? "No se puede editar desde aquí."}{" "}
+            {doc.readonly_reason ?? tr("No se puede editar desde aquí.", "It cannot be edited from here.")}{" "}
             {node && (
               <button type="button" className="lz-link" aria-expanded={origin} onClick={() => setOrigin((o) => !o)}>
-                ¿De dónde sale?
+                {tr("¿De dónde sale?", "Where does it come from?")}
               </button>
             )}
           </div>
@@ -536,7 +537,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
       {doc?.personal_version && (
         <div className="lz-note plain">
           <Icon name="tri" />
-          <div className="grow">Tienes una versión personal con este nombre; no se usa mientras la política la aporte.</div>
+          <div className="grow">{tr("Tienes una versión personal con este nombre; no se usa mientras la política la aporte.", "You have a personal version with this name; it is not used while the policy provides one.")}</div>
         </div>
       )}
       {incomingNote && (
@@ -546,9 +547,9 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         </div>
       )}
       {askRemove && (
-        <div className="lz-ask1" role="group" aria-label="Quitar de este perfil">
+        <div className="lz-ask1" role="group" aria-label={tr("Quitar de este perfil", "Remove from this profile")}>
           <Icon name="tri" />
-          <span className="q">¿Quitar {name} de este perfil? No se borra del catálogo.</span>
+          <span className="q">{tr("¿Quitar ", "Remove ")}{name}{tr(" de este perfil? No se borra del catálogo.", " from this profile? It is not deleted from the catalog.")}</span>
           <button
             type="button"
             className="lz-btn line"
@@ -556,17 +557,17 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             onClick={async () => {
               try {
                 await api.removeFromProfile(target, kind, name);
-                env.actions.removed(`«${name}» quitado de este perfil. Sigue en el catálogo.`);
+                env.actions.removed(tr(`«${name}» quitado de este perfil. Sigue en el catálogo.`, `“${name}” removed from this profile. It is still in the catalog.`));
               } catch (err) {
                 setAskRemove(false);
                 setSave({ phase: "error", message: errorText(err) });
               }
             }}
           >
-            Quitar
+            {tr("Quitar", "Remove")}
           </button>
           <button type="button" className="lz-link" onClick={() => setAskRemove(false)}>
-            Cancelar
+            {tr("Cancelar", "Cancel")}
           </button>
         </div>
       )}
@@ -594,19 +595,19 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
       return (
         <>
           <p className="lz-hint" style={{ marginTop: 0 }}>
-            Lo guardado frente a lo que has editado (− guardado · + editado).
+            {tr("Lo guardado frente a lo que has editado (− guardado · + editado).", "What is saved compared with your edits (− saved · + edited).")}
           </p>
           {changedFiles.map((f) => (
             <div key={f.id} style={{ marginBottom: 12 }}>
               <div className="lz-filecap">
                 <span className="lz-mono">{f.label}</span>
               </div>
-              <Code lines={compact(lineDiff(f.text, texts[f.id] ?? f.text), 3)} label={`Cambios en ${f.label}`} />
+              <Code lines={compact(lineDiff(f.text, texts[f.id] ?? f.text), 3)} label={tr(`Cambios en ${f.label}`, `Changes in ${f.label}`)} />
             </div>
           ))}
-          {changedFiles.length === 0 && <p className="lz-hint">Los cambios son solo de «En este perfil».</p>}
+          {changedFiles.length === 0 && <p className="lz-hint">{tr("Los cambios son solo de «En este perfil».", "The changes are only in “In this profile”.")}</p>}
           <button type="button" className="lz-btn line" onClick={() => setDiffOn(false)}>
-            Seguir editando
+            {tr("Seguir editando", "Keep editing")}
           </button>
         </>
       );
@@ -615,7 +616,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
     return (
       <>
         {kind === "agent" && agentFiles.length > 1 && (
-          <div className="lz-seg lz-fileseg" role="group" aria-label="Archivo del cliente">
+          <div className="lz-seg lz-fileseg" role="group" aria-label={tr("Archivo del cliente", "Client file")}>
             {agentFiles.map((f) => (
               <button key={f.id} type="button" aria-pressed={(active ?? agentFiles[0].id) === f.id} onClick={() => setActive(f.id)}>
                 {f.id === "claude" ? "Claude Code" : f.id === "codex" ? "Codex" : "Reins"}
@@ -627,9 +628,9 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
           <div className="lz-note plain">
             <Icon name="tri" />
             <div className="grow">
-              Es distinta en {active === "codex" ? "Claude Code" : "Codex"}.{" "}
+              {tr("Es distinta en ", "It is different in ")}{active === "codex" ? "Claude Code" : "Codex"}.{" "}
               <button type="button" className="lz-link" onClick={useDescriptionInBoth}>
-                Usar esta en los dos
+                {tr("Usar esta en los dos", "Use this one in both")}
               </button>
             </div>
           </div>
@@ -637,7 +638,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         {headerBroken && (
           <div className="lz-note warn">
             <Icon name="tri" />
-            <div className="grow">Corrige el archivo para editar los campos.</div>
+            <div className="grow">{tr("Corrige el archivo para editar los campos.", "Fix the file to edit the fields.")}</div>
           </div>
         )}
         {fieldsFile &&
@@ -645,7 +646,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             // En ventanas bajas los campos se pliegan para que el editor quede a la vista con un
             // solo clic (criterio reins-piece-one-click a 860 × 560).
             <details className="lz-fold">
-              <summary>Campos de la cabecera</summary>
+              <summary>{tr("Campos de la cabecera", "Header fields")}</summary>
               {ro || headerBroken ? readonlyFields() : editableFields(fieldsFile)}
             </details>
           ) : ro || headerBroken ? (
@@ -658,7 +659,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             {editorFile.live && editable && (
               <div className="lz-note warn">
                 <Icon name="tri" />
-                <div className="grow">Los clientes ya usan este archivo directamente: el cambio surte efecto al guardar, sin aplicar.</div>
+                <div className="grow">{tr("Los clientes ya usan este archivo directamente: el cambio surte efecto al guardar, sin aplicar.", "The clients already use this file directly: the change takes effect when you save, without applying.")}</div>
               </div>
             )}
             <div className="lz-filecap">
@@ -668,12 +669,12 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
               <span className="lz-actions" style={{ margin: 0 }}>
                 {kind === "instructions" && (
                   <button type="button" className="lz-link muted" aria-pressed={preview} onClick={() => setPreview((v) => !v)}>
-                    Vista previa
+                    {tr("Vista previa", "Preview")}
                   </button>
                 )}
                 {fieldsFile && fieldsFile.format !== "markdown" && (
                   <button type="button" className="lz-link muted" aria-pressed={fullText} onClick={() => void flush().then(() => setFullText((v) => !v))}>
-                    Texto completo
+                    {tr("Texto completo", "Full text")}
                   </button>
                 )}
               </span>
@@ -683,7 +684,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
                 <Markdown text={texts[editorFile.id] ?? editorFile.text} />
               </div>
             ) : ro ? (
-              <Code lines={(bodyMode ? fields[editorFile.id]?.body ?? "" : texts[editorFile.id] ?? editorFile.text).split("\n").map((text) => ({ text, op: " " as const }))} label={`${editorLabel(editorFile)} (solo lectura)`} />
+              <Code lines={(bodyMode ? fields[editorFile.id]?.body ?? "" : texts[editorFile.id] ?? editorFile.text).split("\n").map((text) => ({ text, op: " " as const }))} label={tr(`${editorLabel(editorFile)} (solo lectura)`, `${editorLabel(editorFile)} (read-only)`)} />
             ) : (
               <CodeEditor
                 value={bodyMode ? bodies[editorFile.id] ?? fields[editorFile.id]?.body ?? "" : texts[editorFile.id] ?? editorFile.text}
@@ -696,7 +697,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             )}
             {!bodyMode && fields[editorFile.id]?.error && (
               <p id={errId} className="lz-ferr" style={{ marginTop: 6 }}>
-                Línea {fields[editorFile.id].error!.line}: {fields[editorFile.id].error!.message}
+                {tr("Línea ", "Line ")}{fields[editorFile.id].error!.line}: {fields[editorFile.id].error!.message}
               </p>
             )}
             {!preview && <p className="lz-hint">{editorHint(editorFile)}</p>}
@@ -708,43 +709,43 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
               {tildePath(fieldsFile.path)}
             </span>
             <button type="button" className="lz-link muted" aria-pressed={false} onClick={() => setFullText(true)}>
-              Texto completo
+              {tr("Texto completo", "Full text")}
             </button>
           </div>
         )}
         {kind === "hook" && !fullText && !byId("script") && fieldsFile && (
           <div className="lz-filecap">
-            <span className="lz-muted">Sin script: el hook ejecuta la orden tal cual.</span>
+            <span className="lz-muted">{tr("Sin script: el hook ejecuta la orden tal cual.", "No script: the hook runs the command as is.")}</span>
             <button type="button" className="lz-link muted" aria-pressed={false} onClick={() => setFullText(true)}>
-              Texto completo
+              {tr("Texto completo", "Full text")}
             </button>
           </div>
         )}
         {kind === "agent" && agentData?.contract && (
           <details className="lz-fold" open={contractOpen} onToggle={(e) => setContractOpen((e.target as HTMLDetailsElement).open)}>
-            <summary>Contrato · {contractText()}</summary>
+            <summary>{tr("Contrato · ", "Contract · ")}{contractText()}</summary>
             <div className="in">
               {(agentData.contract.receives ?? []).length > 0 && (
                 <p>
-                  Recibe: <span className="lz-mono">{agentData.contract.receives!.join(", ")}</span>
+                  {tr("Recibe: ", "Receives: ")}<span className="lz-mono">{agentData.contract.receives!.join(", ")}</span>
                 </p>
               )}
               {(agentData.contract.returns?.sections ?? []).length > 0 && (
                 <p>
-                  Devuelve: <span className="lz-mono">{agentData.contract.returns!.sections!.join(", ")}</span>
+                  {tr("Devuelve: ", "Returns: ")}<span className="lz-mono">{agentData.contract.returns!.sections!.join(", ")}</span>
                 </p>
               )}
-              <p className="lz-hint">El contrato se edita en el texto del archivo.</p>
+              <p className="lz-hint">{tr("El contrato se edita en el texto del archivo.", "The contract is edited in the file's text.")}</p>
             </div>
           </details>
         )}
         {extras.length > 0 && (
           <div className="lz-block">
-            <h3>Otros archivos de la skill</h3>
+            <h3>{tr("Otros archivos de la skill", "Other files in the skill")}</h3>
             <p className="lz-hint" style={{ marginTop: 0 }}>
-              Solo lectura en esta versión.{" "}
+              {tr("Solo lectura en esta versión.", "Read-only in this version.")}{" "}
               <button type="button" className="lz-link muted" onClick={() => files[0] && api.revealPath(files[0].path.replace(/\/[^/]+$/, "")).catch(() => undefined)}>
-                Mostrar en Finder
+                {tr("Mostrar en Finder", "Show in Finder")}
               </button>
             </p>
             <ul className="lz-list">
@@ -752,9 +753,9 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
                 <li key={f.id}>
                   <button type="button" aria-expanded={extra === f.id} onClick={() => setExtra(extra === f.id ? null : f.id)}>
                     <span className="lz-mono">{f.label}</span>
-                    <span className="r">{extra === f.id ? "Ocultar" : "Ver"}</span>
+                    <span className="r">{extra === f.id ? tr("Ocultar", "Hide") : tr("Ver", "View")}</span>
                   </button>
-                  {extra === f.id && <Code lines={f.text.split("\n").map((text) => ({ text, op: " " as const }))} label={`${f.label} (solo lectura)`} />}
+                  {extra === f.id && <Code lines={f.text.split("\n").map((text) => ({ text, op: " " as const }))} label={tr(`${f.label} (solo lectura)`, `${f.label} (read-only)`)} />}
                 </li>
               ))}
             </ul>
@@ -765,23 +766,23 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   };
 
   function editorLabel(f: PieceFile): string {
-    if (kind === "instructions") return `Texto del bloque ${name}`;
-    if (f.format === "script") return `Script de ${name} (${baseName(f.path)})`;
-    if (!bodyMode) return `Texto completo de ${baseName(f.path)} (${name})`;
-    return `Instrucciones de ${name} (cuerpo de ${baseName(f.path)})`;
+    if (kind === "instructions") return tr(`Texto del bloque ${name}`, `Text of the block ${name}`);
+    if (f.format === "script") return tr(`Script de ${name} (${baseName(f.path)})`, `Script of ${name} (${baseName(f.path)})`);
+    if (!bodyMode) return tr(`Texto completo de ${baseName(f.path)} (${name})`, `Full text of ${baseName(f.path)} (${name})`);
+    return tr(`Instrucciones de ${name} (cuerpo de ${baseName(f.path)})`, `Instructions of ${name} (body of ${baseName(f.path)})`);
   }
   function editorHint(f: PieceFile): string {
     const dest = out.entries.find((e) => e.wholeFile && e.provider === f.id)?.path;
-    if (f.literal && dest) return `Se instala tal cual en ${tildePath(dest)}. Los campos de arriba son la cabecera de este mismo archivo.`;
-    if (kind === "instructions") return "Se suma a las instrucciones en el orden de la lista. Afecta a todos los perfiles que usan este bloque.";
-    if (f.format === "script") return "El hook ejecuta este script. Afecta a todos los perfiles que usan el hook.";
-    return fieldsFile && f === fieldsFile && bodyMode ? "Los campos de arriba son la cabecera de este mismo archivo." : "Es el mismo archivo que los campos: no son dos versiones.";
+    if (f.literal && dest) return tr(`Se instala tal cual en ${tildePath(dest)}. Los campos de arriba son la cabecera de este mismo archivo.`, `Installed as is in ${tildePath(dest)}. The fields above are the header of this same file.`);
+    if (kind === "instructions") return tr("Se suma a las instrucciones en el orden de la lista. Afecta a todos los perfiles que usan este bloque.", "Added to the instructions in list order. It affects every profile that uses this block.");
+    if (f.format === "script") return tr("El hook ejecuta este script. Afecta a todos los perfiles que usan el hook.", "The hook runs this script. It affects every profile that uses the hook.");
+    return fieldsFile && f === fieldsFile && bodyMode ? tr("Los campos de arriba son la cabecera de este mismo archivo.", "The fields above are the header of this same file.") : tr("Es el mismo archivo que los campos: no son dos versiones.", "It is the same file as the fields, not a second version.");
   }
   function contractText(): string {
     const c = agentData?.contract;
     const r = c?.receives?.length ?? 0;
     const s = c?.returns?.sections?.length ?? 0;
-    return `Recibe ${r} ${r === 1 ? "campo" : "campos"} · devuelve ${s} ${s === 1 ? "sección" : "secciones"}`;
+    return tr(`Recibe ${r} ${r === 1 ? "campo" : "campos"} · devuelve ${s} ${s === 1 ? "sección" : "secciones"}`, `Receives ${r} ${r === 1 ? "field" : "fields"} · returns ${s} ${s === 1 ? "section" : "sections"}`);
   }
   function descriptionsDiffer(): boolean {
     const a = fields.claude?.values.description;
@@ -796,7 +797,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   const otherKeys = Object.keys(values).filter((k) => !knownKeys(kind, fieldsFile).includes(k) && k !== fieldsFile?.body_key && !k.startsWith("models."));
   const otherRow = otherKeys.length > 0 && (
     <div className="f wide">
-      <span className="lz-flabel">Otros campos del archivo</span>
+      <span className="lz-flabel">{tr("Otros campos del archivo", "Other fields in the file")}</span>
       <div className="ro">
         {otherKeys.map((k, i) => (
           <span key={k}>
@@ -804,19 +805,19 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             <span className="lz-mono">{k}</span>
           </span>
         ))}{" "}
-        <span className="lz-muted">— se editan en el texto</span>
+        <span className="lz-muted">{tr("— se editan en el texto", "— edited in the text")}</span>
       </div>
     </div>
   );
 
   function readonlyFields() {
     const rows: [string, ReactNode][] = [];
-    if (values.description !== undefined) rows.push([kind === "skill" ? "Cuándo se carga" : "Cuándo usarlo", asText(values.description)]);
+    if (values.description !== undefined) rows.push([kind === "skill" ? tr("Cuándo se carga", "When it is loaded") : tr("Cuándo usarlo", "When to use it"), asText(values.description)]);
     for (const k of knownKeys(kind, fieldsFile)) {
       if (k === "description" || k === "name" || k === fieldsFile?.body_key || values[k] === undefined) continue;
       rows.push([KEY_LABEL[k] ?? k, <span className="lz-mono">{asText(values[k])}</span>]);
     }
-    if (otherKeys.length) rows.push(["Otros campos", <span className="lz-mono">{otherKeys.join(" · ")}</span>]);
+    if (otherKeys.length) rows.push([tr("Otros campos", "Other fields"), <span className="lz-mono">{otherKeys.join(" · ")}</span>]);
     return rows.length ? (
       <dl className="lz-kv">
         {rows.map(([k, v], i) => (
@@ -835,7 +836,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
       const ps = f.id === "agent" ? [] : ([f.id] as Provider[]);
       return (
         <div className="lz-form lz-fields">
-          <Field label="Cuándo usarlo" wide error={descriptionError} hint="El agente principal lee esta frase para decidir si le delega una tarea.">
+          <Field label={tr("Cuándo usarlo", "When to use it")} wide error={descriptionError} hint={tr("El agente principal lee esta frase para decidir si le delega una tarea.", "The main agent reads this sentence to decide whether to delegate a task to it.")}>
             {(id, d) => <textarea id={id} rows={2} aria-describedby={d} aria-invalid={descriptionError ? true : undefined} value={str("description")} onChange={(e) => set("description")(e.target.value)} />}
           </Field>
           {ps.map((p) => {
@@ -843,14 +844,14 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             const over = overrideModel(p);
             const mv = str(keys.model);
             return [
-              <Field key={`m${p}`} label={`Modelo en ${client[p]}`} hint={over ? `En este perfil se usa ${over}. Cámbialo en «En este perfil».` : undefined} error={fieldErrors[keys.model]}>
+              <Field key={`m${p}`} label={tr(`Modelo en ${client[p]}`, `Model in ${client[p]}`)} hint={over ? tr(`En este perfil se usa ${over}. Cámbialo en «En este perfil».`, `This profile uses ${over}. Change it in “In this profile”.`) : undefined} error={fieldErrors[keys.model]}>
                 {(id, d) => (
                   <>
                     <input
                       id={id}
                       aria-describedby={d}
                       list={`${id}-models`}
-                      placeholder="Heredar del agente principal"
+                      placeholder={tr("Heredar del agente principal", "Inherit from the main agent")}
                       value={mv === "inherit" ? "" : mv}
                       onChange={(e) => set(keys.model)(e.target.value || null)}
                     />
@@ -862,10 +863,10 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
                   </>
                 )}
               </Field>,
-              <Field key={`e${p}`} label={`Esfuerzo en ${client[p]}`} error={fieldErrors[keys.effort]}>
+              <Field key={`e${p}`} label={tr(`Esfuerzo en ${client[p]}`, `Effort in ${client[p]}`)} error={fieldErrors[keys.effort]}>
                 {(id, d) => (
                   <select id={id} aria-describedby={d} value={str(keys.effort)} onChange={(e) => set(keys.effort)(e.target.value || null)}>
-                    <option value="">Heredar</option>
+                    <option value="">{tr("Heredar", "Inherit")}</option>
                     {EFFORTS.map((x) => (
                       <option key={x} value={x}>
                         {EFFORT_LABEL[x] ?? x}
@@ -878,12 +879,12 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
           })}
           {f.id === "agent" && (
             <div className="f wide">
-              <span className="lz-flabel">Modelo por cliente</span>
+              <span className="lz-flabel">{tr("Modelo por cliente", "Model per client")}</span>
               <div className="ro">
                 {PROVIDERS.filter((p) => installed(p))
-                  .map((p) => `${client[p]}: ${agentData?.models?.[p]?.model ?? "hereda"}`)
+                  .map((p) => tr(`${client[p]}: ${agentData?.models?.[p]?.model ?? "hereda"}`, `${client[p]}: ${agentData?.models?.[p]?.model ?? "inherits"}`))
                   .join(" · ")}{" "}
-                <span className="lz-muted">— tabla models, se edita en el texto</span>
+                <span className="lz-muted">{tr("— tabla models, se edita en el texto", "— models table, edited in the text")}</span>
               </div>
             </div>
           )}
@@ -895,12 +896,12 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
       return (
         <div className="lz-form lz-fields">
           <div className="f wide">
-            <span className="lz-flabel">Nombre</span>
+            <span className="lz-flabel">{tr("Nombre", "Name")}</span>
             <div className="ro">
-              <span className="lz-mono">{name}</span> <span className="lz-muted">— es la carpeta de la skill</span>
+              <span className="lz-mono">{name}</span> <span className="lz-muted">{tr("— es la carpeta de la skill", "— it is the skill's folder")}</span>
             </div>
           </div>
-          <Field label="Cuándo se carga" wide error={descriptionError} hint="El cliente lee esta frase para decidir si carga la skill.">
+          <Field label={tr("Cuándo se carga", "When it is loaded")} wide error={descriptionError} hint={tr("El cliente lee esta frase para decidir si carga la skill.", "The client reads this sentence to decide whether to load the skill.")}>
             {(id, d) => <textarea id={id} rows={2} aria-describedby={d} aria-invalid={descriptionError ? true : undefined} value={str("description")} onChange={(e) => set("description")(e.target.value)} />}
           </Field>
           {otherRow}
@@ -913,7 +914,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         <div className="lz-form lz-fields">
           <div className="f wide">
             <span className="lz-flabel" id={`${errId}-type`}>
-              Transporte
+              {tr("Transporte", "Transport")}
             </span>
             <div className="lz-seg lz-fileseg" role="group" aria-labelledby={`${errId}-type`}>
               {(["http", "stdio"] as const).map((t) => (
@@ -929,10 +930,10 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             </Field>
           ) : (
             <>
-              <Field label="Orden" error={fieldErrors.command}>
+              <Field label={tr("Orden", "Command")} error={fieldErrors.command}>
                 {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} value={str("command")} onChange={(e) => set("command")(e.target.value || null)} />}
               </Field>
-              <Field label="Argumentos" hint="Separados por espacios." error={fieldErrors.args}>
+              <Field label={tr("Argumentos", "Arguments")} hint={tr("Separados por espacios.", "Separated by spaces.")} error={fieldErrors.args}>
                 {(id, d) => (
                   <input
                     id={id}
@@ -945,10 +946,10 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
               </Field>
             </>
           )}
-          <Field label="Credencial (nombre de la variable)" hint="Reins nunca guarda su valor." error={fieldErrors.bearer_env}>
-            {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} placeholder="MI_SERVICIO_TOKEN" value={str("bearer_env")} onChange={(e) => set("bearer_env")(e.target.value || null)} />}
+          <Field label={tr("Credencial (nombre de la variable)", "Credential (variable name)")} hint={tr("Reins nunca guarda su valor.", "Reins never stores its value.")} error={fieldErrors.bearer_env}>
+            {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} placeholder={tr("MI_SERVICIO_TOKEN", "MY_SERVICE_TOKEN")} value={str("bearer_env")} onChange={(e) => set("bearer_env")(e.target.value || null)} />}
           </Field>
-          <Field label="Variables" hint="Separadas por comas." error={fieldErrors.env_vars}>
+          <Field label="Variables" hint={tr("Separadas por comas.", "Separated by commas.")} error={fieldErrors.env_vars}>
             {(id, d) => (
               <input
                 id={id}
@@ -966,7 +967,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
     if (kind === "hook") {
       return (
         <div className="lz-form lz-fields">
-          <Field label="Evento" error={fieldErrors.event}>
+          <Field label={tr("Evento", "Event")} error={fieldErrors.event}>
             {(id, d) => (
               <>
                 <input id={id} className="lz-mono" list={`${id}-ev`} aria-describedby={d} value={str("event")} onChange={(e) => set("event")(e.target.value)} />
@@ -978,13 +979,13 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
               </>
             )}
           </Field>
-          <Field label="Filtro" error={fieldErrors.matcher}>
-            {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} placeholder="cualquier herramienta" value={str("matcher")} onChange={(e) => set("matcher")(e.target.value || null)} />}
+          <Field label={tr("Filtro", "Filter")} error={fieldErrors.matcher}>
+            {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} placeholder={tr("cualquier herramienta", "any tool")} value={str("matcher")} onChange={(e) => set("matcher")(e.target.value || null)} />}
           </Field>
-          <Field label="Tiempo máximo (segundos)" error={fieldErrors.timeout}>
+          <Field label={tr("Tiempo máximo (segundos)", "Timeout (seconds)")} error={fieldErrors.timeout}>
             {(id, d) => <input id={id} inputMode="numeric" aria-describedby={d} value={str("timeout")} onChange={(e) => set("timeout")(/^\d+$/.test(e.target.value) ? Number(e.target.value) : null)} />}
           </Field>
-          <Field label="Orden" wide error={fieldErrors.command} hint="{dir} es la carpeta del hook en el catálogo.">
+          <Field label={tr("Orden", "Command")} wide error={fieldErrors.command} hint={tr("{dir} es la carpeta del hook en el catálogo.", "{dir} is the hook's folder in the catalog.")}>
             {(id, d) => <input id={id} className="lz-mono" aria-describedby={d} value={str("command")} onChange={(e) => set("command")(e.target.value)} />}
           </Field>
           {otherRow}
@@ -1004,12 +1005,12 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
     return (
       <>
         <p className="lz-hint" style={{ marginTop: 0 }}>
-          Solo afecta a este perfil. El archivo de la pieza se cambia en «Archivo».
+          {tr("Solo afecta a este perfil. El archivo de la pieza se cambia en «Archivo».", "Only affects this profile. The piece's file is changed in “File”.")}
         </p>
-        {!used && <p className="lz-lead">Este perfil no usa la pieza.</p>}
+        {!used && <p className="lz-lead">{tr("Este perfil no usa la pieza.", "This profile does not use the piece.")}</p>}
         {used && kind !== "instructions" && (
           <div className="lz-block" style={{ marginTop: 8 }}>
-            <h3>Se instala en</h3>
+            <h3>{tr("Se instala en", "Installed in")}</h3>
             {PROVIDERS.map((p) => (
               <label key={p} className="lz-check">
                 <input
@@ -1030,7 +1031,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         )}
         {used && kind === "agent" && (
           <div className="lz-block">
-            <h3>Modelo en este perfil</h3>
+            <h3>{tr("Modelo en este perfil", "Model in this profile")}</h3>
             {PROVIDERS.filter((p) => installed(p)).map((p) => (
               <ModelOverride
                 key={p}
@@ -1047,8 +1048,8 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         )}
         {used && kind === "agent" && agentData && (
           <div className="lz-block">
-            <h3>Conexiones</h3>
-            {connections(agentData).length === 0 && <p className="lz-hint" style={{ marginTop: 0 }}>Sin piezas propias: usa las del agente principal.</p>}
+            <h3>{tr("Conexiones", "Connections")}</h3>
+            {connections(agentData).length === 0 && <p className="lz-hint" style={{ marginTop: 0 }}>{tr("Sin piezas propias: usa las del agente principal.", "No pieces of its own: it uses the main agent's.")}</p>}
             {connections(agentData).length > 0 && (
               <ul className="lz-list with-actions lz-conn">
                 {connections(agentData).map((c) => (
@@ -1063,17 +1064,17 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
                       <button
                         type="button"
                         className="lz-link muted"
-                        aria-label={`Desconectar ${c.name} de ${name}`}
+                        aria-label={tr(`Desconectar ${c.name} de ${name}`, `Disconnect ${c.name} from ${name}`)}
                         onClick={async () => {
                           try {
                             await api.editComposition(target, { op: "disconnect", kind: c.kind, name: c.name, from: name });
-                            env.actions.changed(`«${c.name}» desconectado de ${name}.`);
+                            env.actions.changed(tr(`«${c.name}» desconectado de ${name}.`, `“${c.name}” disconnected from ${name}.`));
                           } catch (err) {
                             setSave({ phase: "error", message: errorText(err) });
                           }
                         }}
                       >
-                        Desconectar
+                        {tr("Desconectar", "Disconnect")}
                       </button>
                     )}
                   </li>
@@ -1082,20 +1083,20 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
             )}
             {!ro && (
               <button type="button" className="lz-btn line" onClick={env.actions.openCatalog}>
-                Añadir una pieza
+                {tr("Añadir una pieza", "Add a piece")}
               </button>
             )}
           </div>
         )}
         {used && kind === "agent" && agentData && (
           <div className="lz-block">
-            <h3>Delegación</h3>
+            <h3>{tr("Delegación", "Delegation")}</h3>
             <dl className="lz-kv">
-              <Row k="Recibe de" v={receivers.length ? receivers.join(", ") : <span className="lz-muted">Nadie</span>} />
-              <Row k="Delega en" v={agentData.delegates?.length ? agentData.delegates.join(", ") : <span className="lz-muted">Nadie</span>} />
+              <Row k={tr("Recibe de", "Receives from")} v={receivers.length ? receivers.join(", ") : <span className="lz-muted">{tr("Nadie", "Nobody")}</span>} />
+              <Row k={tr("Delega en", "Delegates to")} v={agentData.delegates?.length ? agentData.delegates.join(", ") : <span className="lz-muted">{tr("Nadie", "Nobody")}</span>} />
               {agentData.contract && (
                 <Row
-                  k="Contrato"
+                  k={tr("Contrato", "Contract")}
                   v={
                     <>
                       {contractText()}{" "}
@@ -1107,7 +1108,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
                           setContractOpen(true);
                         }}
                       >
-                        Ver
+                        {tr("Ver", "View")}
                       </button>
                     </>
                   }
@@ -1118,18 +1119,18 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         )}
         {used && kind !== "agent" && kind !== "instructions" && (
           <div className="lz-block">
-            <h3>Para quién</h3>
+            <h3>{tr("Para quién", "Who it is for")}</h3>
             {(() => {
               const list = kind === "skill" ? agentsUsing("skills") : kind === "mcp" ? agentsUsing("mcp") : agentsUsing("hooks");
               const exclusive = node?.data.kind === "mcp" && node.data.mcp.exclusive;
               return (
                 <dl className="lz-kv">
-                  <Row k="Alcance" v={exclusive ? `Solo ${list.join(", ") || "un subagente"}` : "Para todos"} />
-                  {kind === "skill" && list.length > 0 && <Row k="Precargada en" v={list.join(", ")} />}
+                  <Row k={tr("Alcance", "Scope")} v={exclusive ? tr(`Solo ${list.join(", ") || "un subagente"}`, `Only ${list.join(", ") || "one subagent"}`) : tr("Para todos", "For everyone")} />
+                  {kind === "skill" && list.length > 0 && <Row k={tr("Precargada en", "Preloaded in")} v={list.join(", ")} />}
                   {kind === "mcp" && node?.data.kind === "mcp" && node.data.mcp.codex_fallback && (
-                    <Row k="En Codex" v={node.data.mcp.codex_fallback === "global" ? "Para todos (Codex no lo limita a un subagente)" : "No se instala"} />
+                    <Row k={tr("En Codex", "In Codex")} v={node.data.mcp.codex_fallback === "global" ? tr("Para todos (Codex no lo limita a un subagente)", "For everyone (Codex does not limit it to a subagent)") : tr("No se instala", "Not installed")} />
                   )}
-                  {kind === "hook" && <Row k="En Codex" v="Solo para todos" />}
+                  {kind === "hook" && <Row k={tr("En Codex", "In Codex")} v={tr("Solo para todos", "Only for everyone")} />}
                 </dl>
               );
             })()}
@@ -1142,28 +1143,28 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   function connections(a: NonNullable<typeof agentData>) {
     const mcpAll = status.effective.mcp;
     return [
-      ...(a.skills ?? []).map((s) => ({ id: `skill:${s}`, kind: "skill" as PieceKind, name: s, what: "skill precargada", scope: "Solo este subagente" })),
+      ...(a.skills ?? []).map((s) => ({ id: `skill:${s}`, kind: "skill" as PieceKind, name: s, what: tr("skill precargada", "preloaded skill"), scope: tr("Solo este subagente", "Only this subagent") })),
       ...(a.mcp ?? []).map((m) => ({
         id: `mcp:${m}`,
         kind: "mcp" as PieceKind,
         name: m,
         what: "MCP",
-        scope: mcpAll.find((x) => x.value.name === m)?.value.exclusive ? "Solo este subagente · Codex no lo puede limitar" : "Para todos",
+        scope: mcpAll.find((x) => x.value.name === m)?.value.exclusive ? tr("Solo este subagente · Codex no lo puede limitar", "Only this subagent · Codex cannot limit it") : tr("Para todos", "For everyone"),
       })),
-      ...(a.hooks ?? []).map((h) => ({ id: `hook:${h}`, kind: "hook" as PieceKind, name: h, what: "hook", scope: "Solo este subagente · Claude Code" })),
+      ...(a.hooks ?? []).map((h) => ({ id: `hook:${h}`, kind: "hook" as PieceKind, name: h, what: "hook", scope: tr("Solo este subagente · Claude Code", "Only this subagent · Claude Code") })),
     ];
   }
 
   // ---------- pie
   const reasonId = `${errId}-reason`;
   const saving = save.phase === "saving";
-  const reason = errors.length ? `Corrige ${errors.length} ${errors.length === 1 ? "error" : "errores"} para guardar` : "Sin cambios";
+  const reason = errors.length ? tr(`Corrige ${errors.length} ${errors.length === 1 ? "error" : "errores"} para guardar`, `Fix ${errors.length} ${errors.length === 1 ? "error" : "errors"} to save`) : tr("Sin cambios", "No changes");
   const footer = !doc ? null : !editable ? (
     <div className="lz-pf">
-      <span className="state">Solo lectura</span>
+      <span className="state">{tr("Solo lectura", "Read-only")}</span>
       {probeable && node && (
         <button type="button" className="lz-btn line" onClick={() => env.actions.probe(node)}>
-          Probar
+          {tr("Probar", "Test")}
         </button>
       )}
     </div>
@@ -1172,53 +1173,53 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
       {saveWarnings.length > 0 && (
         <div className="lz-note warn" role="status">
           <Icon name="tri" />
-          <div className="grow">Guardado, con avisos: {saveWarnings.join(" ")}</div>
+          <div className="grow">{tr("Guardado, con avisos: ", "Saved, with warnings: ")}{saveWarnings.join(" ")}</div>
         </div>
       )}
       {doc.used_by.length > 0 && (
         <p className="shared">
-          También la usa {doc.used_by.length === 1 ? "el perfil" : "los perfiles"} {doc.used_by.map((p) => `«${p}»`).join(", ")}: el cambio del archivo le llega también.
+          {tr("También la usa ", "Also used by ")}{doc.used_by.length === 1 ? tr("el perfil", "the profile") : tr("los perfiles", "the profiles")} {doc.used_by.map((p) => tr(`«${p}»`, `“${p}”`)).join(", ")}{tr(": el cambio del archivo le llega también.", ": the file change reaches it too.")}
         </p>
       )}
       {dirty ? (
         <span className="state dirty">
-          {dirtyCount} {dirtyCount === 1 ? "cambio sin guardar" : "cambios sin guardar"}
+          {dirtyCount} {dirtyCount === 1 ? tr("cambio sin guardar", "unsaved change") : tr("cambios sin guardar", "unsaved changes")}
         </span>
       ) : savedLive && !pendingApply ? (
-        <span className="state">Guardado · ya está activo en los clientes</span>
+        <span className="state">{tr("Guardado · ya está activo en los clientes", "Saved · already active in the clients")}</span>
       ) : pendingApply ? (
         <span className="state">
-          Guardado en Reins · falta aplicar{" "}
+          {tr("Guardado en Reins · falta aplicar", "Saved in Reins · not applied yet")}{" "}
           <button type="button" className="lz-link" onClick={env.actions.review}>
-            Revisar y aplicar
+            {tr("Revisar y aplicar", "Review and apply")}
           </button>
         </span>
       ) : (
-        <span className="state">Al día en Reins</span>
+        <span className="state">{tr("Al día en Reins", "Up to date in Reins")}</span>
       )}
       {dirty && (
         <button type="button" className="lz-link" aria-pressed={diffOn} onClick={() => void flush().then(() => { setTab("file"); setDiffOn((v) => !v); })}>
-          Ver cambios
+          {tr("Ver cambios", "View changes")}
         </button>
       )}
       {dirty ? (
         <button type="button" className="lz-btn line" onClick={discard} disabled={saving}>
-          Descartar
+          {tr("Descartar", "Discard")}
         </button>
       ) : (
         <button type="button" className="lz-btn" onClick={() => env.actions.ask(node)}>
-          Pedir un cambio
+          {tr("Pedir un cambio", "Ask for a change")}
         </button>
       )}
       {!(pendingApply && !dirty) && (
         <button type="button" className="lz-btn primary" disabled={!dirty || errors.length > 0 || saving} aria-describedby={!dirty || errors.length ? reasonId : undefined} onClick={() => void doSave()}>
           {saving ? (
             <>
-              Guardando…{Date.now() - (save as { since: number }).since > 2000 && <> <Elapsed start={(save as { since: number }).since} /> s</>}
+              {tr("Guardando…", "Saving…")}{Date.now() - (save as { since: number }).since > 2000 && <> <Elapsed start={(save as { since: number }).since} /> s</>}
             </>
           ) : (
             <>
-              Guardar <kbd className="lz-kbd-in">⌘S</kbd>
+              {tr("Guardar ", "Save ")}<kbd className="lz-kbd-in">⌘S</kbd>
             </>
           )}
         </button>
@@ -1235,7 +1236,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         <div className="lz-note err lz-pnote" role="alert">
           <Icon name="error" />
           <div className="grow">
-            <b>Cambió mientras editabas.</b> Alguien guardó otra versión de este archivo. No se ha guardado nada.
+            <b>{tr("Cambió mientras editabas.", "It changed while you were editing.")}</b>{tr(" Alguien guardó otra versión de este archivo. No se ha guardado nada.", " Someone saved another version of this file. Nothing was saved.")}
             <div className="lz-actions" style={{ marginTop: 6 }}>
               <button
                 type="button"
@@ -1250,13 +1251,13 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
                   }
                 }}
               >
-                Ver las dos versiones
+                {tr("Ver las dos versiones", "View both versions")}
               </button>
               <button type="button" className="lz-link" onClick={discard}>
-                Recargar y perder mis cambios
+                {tr("Recargar y perder mis cambios", "Reload and lose my changes")}
               </button>
               <button type="button" className="lz-link" onClick={() => void doSave(true)}>
-                Guardar encima
+                {tr("Guardar encima", "Save over it")}
               </button>
             </div>
             {changed.theirs && (
@@ -1265,7 +1266,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
                   const theirs = changed.theirs!.files.find((f) => f.id === id);
                   return (
                     <div key={id}>
-                      <p className="lz-hint">{theirs?.label ?? id}: − la otra versión · + la tuya</p>
+                      <p className="lz-hint">{theirs?.label ?? id}{tr(": − la otra versión · + la tuya", ": − the other version · + yours")}</p>
                       <Code lines={compact(lineDiff(theirs?.text ?? "", texts[id] ?? ""), 2)} />
                     </div>
                   );
@@ -1307,9 +1308,9 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   const hasProfileTab = kind !== "instructions";
   const twoColumns = env.full && !env.sheet && !env.oneColumn;
   const tabs = [
-    { id: "file", label: "Archivo" },
-    ...(hasProfileTab && !twoColumns ? [{ id: "profile", label: "En este perfil" }] : []),
-    { id: "out", label: "Lo que se escribe" },
+    { id: "file", label: tr("Archivo", "File") },
+    ...(hasProfileTab && !twoColumns ? [{ id: "profile", label: tr("En este perfil", "In this profile") }] : []),
+    { id: "out", label: tr("Lo que se escribe", "What is written") },
   ];
   const current = tabs.some((t) => t.id === tab) ? tab : "file";
   const content =
@@ -1317,17 +1318,17 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
       <div className="lz-note err" role="alert">
         <Icon name="error" />
         <div className="grow">
-          No se pudo leer {name}: {loadError}
+          {tr("No se pudo leer ", "Could not read ")}{name}: {loadError}
           <div className="lz-actions">
             <button type="button" className="lz-link" onClick={() => setReload((r) => r + 1)}>
-              Reintentar
+              {tr("Reintentar", "Try again")}
             </button>
           </div>
         </div>
       </div>
     ) : !doc ? (
       <p className="lz-hint" role="status">
-        Leyendo {name}… <Loading since={loadingSince} />
+        {tr("Leyendo ", "Reading ")}{name}… <Loading since={loadingSince} />
       </p>
     ) : current === "file" ? (
       fileTab()
@@ -1338,7 +1339,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
     );
 
   const panelTabs = (
-    <Tabs tabs={tabs} current={current} onChange={(t) => { setTab(t); setDiffOn(false); }} idPrefix="pv" label={`Secciones de ${name}`} />
+    <Tabs tabs={tabs} current={current} onChange={(t) => { setTab(t); setDiffOn(false); }} idPrefix="pv" label={tr(`Secciones de ${name}`, `Sections of ${name}`)} />
   );
   const tabPanel = (
     <div className="lz-pb" id={`pv-${current}`} role="tabpanel" aria-labelledby={`pv-tab-${current}`}>
@@ -1348,7 +1349,7 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
 
   return (
     <>
-      <PieceHead env={env} title={name} meta={meta} titleRef={title} menu={menu} menuLabel={`Más acciones de ${name}`} />
+      <PieceHead env={env} title={name} meta={meta} titleRef={title} menu={menu} menuLabel={tr(`Más acciones de ${name}`, `More actions for ${name}`)} />
       {env.sheet ? (
         <div className="lz-pb">
           {notes}
@@ -1356,12 +1357,12 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
         </div>
       ) : twoColumns ? (
         <div className="lz-piece-grid">
-          <aside aria-label="En este perfil">
+          <aside aria-label={tr("En este perfil", "In this profile")}>
             {notes}
             {summaryBlock}
             {hasProfileTab && (
               <>
-                <h3 className="lz-gh3">En este perfil</h3>
+                <h3 className="lz-gh3">{tr("En este perfil", "In this profile")}</h3>
                 {profileTab()}
               </>
             )}
@@ -1438,17 +1439,17 @@ function ModelOverride({
     return (
       <div className="lz-form" style={{ marginBottom: 8 }}>
         <label htmlFor={id}>
-          {client[provider]}: se sustituye solo en este perfil
+          {client[provider]}{tr(": se sustituye solo en este perfil", ": overridden only in this profile")}
         </label>
         <div className="lz-inline">
-          <input id={id} list={`${id}-l`} value={value ?? ""} placeholder={fileModel ?? "modelo"} onChange={(e) => onChange(e.target.value)} />
+          <input id={id} list={`${id}-l`} value={value ?? ""} placeholder={fileModel ?? tr("modelo", "model")} onChange={(e) => onChange(e.target.value)} />
           <datalist id={`${id}-l`}>
             {suggestions.filter((m) => m !== "inherit").map((m) => (
               <option key={m} value={m} />
             ))}
           </datalist>
           <button type="button" className="lz-link muted" onClick={() => onChange(null)}>
-            Quitar la sustitución
+            {tr("Quitar la sustitución", "Remove the override")}
           </button>
         </div>
       </div>
@@ -1456,14 +1457,14 @@ function ModelOverride({
   }
   return (
     <p className="lz-hint" style={{ margin: "0 0 6px" }}>
-      {client[provider]}: usa el del archivo ({fileModel ?? "hereda"}).{" "}
+      {client[provider]}{tr(": usa el del archivo (", ": uses the one from the file (")}{fileModel ?? tr("hereda", "inherits")}).{" "}
       <button type="button" className="lz-link" disabled={!allowed} aria-describedby={allowed ? undefined : reasonId} onClick={() => onChange(fileModel ?? "")}>
-        Sustituirlo solo aquí
+        {tr("Sustituirlo solo aquí", "Override it only here")}
       </button>
       {!allowed && (
         <span id={reasonId} className="lz-block-hint">
           {" "}
-          Se instala desde su archivo nativo tal cual: la sustitución no se aplicaría.
+          {tr("Se instala desde su archivo nativo tal cual: la sustitución no se aplicaría.", "It is installed from its native file as is: the override would not apply.")}
         </span>
       )}
     </p>
@@ -1476,7 +1477,7 @@ export function OutTab({
   literal,
   onCompare,
   onBringDisk,
-  emptyText = "Esta pieza no escribe archivos en los clientes con este perfil.",
+  emptyText = tr("Esta pieza no escribe archivos en los clientes con este perfil.", "This piece does not write files in the clients with this profile."),
 }: {
   out: ReturnType<typeof usePieceFiles>;
   literal: (op: Op) => boolean;
@@ -1510,25 +1511,25 @@ export function OutTab({
           <div className="lz-d-cap">
             <span>{view.caption}</span>
             <button type="button" className="lz-link muted" onClick={() => api.revealPath(entry.path.replace(/#.*/, "")).catch(() => undefined)}>
-              Mostrar en Finder
+              {tr("Mostrar en Finder", "Show in Finder")}
             </button>
           </div>
           {entry.op === "conflict" && entry.source && (
             <div className="lz-actions" style={{ marginBottom: 8 }}>
               <button type="button" className="lz-btn line" onClick={() => onCompare(entry.source!)}>
-                Comparar y decidir
+                {tr("Comparar y decidir", "Compare and decide")}
               </button>
               {literal(entry.source) && (
                 <button type="button" className="lz-link" onClick={() => onBringDisk(entry.source!)}>
-                  Conservar el cambio
+                  {tr("Conservar el cambio", "Keep the change")}
                 </button>
               )}
             </div>
           )}
           {view.lines ? (
-            <Code lines={entry.tag || entry.op === "conflict" ? compact(view.lines, 6) : view.lines} label={`${entry.label} en ${client[entry.provider]}`} />
+            <Code lines={entry.tag || entry.op === "conflict" ? compact(view.lines, 6) : view.lines} label={tr(`${entry.label} en ${client[entry.provider]}`, `${entry.label} in ${client[entry.provider]}`)} />
           ) : (
-            <p className="lz-hint">{link ? "Es un enlace a la carpeta del catálogo: no tiene contenido propio." : "Sin vista previa: es una carpeta o una entrada sin contenido propio."}</p>
+            <p className="lz-hint">{link ? tr("Es un enlace a la carpeta del catálogo: no tiene contenido propio.", "It is a link to the catalog folder: it has no content of its own.") : tr("Sin vista previa: es una carpeta o una entrada sin contenido propio.", "No preview: it is a folder or an entry without content of its own.")}</p>
           )}
         </>
       )}
@@ -1544,19 +1545,19 @@ function InstructionsNav({ env, current }: { env: PieceEnv; current: string }) {
   if (!blocks || blocks.length < 2) return null;
   return (
     <>
-      <h3 className="lz-gh3">Bloques en orden de carga</h3>
-      <ul className="lz-list" aria-label="Bloques de instrucciones">
+      <h3 className="lz-gh3">{tr("Bloques en orden de carga", "Blocks in load order")}</h3>
+      <ul className="lz-list" aria-label={tr("Bloques de instrucciones", "Instruction blocks")}>
         {blocks.map((b, i) => (
           <li key={b.name}>
             <button
               type="button"
               aria-current={b.name === current ? "true" : undefined}
-              onClick={() => b.name !== current && env.actions.open(`instr:${b.name}`, { kind: "parent", id: "instructions", label: "Instrucciones" })}
+              onClick={() => b.name !== current && env.actions.open(`instr:${b.name}`, { kind: "parent", id: "instructions", label: tr("Instrucciones", "Instructions") })}
             >
               <span>
                 {i + 1}. {b.name}
               </span>
-              <span className="r">{b.locked ? "Política · solo lectura" : "Perfil"}</span>
+              <span className="r">{b.locked ? tr("Política · solo lectura", "Policy · read-only") : tr("Perfil", "Profile")}</span>
             </button>
           </li>
         ))}

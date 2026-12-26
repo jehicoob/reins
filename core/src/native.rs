@@ -4,6 +4,8 @@
 //! orden de las claves JSON (gracias a `preserve_order`) y los comentarios TOML
 //! (gracias a `toml_edit`).
 
+use crate::i18n::pick;
+use crate::tr;
 use std::path::Path;
 
 use serde_json::{Map, Value as Json};
@@ -46,20 +48,28 @@ pub fn json_get<'a>(doc: &'a Json, key: &[String]) -> Option<&'a Json> {
 /// Devuelve error si un nodo intermedio existe y no es un objeto.
 pub fn json_set(doc: &mut Json, key: &[String], value: Json) -> Result<()> {
     let Some((last, parents)) = key.split_last() else {
-        return Err(Error::Refused("ruta de claves vacía".into()));
+        return Err(Error::Refused(
+            pick("ruta de claves vacía", "empty key path").into(),
+        ));
     };
     let mut node = doc;
     for segment in parents {
         let object = node.as_object_mut().ok_or_else(|| {
-            Error::Refused(format!("'{segment}' no está dentro de un objeto JSON"))
+            Error::Refused(tr!(
+                "'{segment}' no está dentro de un objeto JSON",
+                "'{segment}' is not inside a JSON object"
+            ))
         })?;
         node = object
             .entry(segment.clone())
             .or_insert_with(|| Json::Object(Map::new()));
     }
-    let object = node
-        .as_object_mut()
-        .ok_or_else(|| Error::Refused(format!("'{last}' no está dentro de un objeto JSON")))?;
+    let object = node.as_object_mut().ok_or_else(|| {
+        Error::Refused(tr!(
+            "'{last}' no está dentro de un objeto JSON",
+            "'{last}' is not inside a JSON object"
+        ))
+    })?;
     object.insert(last.clone(), value);
     Ok(())
 }
@@ -102,13 +112,20 @@ pub fn json_array_upsert(
     }
     let mut node = doc;
     for segment in key {
-        node = node
-            .get_mut(segment)
-            .ok_or_else(|| Error::Refused(format!("falta '{segment}' en el JSON")))?;
+        node = node.get_mut(segment).ok_or_else(|| {
+            Error::Refused(tr!(
+                "falta '{segment}' en el JSON",
+                "'{segment}' is missing from the JSON"
+            ))
+        })?;
     }
-    let list = node
-        .as_array_mut()
-        .ok_or_else(|| Error::Refused(format!("'{}' no es una lista JSON", key.join("."))))?;
+    let list = node.as_array_mut().ok_or_else(|| {
+        Error::Refused(tr!(
+            "'{}' no es una lista JSON",
+            "'{}' is not a JSON list",
+            key.join(".")
+        ))
+    })?;
     let position = replace_hash.and_then(|hash| {
         list.iter()
             .position(|item| crate::fsutil::sha256_hex(item.to_string().as_bytes()) == hash)
@@ -182,7 +199,9 @@ pub fn toml_get(doc: &DocumentMut, key: &[String]) -> Option<Json> {
 /// Devuelve error si un nodo intermedio existe y no es una tabla.
 pub fn toml_set(doc: &mut DocumentMut, key: &[String], value: &Json) -> Result<()> {
     let Some((last, parents)) = key.split_last() else {
-        return Err(Error::Refused("ruta de claves vacía".into()));
+        return Err(Error::Refused(
+            pick("ruta de claves vacía", "empty key path").into(),
+        ));
     };
     let mut table: &mut Table = doc.as_table_mut();
     for segment in parents {
@@ -194,7 +213,12 @@ pub fn toml_set(doc: &mut DocumentMut, key: &[String], value: &Json) -> Result<(
         table = table
             .get_mut(segment)
             .and_then(Item::as_table_mut)
-            .ok_or_else(|| Error::Refused(format!("'{segment}' no es una tabla TOML")))?;
+            .ok_or_else(|| {
+                Error::Refused(tr!(
+                    "'{segment}' no es una tabla TOML",
+                    "'{segment}' is not a TOML table"
+                ))
+            })?;
     }
     let mut new_item = json_to_item(value);
     match table.get_mut(last) {

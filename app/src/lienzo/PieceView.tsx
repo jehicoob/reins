@@ -25,6 +25,7 @@ import { client, ExitConfirm, layerName, MarkNotes, modelText, OriginBlock, orig
 import { Elapsed, tildePath } from "../components";
 import type { InspectTarget, PieceEnv } from "./pieceParts";
 import { usePieceFiles } from "./usePieceFiles";
+import { tr } from "../i18n";
 
 export type { InspectTarget, PieceActions, PieceEnv, PieceFrom, PieceHandle, PieceIncoming, ProbeState } from "./pieceParts";
 
@@ -92,9 +93,9 @@ function MissingView({ env }: { env: PieceEnv }) {
   useSimpleHandle(env);
   return (
     <>
-      <PieceHead env={env} title="Pieza no encontrada" meta="" titleRef={title} menu={[]} menuLabel="" />
+      <PieceHead env={env} title={tr("Pieza no encontrada", "Piece not found")} meta="" titleRef={title} menu={[]} menuLabel="" />
       <div className="lz-pb">
-        <p className="lz-lead">Esta pieza ya no está en lo que se está editando.</p>
+        <p className="lz-lead">{tr("Esta pieza ya no está en lo que se está editando.", "This piece is no longer in what you are editing.")}</p>
       </div>
     </>
   );
@@ -107,45 +108,45 @@ function ConflictView({ env, target }: { env: PieceEnv; target: Extract<InspectT
   const title = useTitleFocus(c.subjects.join("|"));
   useSimpleHandle(env);
   const first = env.model.nodes[c.subjects[0]] ?? null;
-  const name = c.kind === "overlap" ? "Se solapan" : c.kind === "hook-event" ? "Mismo evento" : c.kind === "mcp-duplicate" ? "Servidores duplicados" : c.kind === "name-clash" ? "Mismo nombre" : "Delegación sin destino";
+  const name = c.kind === "overlap" ? tr("Se solapan", "Overlap") : c.kind === "hook-event" ? tr("Mismo evento", "Same event") : c.kind === "mcp-duplicate" ? tr("Servidores duplicados", "Duplicate servers") : c.kind === "name-clash" ? tr("Mismo nombre", "Same name") : tr("Delegación sin destino", "Delegation with no target");
   return (
     <>
-      <PieceHead env={env} title={name} meta={`Conflicto · ${c.providers.map((p) => client[p]).join(" y ")}`} titleRef={title} menu={[]} menuLabel="" />
+      <PieceHead env={env} title={name} meta={tr(`Conflicto · ${c.providers.map((p) => client[p]).join(" y ")}`, `Conflict · ${c.providers.map((p) => client[p]).join(" and ")}`)} titleRef={title} menu={[]} menuLabel="" />
       <div className="lz-pb">
         <p className="lz-lead">{c.message}</p>
         {target.resolved && (
           <div className="lz-note ok plain">
             <Icon name="check" />
-            <div className="grow">La propuesta del asistente lo resuelve.</div>
+            <div className="grow">{tr("La propuesta del asistente lo resuelve.", "The assistant's proposal resolves it.")}</div>
           </div>
         )}
         {c.detail.length > 0 && (
           <dl className="lz-kv">
             {c.detail.map((d, i) => {
               const [k, ...v] = d.split(": ");
-              return v.length ? <Row key={i} k={k} v={<span className="lz-mono">{v.join(": ")}</span>} /> : <Row key={i} k="Evidencia" v={d} />;
+              return v.length ? <Row key={i} k={k} v={<span className="lz-mono">{v.join(": ")}</span>} /> : <Row key={i} k={tr("Evidencia", "Evidence")} v={d} />;
             })}
           </dl>
         )}
         <div className="lz-block">
-          <h3>Cómo se resuelve</h3>
+          <h3>{tr("Cómo se resuelve", "How to resolve it")}</h3>
           <p className="lz-lead">{c.hint}</p>
         </div>
         <div className="lz-actions">
           {!target.resolved && (
             <button type="button" className="lz-btn primary" disabled={!!env.askBlocked} title={env.askBlocked ?? undefined} onClick={() => env.actions.ask(first, c)}>
-              Resolver con el asistente
+              {tr("Resolver con el asistente", "Resolve with the assistant")}
             </button>
           )}
           {c.subjects
             .filter((s) => env.model.nodes[s])
             .map((s) => (
               <button key={s} type="button" className="lz-link" onClick={() => env.actions.open(s)}>
-                Abrir {env.model.nodes[s].name}
+                {tr("Abrir ", "Open ")}{env.model.nodes[s].name}
               </button>
             ))}
         </div>
-        {c.kind === "overlap" && <p className="lz-hint">Es una similitud entre descripciones: puede solaparse, no es una certeza.</p>}
+        {c.kind === "overlap" && <p className="lz-hint">{tr("Es una similitud entre descripciones: puede solaparse, no es una certeza.", "The descriptions are similar: they may overlap, but it is not certain.")}</p>}
       </div>
     </>
   );
@@ -163,16 +164,16 @@ function GroupView({ env, node }: { env: PieceEnv; node: GraphNode }) {
   const flagged = kids.filter((k) => k.marks.length > 0);
   const shown = kids.filter((k) => !onlyFlagged || k.marks.length > 0).filter((k) => !filter || k.name.toLowerCase().includes(filter.toLowerCase()));
   const label = node.data.kind === "group" && node.data.of === "hooks" ? "Hooks" : "Skills";
-  const menu: MenuItem[] = childrenAsNodes(node) ? [{ kind: "item", label: env.expanded.has(node.id) ? "Plegar en el lienzo" : "Desplegar en el lienzo", run: () => env.actions.toggleGroup(node.id) }] : [];
+  const menu: MenuItem[] = childrenAsNodes(node) ? [{ kind: "item", label: env.expanded.has(node.id) ? tr("Plegar en el lienzo", "Collapse on the canvas") : tr("Desplegar en el lienzo", "Expand on the canvas"), run: () => env.actions.toggleGroup(node.id) }] : [];
   return (
     <>
       <PieceHead
         env={env}
         title={node.name}
-        meta={node.data.kind === "group" && node.data.of === "skills" ? "Grupo · se cargan cuando encajan con su descripción" : "Grupo · se ejecutan en eventos del cliente"}
+        meta={node.data.kind === "group" && node.data.of === "skills" ? tr("Grupo · se cargan cuando encajan con su descripción", "Group · loaded when they match their description") : tr("Grupo · se ejecutan en eventos del cliente", "Group · run on client events")}
         titleRef={title}
         menu={menu}
-        menuLabel={`Más acciones de ${node.name}`}
+        menuLabel={tr(`Más acciones de ${node.name}`, `More actions for ${node.name}`)}
       />
       <div className="lz-pb">
         <MarkNotes node={node} env={env} />
@@ -181,25 +182,25 @@ function GroupView({ env, node }: { env: PieceEnv; node: GraphNode }) {
             {kids.length > 8 && (
               <div className="lz-form">
                 <label htmlFor="pv-group-filter" className="lz-sr">
-                  Filtrar
+                  {tr("Filtrar", "Filter")}
                 </label>
-                <input id="pv-group-filter" placeholder={`Filtrar ${kids.length}…`} value={filter} onChange={(e) => setFilter(e.target.value)} />
+                <input id="pv-group-filter" placeholder={tr(`Filtrar ${kids.length}…`, `Filter ${kids.length}…`)} value={filter} onChange={(e) => setFilter(e.target.value)} />
               </div>
             )}
             {flagged.length > 0 && (
               <button type="button" className="lz-btn" aria-pressed={onlyFlagged} onClick={() => setOnlyFlagged((v) => !v)}>
-                Con avisos ({flagged.length})
+                {tr("Con avisos (", "With warnings (")}{flagged.length})
               </button>
             )}
           </div>
         )}
-        {shown.length === 0 && <p className="lz-hint">Nada que coincida.</p>}
+        {shown.length === 0 && <p className="lz-hint">{tr("Nada que coincida.", "No matches.")}</p>}
         <ul className="lz-list">
           {shown.slice(0, 200).map((k) => (
             <li key={k.id}>
               <button type="button" onClick={() => env.actions.open(k.id, { kind: "parent", id: node.id, label })}>
                 <span>{k.name}</span>
-                <span className="r">{k.marks[0]?.label ?? (k.proposal ? `Propuesta · ${k.proposal}` : k.overridden ? "Gana la política" : k.foreign ? "Fuera de Reins" : layerName(k))}</span>
+                <span className="r">{k.marks[0]?.label ?? (k.proposal ? tr(`Propuesta · ${k.proposal}`, `Proposal · ${k.proposal}`) : k.overridden ? tr("Gana la política", "The policy wins") : k.foreign ? tr("Fuera de Reins", "Outside Reins") : layerName(k))}</span>
               </button>
             </li>
           ))}
@@ -225,26 +226,26 @@ function ForeignView({ env, node }: { env: PieceEnv; node: GraphNode }) {
       .catch(() => setText(null));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id]);
-  const what = node.data.kind === "external" ? { agent: "Subagente", mcp: "MCP", skill: "Skill" }[node.data.what] : node.data.kind === "plugin" ? "Plugin" : "Hook";
+  const what = node.data.kind === "external" ? { agent: tr("Subagente", "Subagent"), mcp: "MCP", skill: "Skill" }[node.data.what] : node.data.kind === "plugin" ? "Plugin" : "Hook";
   const probeable = ["agent", "mcp", "skill", "plugin"].includes(node.kind) && env.status.detections.some((d) => d.binary);
   const rows: [string, ReactNode][] =
     node.data.kind === "plugin"
-      ? [["Cliente", client[node.data.provider]], ["Identificador", <span className="lz-mono">{node.data.plugin}</span>]]
+      ? [[tr("Cliente", "Client"), client[node.data.provider]], [tr("Identificador", "Identifier"), <span className="lz-mono">{node.data.plugin}</span>]]
       : node.data.kind === "foreign-hook"
-        ? [["Evento", <span className="lz-mono">{node.data.event}</span>], ...node.data.detail.map((d): [string, ReactNode] => ["Detalle", <span className="lz-mono">{d}</span>])]
+        ? [[tr("Evento", "Event"), <span className="lz-mono">{node.data.event}</span>], ...node.data.detail.map((d): [string, ReactNode] => [tr("Detalle", "Details"), <span className="lz-mono">{d}</span>])]
         : where.map(([p, path]): [string, ReactNode] => [client[p], <span className="lz-mono">{tildePath(path)}</span>]);
   const menu: MenuItem[] = [
-    ...(where[0] ? [{ kind: "item", label: "Mostrar en Finder", run: () => api.revealPath(where[0][1]).catch(() => undefined) } as MenuItem] : []),
-    ...(probeable ? [{ kind: "item", label: "Probar", run: () => env.actions.probe(node) } as MenuItem] : []),
+    ...(where[0] ? [{ kind: "item", label: tr("Mostrar en Finder", "Show in Finder"), run: () => api.revealPath(where[0][1]).catch(() => undefined) } as MenuItem] : []),
+    ...(probeable ? [{ kind: "item", label: tr("Probar", "Test"), run: () => env.actions.probe(node) } as MenuItem] : []),
   ];
   return (
     <>
-      <PieceHead env={env} title={node.name} meta={`${what} · ${node.data.kind === "plugin" ? "No gestionado" : "Fuera de Reins"}`} titleRef={title} menu={menu} menuLabel={`Más acciones de ${node.name}`} />
+      <PieceHead env={env} title={node.name} meta={tr(`${what} · ${node.data.kind === "plugin" ? "No gestionado" : "Fuera de Reins"}`, `${what} · ${node.data.kind === "plugin" ? "Unmanaged" : "Outside Reins"}`)} titleRef={title} menu={menu} menuLabel={tr(`Más acciones de ${node.name}`, `More actions for ${node.name}`)} />
       <div className="lz-piece-sum">
         <div className="lz-note plain">
           <Icon name="lock" />
           <div className="grow">
-            {node.data.kind === "plugin" ? "Lo instalaste fuera de Reins. Reins lo ve, no lo gestiona." : "Está instalado sin pasar por Reins: el cliente lo carga, pero Reins no lo gestiona."}
+            {node.data.kind === "plugin" ? tr("Lo instalaste fuera de Reins. Reins lo ve, no lo gestiona.", "You installed it outside Reins. Reins sees it but does not manage it.") : tr("Está instalado sin pasar por Reins: el cliente lo carga, pero Reins no lo gestiona.", "It was installed without Reins: the client loads it, but Reins does not manage it.")}
           </div>
         </div>
         <dl className="lz-kv">
@@ -254,27 +255,27 @@ function ForeignView({ env, node }: { env: PieceEnv; node: GraphNode }) {
         </dl>
         <ProbeBlock node={node} env={env} />
       </div>
-      {where[0] && <Tabs tabs={[{ id: "file", label: "Archivo" }]} current={tab} onChange={setTab} idPrefix="pv" label={`Secciones de ${node.name}`} />}
+      {where[0] && <Tabs tabs={[{ id: "file", label: tr("Archivo", "File") }]} current={tab} onChange={setTab} idPrefix="pv" label={tr(`Secciones de ${node.name}`, `Sections of ${node.name}`)} />}
       <div className="lz-pb" id="pv-file" role={where[0] ? "tabpanel" : undefined} aria-labelledby={where[0] ? "pv-tab-file" : undefined}>
         {where[0] &&
           (text === undefined ? (
-            <p className="lz-hint">Leyendo el archivo…</p>
+            <p className="lz-hint">{tr("Leyendo el archivo…", "Reading the file…")}</p>
           ) : text === null ? (
-            <p className="lz-hint">Sin vista previa: es una carpeta o un archivo binario.</p>
+            <p className="lz-hint">{tr("Sin vista previa: es una carpeta o un archivo binario.", "No preview: it is a folder or a binary file.")}</p>
           ) : (
-            <Code lines={text.split("\n").map((t) => ({ text: t, op: " " as const }))} label={`Archivo de ${node.name} (solo lectura)`} />
+            <Code lines={text.split("\n").map((t) => ({ text: t, op: " " as const }))} label={tr(`Archivo de ${node.name} (solo lectura)`, `File of ${node.name} (read-only)`)} />
           ))}
       </div>
       <div className="lz-pf">
-        <span className="state">Solo lectura</span>
+        <span className="state">{tr("Solo lectura", "Read-only")}</span>
         {node.data.kind === "external" ? (
           <button type="button" className="lz-btn primary" onClick={() => env.actions.openSheet("adopt")}>
-            Adoptar…
+            {tr("Adoptar…", "Adopt…")}
           </button>
         ) : (
           probeable && (
             <button type="button" className="lz-btn primary" onClick={() => env.actions.probe(node)}>
-              Probar
+              {tr("Probar", "Test")}
             </button>
           )
         )}
@@ -300,7 +301,7 @@ function InstructionsView({ env, initialTab }: { env: PieceEnv; initialTab?: str
     setBlocks((bs) => (bs ? [...bs.filter((b) => b.locked), ...names.map((n) => bs.find((b) => b.name === n)!)] : bs));
     try {
       await api.editComposition(env.target, { op: "reorder", list: "instructions", agent: null, names });
-      env.actions.changed("Orden de las instrucciones guardado. Falta aplicar.");
+      env.actions.changed(tr("Orden de las instrucciones guardado. Falta aplicar.", "Instruction order saved. Not applied yet."));
     } catch (err) {
       setError(errorText(err));
       setReload((r) => r + 1);
@@ -317,26 +318,26 @@ function InstructionsView({ env, initialTab }: { env: PieceEnv; initialTab?: str
 
   return (
     <>
-      <PieceHead env={env} title="Instrucciones" meta="CLAUDE.md · AGENTS.md" titleRef={title} menu={[]} menuLabel="" />
+      <PieceHead env={env} title={tr("Instrucciones", "Instructions")} meta="CLAUDE.md · AGENTS.md" titleRef={title} menu={[]} menuLabel="" />
       <div className="lz-piece-sum">
         {node && <MarkNotes node={node} env={env} />}
         <p className="lz-hint" style={{ marginTop: 0 }}>
-          Lo que recibe el agente al empezar. Primero la política, después tu perfil: se suman, no se anulan.
+          {tr("Lo que recibe el agente al empezar. Primero la política, después tu perfil: se suman, no se anulan.", "What the agent receives at the start. The policy first, then your profile: they add up, they do not replace each other.")}
         </p>
       </div>
       <Tabs
         tabs={[
-          { id: "list", label: "Bloques" },
-          { id: "out", label: "Lo que se escribe" },
+          { id: "list", label: tr("Bloques", "Blocks") },
+          { id: "out", label: tr("Lo que se escribe", "What is written") },
         ]}
         current={tab}
         onChange={setTab}
         idPrefix="pv"
-        label="Secciones de Instrucciones"
+        label={tr("Secciones de Instrucciones", "Sections of Instructions")}
       />
       <div className="lz-pb" id={`pv-${tab}`} role="tabpanel" aria-labelledby={`pv-tab-${tab}`}>
         {tab === "out" ? (
-          <OutTab out={out} literal={() => false} onCompare={env.actions.compare} onBringDisk={() => undefined} emptyText="No hay archivos de instrucciones con este perfil." />
+          <OutTab out={out} literal={() => false} onCompare={env.actions.compare} onBringDisk={() => undefined} emptyText={tr("No hay archivos de instrucciones con este perfil.", "There are no instruction files with this profile.")} />
         ) : error ? (
           <div className="lz-note err" role="alert">
             <Icon name="error" />
@@ -344,13 +345,13 @@ function InstructionsView({ env, initialTab }: { env: PieceEnv; initialTab?: str
           </div>
         ) : !blocks ? (
           <p className="lz-hint" role="status">
-            Leyendo los bloques…
+            {tr("Leyendo los bloques…", "Reading the blocks…")}
           </p>
         ) : blocks.length === 0 ? (
-          <p className="lz-lead">Este perfil no usa bloques de instrucciones. Añádelos desde el catálogo.</p>
+          <p className="lz-lead">{tr("Este perfil no usa bloques de instrucciones. Añádelos desde el catálogo.", "This profile uses no instruction blocks. Add them from the catalog.")}</p>
         ) : (
           <>
-            <ul className="lz-list lz-order" aria-label="Bloques en orden de carga">
+            <ul className="lz-list lz-order" aria-label={tr("Bloques en orden de carga", "Blocks in load order")}>
               {blocks.map((b, i) => (
                 <li
                   key={b.name}
@@ -378,17 +379,17 @@ function InstructionsView({ env, initialTab }: { env: PieceEnv; initialTab?: str
                       e.preventDefault();
                       move(b.name, e.key === "ArrowUp" ? -1 : 1);
                     }}
-                    onClick={() => env.actions.open(`instr:${b.name}`, { kind: "parent", id: "instructions", label: "Instrucciones" })}
+                    onClick={() => env.actions.open(`instr:${b.name}`, { kind: "parent", id: "instructions", label: tr("Instrucciones", "Instructions") })}
                   >
                     <span>
                       {i + 1}. {b.name}
                     </span>
-                    <span className="r">{b.locked ? "Política · solo lectura" : "Perfil"}</span>
+                    <span className="r">{b.locked ? tr("Política · solo lectura", "Policy · read-only") : tr("Perfil", "Profile")}</span>
                   </button>
                 </li>
               ))}
             </ul>
-            {own.length > 1 && <p className="lz-hint">Arrastra el asa u usa Opción + ↑/↓ para cambiar el orden de los bloques de tu perfil.</p>}
+            {own.length > 1 && <p className="lz-hint">{tr("Arrastra el asa u usa Opción + ↑/↓ para cambiar el orden de los bloques de tu perfil.", "Drag the handle or use Option + ↑/↓ to change the order of your profile's blocks.")}</p>}
           </>
         )}
       </div>
@@ -446,7 +447,7 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
       // Solo cambian `[orchestrator]` y `[delegation]` sobre lo que se acaba de leer.
       await api.saveProfile(env.target, { ...saved, orchestrator: draft.orchestrator, delegation: draft.delegation });
       env.onDirty(false);
-      setAnnounce("Guardado en Reins. Falta aplicar.");
+      setAnnounce(tr("Guardado en Reins. Falta aplicar.", "Saved in Reins. Not applied yet."));
       setReload((r) => r + 1);
       env.actions.changed();
       return true;
@@ -466,9 +467,9 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
   const forAll = env.model.edges.filter((e) => e.from === "main" && e.kind === "base").map((e) => env.model.nodes[e.to]).filter((n): n is GraphNode => !!n && n.kind !== "instructions");
   const pendingApply = out.entries.some((e) => e.op && e.op !== "unchanged" && e.op !== "conflict");
   const menu: MenuItem[] = [
-    { kind: "item", label: "Pedir un cambio al asistente", run: () => env.actions.ask(node) },
-    ...(env.status.detections.some((d) => d.binary) ? [{ kind: "item", label: "Probar", run: () => env.actions.probe(node) } as MenuItem] : []),
-    { kind: "item", label: "¿De dónde sale?", run: () => setOrigin((o) => !o) },
+    { kind: "item", label: tr("Pedir un cambio al asistente", "Ask the assistant for a change"), run: () => env.actions.ask(node) },
+    ...(env.status.detections.some((d) => d.binary) ? [{ kind: "item", label: tr("Probar", "Test"), run: () => env.actions.probe(node) } as MenuItem] : []),
+    { kind: "item", label: tr("¿De dónde sale?", "Where does it come from?"), run: () => setOrigin((o) => !o) },
   ];
 
   const settings = !draft ? null : (
@@ -476,14 +477,14 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
       <OrchestratorSection draft={draft} update={update} ctx={ctx} />
       <DelegationSection draft={draft} update={update} ctx={ctx} />
       <div className="lz-block">
-        <h3>Piezas para todos</h3>
+        <h3>{tr("Piezas para todos", "Pieces for everyone")}</h3>
         {forAll.length === 0 ? (
-          <p className="lz-hint" style={{ marginTop: 0 }}>Ninguna todavía.</p>
+          <p className="lz-hint" style={{ marginTop: 0 }}>{tr("Ninguna todavía.", "None yet.")}</p>
         ) : (
           <ul className="lz-list">
             {forAll.map((n) => (
               <li key={n.id}>
-                <button type="button" onClick={() => env.actions.open(n.id, { kind: "parent", id: "main", label: "Agente principal" })}>
+                <button type="button" onClick={() => env.actions.open(n.id, { kind: "parent", id: "main", label: tr("Agente principal", "Main agent") })}>
                   <span>{n.name}</span>
                   <span className="r">{n.marks[0]?.label ?? layerName(n)}</span>
                 </button>
@@ -497,7 +498,7 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
 
   return (
     <>
-      <PieceHead env={env} title="Agente principal" meta={`Orquestador · ${layerName(node)}`} titleRef={title} menu={menu} menuLabel="Más acciones del agente principal" />
+      <PieceHead env={env} title={tr("Agente principal", "Main agent")} meta={tr(`Orquestador · ${layerName(node)}`, `Orchestrator · ${layerName(node)}`)} titleRef={title} menu={menu} menuLabel={tr("Más acciones del agente principal", "More actions for the main agent")} />
       <div className="lz-piece-sum">
         <MarkNotes node={node} env={env} />
         <dl className="lz-kv">
@@ -510,23 +511,23 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
       </div>
       <Tabs
         tabs={[
-          { id: "settings", label: "Ajustes" },
-          { id: "out", label: "Lo que se escribe" },
+          { id: "settings", label: tr("Ajustes", "Settings") },
+          { id: "out", label: tr("Lo que se escribe", "What is written") },
         ]}
         current={tab}
         onChange={setTab}
         idPrefix="pv"
-        label="Secciones del agente principal"
+        label={tr("Secciones del agente principal", "Sections of the main agent")}
       />
       <div className="lz-pb" id={`pv-${tab}`} role="tabpanel" aria-labelledby={`pv-tab-${tab}`}>
         {error ? (
           <div className="lz-note err" role="alert">
             <Icon name="error" />
             <div className="grow">
-              No se pudo leer el agente principal: {error}
+              {tr("No se pudo leer el agente principal: ", "Could not read the main agent: ")}{error}
               <div className="lz-actions">
                 <button type="button" className="lz-link" onClick={() => setReload((r) => r + 1)}>
-                  Reintentar
+                  {tr("Reintentar", "Try again")}
                 </button>
               </div>
             </div>
@@ -537,7 +538,7 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
           settings
         ) : (
           <p className="lz-hint" role="status">
-            Leyendo el agente principal…
+            {tr("Leyendo el agente principal…", "Reading the main agent…")}
           </p>
         )}
       </div>
@@ -549,7 +550,7 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
       )}
       {env.exit && dirty && (
         <ExitConfirm
-          name="el agente principal"
+          name={tr("el agente principal", "the main agent")}
           onKeep={env.onExitCancel}
           onDiscard={() => {
             const run = env.exit!;
@@ -566,39 +567,39 @@ function MainView({ env, initialTab }: { env: PieceEnv; initialTab?: string }) {
       {draft && (
         <div className="lz-pf">
           {dirty ? (
-            <span className="state dirty">Cambios sin guardar</span>
+            <span className="state dirty">{tr("Cambios sin guardar", "Unsaved changes")}</span>
           ) : pendingApply ? (
             <span className="state">
-              Guardado en Reins · falta aplicar{" "}
+              {tr("Guardado en Reins · falta aplicar", "Saved in Reins · not applied yet")}{" "}
               <button type="button" className="lz-link" onClick={env.actions.review}>
-                Revisar y aplicar
+                {tr("Revisar y aplicar", "Review and apply")}
               </button>
             </span>
           ) : (
-            <span className="state">Al día en Reins</span>
+            <span className="state">{tr("Al día en Reins", "Up to date in Reins")}</span>
           )}
           {dirty ? (
             <button type="button" className="lz-btn line" onClick={() => setDraft(saved)}>
-              Descartar
+              {tr("Descartar", "Discard")}
             </button>
           ) : (
             <button type="button" className="lz-btn" onClick={() => env.actions.ask(node)}>
-              Pedir un cambio
+              {tr("Pedir un cambio", "Ask for a change")}
             </button>
           )}
           <button type="button" className="lz-btn primary" disabled={!dirty || saving !== null} aria-describedby={dirty ? undefined : "pv-main-reason"} onClick={() => void save()}>
             {saving !== null ? (
               <>
-                Guardando…{Date.now() - saving > 2000 && <> <Elapsed start={saving} /> s</>}
+                {tr("Guardando…", "Saving…")}{Date.now() - saving > 2000 && <> <Elapsed start={saving} /> s</>}
               </>
             ) : (
               <>
-                Guardar <kbd className="lz-kbd-in">⌘S</kbd>
+                {tr("Guardar ", "Save ")}<kbd className="lz-kbd-in">⌘S</kbd>
               </>
             )}
           </button>
           <span id="pv-main-reason" className="lz-sr">
-            Sin cambios
+            {tr("Sin cambios", "No changes")}
           </span>
         </div>
       )}

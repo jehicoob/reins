@@ -196,6 +196,8 @@ barra del asistente (640 × 52 px, a 24 px del borde). Abajo a la derecha, zoom 
 **Ventana estrecha (< 1100 px):** la vista de pieza se abre en pantalla completa («Ver en el lienzo» la reduce a la hoja inferior); Aplicar y asistente pasan a hoja inferior a todo el
 ancho (12 px de margen, alto `min(50 %, 420 px)`); la barra del asistente se reduce a «Asistente
 ⌘K»; en la propuesta va primero lo que bloquea. **< 960 px:** «Avisos» queda en icono + número.
+**< 720 px** (ventana mínima con la interfaz al 125 % o más): el filtro de clientes baja a una segunda
+línea, el lienzo reserva ese sitio y la barra del asistente se aparta del zoom.
 Ventana mínima 860 × 560 (`tauri.conf.json`). Tamaños de comprobación: 1440 × 900, 1180 × 780,
 1024 × 768 y 860 × 560. Las rutas largas usan `overflow-wrap:anywhere`; los nombres de nodo,
 estrechamiento + elipsis.

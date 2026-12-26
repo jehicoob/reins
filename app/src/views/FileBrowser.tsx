@@ -6,13 +6,14 @@ import { api, errorText } from "../api";
 import { CodeView, Markdown } from "../markdown";
 import { Alert, Busy } from "../components";
 import type { BrowseEntry, BrowseTree, FilePreview } from "../types";
+import { tr } from "../i18n";
 
 /** Texto del botón según el sistema operativo. */
 function revealLabel(): string {
   const platform = navigator.userAgent;
-  if (/Mac/i.test(platform)) return "Mostrar en Finder";
-  if (/Win/i.test(platform)) return "Mostrar en el Explorador";
-  return "Abrir la carpeta";
+  if (/Mac/i.test(platform)) return tr("Mostrar en Finder", "Show in Finder");
+  if (/Win/i.test(platform)) return tr("Mostrar en el Explorador", "Show in Explorer");
+  return tr("Abrir la carpeta", "Open the folder");
 }
 
 function size(bytes: number): string {
@@ -81,16 +82,16 @@ export function FileBrowser({ root, title, onClose }: { root: string; title?: st
             {revealLabel()}
           </button>
           <button type="button" onClick={onClose}>
-            Cerrar
+            {tr("Cerrar", "Close")}
           </button>
         </div>
       </div>
       {error && <Alert tone="danger">{error}</Alert>}
-      {!tree && !error && <Busy label="Leyendo archivos…" />}
+      {!tree && !error && <Busy label={tr("Leyendo archivos…", "Reading files…")} />}
       {tree && (
         <div className={tree.single_file ? "browser-body single" : "browser-body"}>
           {!tree.single_file && (
-            <nav className="browser-tree" aria-label="Archivos">
+            <nav className="browser-tree" aria-label={tr("Archivos", "Files")}>
               <ul>
                 {visible.map((entry) => (
                   <li key={entry.path}>
@@ -101,7 +102,7 @@ export function FileBrowser({ root, title, onClose }: { root: string; title?: st
                       aria-current={selected === entry.path ? "true" : undefined}
                       aria-expanded={entry.dir ? !collapsed.has(entry.path) : undefined}
                       disabled={entry.symlink}
-                      title={entry.symlink ? "Enlace simbólico: no se recorre" : entry.path}
+                      title={entry.symlink ? tr("Enlace simbólico: no se recorre", "Symbolic link: not followed") : entry.path}
                       onClick={() => (entry.dir ? toggle(entry.path) : setSelected(entry.path))}
                     >
                       <span className={entry.dir ? "tree-icon folder" : "tree-icon file"} aria-hidden="true" />
@@ -111,12 +112,12 @@ export function FileBrowser({ root, title, onClose }: { root: string; title?: st
                   </li>
                 ))}
               </ul>
-              {tree.truncated && <p className="meta">Hay más archivos de los que se muestran.</p>}
+              {tree.truncated && <p className="meta">{tr("Hay más archivos de los que se muestran.", "There are more files than shown.")}</p>}
             </nav>
           )}
           <div className="browser-preview">
             {selected === null ? (
-              <p className="muted">La carpeta está vacía.</p>
+              <p className="muted">{tr("La carpeta está vacía.", "The folder is empty.")}</p>
             ) : (
               <Preview root={root} relative={selected} />
             )}
@@ -143,7 +144,7 @@ function Preview({ root, relative }: { root: string; relative: string }) {
   }, [root, relative]);
 
   if (error) return <Alert tone="danger">{error}</Alert>;
-  if (!preview) return <Busy label="Abriendo…" />;
+  if (!preview) return <Busy label={tr("Abriendo…", "Opening…")} />;
   const name = relative || root.split(/[\\/]/).pop() || root;
   const markdown = name.toLowerCase().endsWith(".md");
 
@@ -154,13 +155,13 @@ function Preview({ root, relative }: { root: string; relative: string }) {
         <span className="muted">{size(preview.size)}</span>
         {markdown && preview.text !== null && (
           <button type="button" className="link-button" onClick={() => setRaw(!raw)}>
-            {raw ? "Ver formateado" : "Ver texto original"}
+            {raw ? tr("Ver formateado", "View formatted") : tr("Ver texto original", "View original text")}
           </button>
         )}
       </div>
-      {preview.truncated && <Alert tone="info">El archivo es grande: se muestra solo el principio.</Alert>}
+      {preview.truncated && <Alert tone="info">{tr("El archivo es grande: se muestra solo el principio.", "The file is large: only the beginning is shown.")}</Alert>}
       {preview.text === null ? (
-        <p className="muted">Archivo binario: no se puede mostrar como texto.</p>
+        <p className="muted">{tr("Archivo binario: no se puede mostrar como texto.", "Binary file: it cannot be shown as text.")}</p>
       ) : markdown && !raw ? (
         <MarkdownPreview preview={preview} />
       ) : (
@@ -179,7 +180,7 @@ function MarkdownPreview({ preview }: { preview: FilePreview }) {
           {preview.front.map((field) => (
             <div key={field.key}>
               <dt>{field.key}</dt>
-              <dd>{field.value || <span className="muted">(vacío)</span>}</dd>
+              <dd>{field.value || <span className="muted">{tr("(vacío)", "(empty)")}</span>}</dd>
             </div>
           ))}
         </dl>

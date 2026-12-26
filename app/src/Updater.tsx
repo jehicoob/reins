@@ -14,6 +14,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { errorText } from "./api";
 import { Sheet } from "./lienzo/Sheet";
 import { Markdown } from "./views/LazyMarkdown";
+import { lang, tr } from "./i18n";
 
 /** Intervalo entre comprobaciones silenciosas con la app abierta. */
 const EVERY = 12 * 60 * 60 * 1000;
@@ -52,8 +53,8 @@ export interface Updater {
 /** Texto del error del plugin, con una pista cuando es la firma o la red. */
 export function updateErrorText(error: unknown): string {
   const text = errorText(error);
-  if (/signature|minisign|base64|pubkey|public key/i.test(text)) return `La firma de la actualización no es válida: no se ha instalado nada (${text}).`;
-  if (/network|connect|dns|timed? ?out|request|status/i.test(text)) return `No se pudo consultar el servidor de versiones: ${text}`;
+  if (/signature|minisign|base64|pubkey|public key/i.test(text)) return tr(`La firma de la actualización no es válida: no se ha instalado nada (${text}).`, `The update's signature is not valid: nothing was installed (${text}).`);
+  if (/network|connect|dns|timed? ?out|request|status/i.test(text)) return tr(`No se pudo consultar el servidor de versiones: ${text}`, `Could not reach the version server: ${text}`);
   return text;
 }
 
@@ -68,7 +69,7 @@ export function releaseDate(raw: string | undefined): string | null {
   const day = raw?.match(/^(\d{4})-(\d{2})-(\d{2})/);
   if (!day) return null;
   const date = new Date(Date.UTC(Number(day[1]), Number(day[2]) - 1, Number(day[3])));
-  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString("es", { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return Number.isNaN(date.getTime()) ? null : date.toLocaleDateString(lang(), { day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
 }
 
 export function useUpdater(): Updater {
@@ -84,7 +85,7 @@ export function useUpdater(): Updater {
     if (busy === "downloading" || busy === "ready" || busy === "checking") {
       const s = stateRef.current;
       if (s.kind === "downloading" || s.kind === "ready") return { kind: "available", version: s.update.version };
-      return { kind: "error", message: "Ya se está comprobando." };
+      return { kind: "error", message: tr("Ya se está comprobando.", "Already checking.") };
     }
     if (!silent) setState({ kind: "checking" });
     try {
@@ -122,7 +123,7 @@ export function useUpdater(): Updater {
       await relaunch();
     } catch (error) {
       const s = stateRef.current;
-      setState({ kind: "error", message: `No se pudo reiniciar: ${errorText(error)}. Cierra y abre Reins a mano.`, update: s.kind === "ready" ? s.update : null });
+      setState({ kind: "error", message: tr(`No se pudo reiniciar: ${errorText(error)}. Cierra y abre Reins a mano.`, `Could not restart: ${errorText(error)}. Close and open Reins yourself.`), update: s.kind === "ready" ? s.update : null });
     }
   }, []);
 
@@ -183,14 +184,14 @@ export function UpdateNotice({ updater, blocker }: NoticeProps) {
   const progress = state.kind === "downloading" ? percent(state.received, state.total) : null;
   const label =
     state.kind === "downloading"
-      ? `Descargando Reins ${update.version}${progress !== null ? ` · ${progress} %` : "…"}`
+      ? tr(`Descargando Reins ${update.version}${progress !== null ? ` · ${progress} %` : "…"}`, `Downloading Reins ${update.version}${progress !== null ? ` · ${progress}%` : "…"}`)
       : state.kind === "ready"
-        ? "Reiniciar para actualizar"
+        ? tr("Reiniciar para actualizar", "Restart to update")
         : state.kind === "error"
           ? `Reins ${update.version}: error`
-          : `Reins ${update.version} disponible`;
+          : tr(`Reins ${update.version} disponible`, `Reins ${update.version} available`);
   // Ventana estrecha: el mismo aviso, más corto (el nombre accesible sigue siendo el largo).
-  const short = state.kind === "downloading" ? (progress !== null ? `${progress} %` : "…") : state.kind === "ready" ? "Reiniciar" : state.kind === "error" ? "Error" : `Reins ${update.version}`;
+  const short = state.kind === "downloading" ? (progress !== null ? tr(`${progress} %`, `${progress}%`) : "…") : state.kind === "ready" ? tr("Reiniciar", "Restart") : state.kind === "error" ? "Error" : `Reins ${update.version}`;
   const dateText = releaseDate(update.date);
 
   return (
@@ -201,19 +202,19 @@ export function UpdateNotice({ updater, blocker }: NoticeProps) {
         <span className="short">{short}</span>
       </button>
       {open && (
-        <Sheet title={`Reins ${update.version}`} meta={`ahora tienes la ${update.currentVersion}`} onClose={() => setOpen(false)}>
+        <Sheet title={`Reins ${update.version}`} meta={tr(`ahora tienes la ${update.currentVersion}`, `you have ${update.currentVersion} now`)} onClose={() => setOpen(false)}>
           <div className="lz-update-sheet">
-            {dateText && <p className="lz-muted">Publicada el {dateText}.</p>}
-            <div className="notes">{update.body?.trim() ? <Markdown text={update.body} /> : <p className="lz-muted">Esta versión no trae notas.</p>}</div>
+            {dateText && <p className="lz-muted">{tr("Publicada el ", "Published on ")}{dateText}.</p>}
+            <div className="notes">{update.body?.trim() ? <Markdown text={update.body} /> : <p className="lz-muted">{tr("Esta versión no trae notas.", "This version has no release notes.")}</p>}</div>
             {state.kind === "downloading" && (
               <div className="progress" role="status">
-                <progress max={100} value={progress ?? undefined} aria-label="Descarga de la actualización" />
-                <span>{progress !== null ? `Descargando… ${progress} %` : "Descargando…"}</span>
+                <progress max={100} value={progress ?? undefined} aria-label={tr("Descarga de la actualización", "Update download")} />
+                <span>{progress !== null ? tr(`Descargando… ${progress} %`, `Downloading… ${progress}%`) : tr("Descargando…", "Downloading…")}</span>
               </div>
             )}
             {state.kind === "ready" && (
               <p role="status" className="state">
-                {reason ? "Actualización instalada. Reinicia cuando termines." : "Actualización instalada. Reiniciando…"}
+                {reason ? tr("Actualización instalada. Reinicia cuando termines.", "Update installed. Restart when you're done.") : tr("Actualización instalada. Reiniciando…", "Update installed. Restarting…")}
               </p>
             )}
             {state.kind === "error" && (
@@ -228,11 +229,11 @@ export function UpdateNotice({ updater, blocker }: NoticeProps) {
             )}
             <div className="lz-sheet-foot lz-update-foot">
               <button type="button" className="lz-btn" onClick={() => setOpen(false)}>
-                Más tarde
+                {tr("Más tarde", "Later")}
               </button>
               {state.kind === "ready" ? (
                 <button type="button" className="lz-btn primary" disabled={!!reason} aria-describedby={reason ? "lz-update-reason" : undefined} onClick={() => void updater.restart()}>
-                  Reiniciar ahora
+                  {tr("Reiniciar ahora", "Restart now")}
                 </button>
               ) : (
                 <button
@@ -242,7 +243,7 @@ export function UpdateNotice({ updater, blocker }: NoticeProps) {
                   aria-describedby={reason ? "lz-update-reason" : undefined}
                   onClick={() => void updater.install(blocker)}
                 >
-                  {state.kind === "error" ? "Reintentar" : state.kind === "downloading" ? "Actualizando…" : "Actualizar y reiniciar"}
+                  {state.kind === "error" ? tr("Reintentar", "Try again") : state.kind === "downloading" ? tr("Actualizando…", "Updating…") : tr("Actualizar y reiniciar", "Update and restart")}
                 </button>
               )}
             </div>

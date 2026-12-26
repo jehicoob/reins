@@ -4,6 +4,8 @@
 //! un `manifest.json` y el estado anterior. La reversión solo procede si nadie cambió
 //! esos archivos después; si alguno cambió, no se toca nada.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
@@ -111,7 +113,11 @@ pub fn apply_with_backup(
 ) -> Result<ApplyReport> {
     if !plan.can_apply() {
         return Err(Error::Refused(
-            "el plan tiene conflictos o errores; revísalos con `reins plan`".into(),
+            pick(
+                "el plan tiene conflictos o errores; revísalos con `reins plan`",
+                "the plan has conflicts or errors; review them with `reins plan`",
+            )
+            .into(),
         ));
     }
     let actions: Vec<&Action> = plan
@@ -180,13 +186,15 @@ pub fn apply_with_backup(
 pub(crate) fn replaceable_value(entry: &Entry) -> Result<(String, Option<serde_json::Value>)> {
     match crate::plan::read_current(entry.kind, &entry.path, &entry.key, Some(entry), None)? {
         crate::plan::Current::Value(value, parsed) => Ok((value, parsed)),
-        crate::plan::Current::Absent => Err(Error::Refused(format!(
+        crate::plan::Current::Absent => Err(Error::Refused(tr!(
             "{} ya no existe: el plan lo volverá a crear",
+            "{} no longer exists: the plan will create it again",
             entry.path.display()
         ))),
-        crate::plan::Current::Foreign(why) => {
-            Err(Error::Refused(format!("no se puede sustituir: {why}")))
-        }
+        crate::plan::Current::Foreign(why) => Err(Error::Refused(tr!(
+            "no se puede sustituir: {why}",
+            "it cannot be replaced: {why}"
+        ))),
     }
 }
 
@@ -196,8 +204,9 @@ fn check_seen(entry: &Entry, value: &str, expected_sha256: &str) -> Result<Strin
     if hash == expected_sha256 {
         return Ok(hash);
     }
-    Err(Error::Refused(format!(
+    Err(Error::Refused(tr!(
         "{} cambió desde que lo comparaste: vuelve a mirarlo antes de decidir",
+        "{} changed since you compared it: look at it again before deciding",
         entry.path.display()
     )))
 }
@@ -215,8 +224,9 @@ fn check_seen(entry: &Entry, value: &str, expected_sha256: &str) -> Result<Strin
 pub fn take_over(paths: &Paths, id: &str, expected_sha256: &str) -> Result<()> {
     let mut state = State::load(&paths.state_file())?;
     let Some(entry) = state.entries.get_mut(id) else {
-        return Err(Error::Refused(format!(
-            "«{id}» no es un destino de Reins; para incorporarlo usa «Adoptar»"
+        return Err(Error::Refused(tr!(
+            "«{id}» no es un destino de Reins; para incorporarlo usa «Adoptar»",
+            "“{id}” is not a Reins target; to bring it in, use “Adopt”"
         )));
     };
     let (value, _) = replaceable_value(entry)?;
@@ -232,8 +242,9 @@ pub fn take_over(paths: &Paths, id: &str, expected_sha256: &str) -> Result<()> {
 /// Se niega si `op` no es un destino ajeno sustituible o si cambió desde que se comparó.
 pub fn claim(paths: &Paths, op: &Op, expected_sha256: &str) -> Result<()> {
     let Some(entry) = &op.claim else {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "«{}» no es un destino ajeno que Reins pueda sustituir",
+            "“{}” is not an external target that Reins can replace",
             op.id
         )));
     };
@@ -251,8 +262,10 @@ pub fn claim(paths: &Paths, op: &Op, expected_sha256: &str) -> Result<()> {
 /// Se niega si el destino sigue declarado o no está en conflicto.
 pub fn forget(paths: &Paths, op: &Op) -> Result<()> {
     if op.cause != Some(ConflictCause::RemovalChanged) {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "«{}» sigue en tu configuración: quítalo del perfil para dejar de gestionarlo",
+            "“{}” is still in your configuration: remove it from the profile to stop \
+             managing it",
             op.id
         )));
     }
@@ -266,12 +279,20 @@ pub fn forget(paths: &Paths, op: &Op) -> Result<()> {
 /// # Errors
 /// Se niega si no hay respaldos o si algún archivo cambió después de la aplicación.
 pub fn rollback(paths: &Paths) -> Result<RollbackReport> {
-    let backup_dir = latest_backup(paths)
-        .ok_or_else(|| Error::Refused("no hay respaldos que revertir".into()))?;
+    let backup_dir = latest_backup(paths).ok_or_else(|| {
+        Error::Refused(
+            pick(
+                "no hay respaldos que revertir",
+                "there are no backups to revert",
+            )
+            .into(),
+        )
+    })?;
     let manifest_path = backup_dir.join("manifest.json");
     let text = read_optional(&manifest_path)?.ok_or_else(|| {
-        Error::Refused(format!(
+        Error::Refused(tr!(
             "respaldo incompleto: falta {}",
+            "incomplete backup: {} is missing",
             manifest_path.display()
         ))
     })?;
@@ -279,7 +300,8 @@ pub fn rollback(paths: &Paths) -> Result<RollbackReport> {
         serde_json::from_str(&text).map_err(|e| Error::parse(&manifest_path, e.to_string()))?;
     if manifest.without_backup {
         return Err(Error::Refused(
-            "la última aplicación se hizo sin respaldo (garantía desactivada): no se puede deshacer"
+            pick("la última aplicación se hizo sin respaldo (garantía desactivada): no se puede deshacer", "the last apply was done without a backup (safeguard turned off): it cannot be \
+             undone")
                 .into(),
         ));
     }
@@ -291,8 +313,9 @@ pub fn rollback(paths: &Paths) -> Result<RollbackReport> {
         .map(|e| e.path.display().to_string())
         .collect();
     if !changed.is_empty() {
-        return Err(Error::Refused(format!(
+        return Err(Error::Refused(tr!(
             "no se revierte: estos archivos cambiaron después de aplicar: {}",
+            "not reverted: these files changed after applying: {}",
             changed.join(", ")
         )));
     }

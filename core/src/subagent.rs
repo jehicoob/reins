@@ -5,6 +5,8 @@
 //! lo que el formulario no edita pasa a `extra`. Ver
 //! `docs/spec/13-explorador-y-subagentes.md`.
 
+use crate::i18n::pick;
+use crate::tr;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 
@@ -74,7 +76,8 @@ pub fn convert(agent: &Agent) -> Result<Conversion> {
                     toml::Value::String(native.instructions.clone()),
                 );
                 notes.push(
-                    "Codex usa instrucciones distintas a las de Claude Code: se conservan como campo propio de Codex."
+                    pick("Codex usa instrucciones distintas a las de Claude Code: se conservan como campo propio de Codex.", "Codex uses different instructions from Claude Code's: they are kept as a \
+                     Codex-only field.")
                         .into(),
                 );
             }
@@ -83,7 +86,7 @@ pub fn convert(agent: &Agent) -> Result<Conversion> {
             {
                 extra.insert("description".into(), toml::Value::String(description));
                 notes.push(
-                    "Codex usa una descripción distinta: se conserva como campo propio de Codex."
+                    pick("Codex usa una descripción distinta: se conserva como campo propio de Codex.", "Codex uses a different description: it is kept as a Codex-only field.")
                         .into(),
                 );
             }
@@ -170,11 +173,21 @@ pub(crate) fn native_problem(provider: Provider, name: &str, text: &str) -> Opti
     let declared = match provider {
         Provider::Claude => {
             let Some(front) = frontmatter::parse(text) else {
-                return Some("no tiene frontmatter `---`".into());
+                return Some(
+                    pick("no tiene frontmatter `---`", "it has no `---` frontmatter").into(),
+                );
             };
             match front.get("name") {
                 Some(value) => Some(value.display()),
-                None => return Some("no declara `name` en el frontmatter".into()),
+                None => {
+                    return Some(
+                        pick(
+                            "no declara `name` en el frontmatter",
+                            "it does not declare `name` in the frontmatter",
+                        )
+                        .into(),
+                    );
+                }
             }
         }
         Provider::Codex => {
@@ -188,8 +201,9 @@ pub(crate) fn native_problem(provider: Provider, name: &str, text: &str) -> Opti
         }
     };
     match declared {
-        Some(declared) if declared != name => Some(format!(
-            "cambiaría el nombre a «{declared}»: debe seguir siendo «{name}»"
+        Some(declared) if declared != name => Some(tr!(
+            "cambiaría el nombre a «{declared}»: debe seguir siendo «{name}»",
+            "it would change the name to “{declared}”: it must stay “{name}”"
         )),
         _ => None,
     }
@@ -209,12 +223,18 @@ pub fn from_claude_text(
     text: &str,
     ignored: &[&str],
 ) -> std::result::Result<(Agent, Vec<String>), String> {
-    let mut front = frontmatter::parse(text).ok_or("no tiene frontmatter `---`")?;
+    let mut front = frontmatter::parse(text).ok_or(pick(
+        "no tiene frontmatter `---`",
+        "it has no `---` frontmatter",
+    ))?;
     let name = front
         .get("name")
         .map(Value::display)
         .filter(|n| is_kebab_case(n))
-        .ok_or("falta `name` o no es kebab-case")?;
+        .ok_or(pick(
+            "falta `name` o no es kebab-case",
+            "`name` is missing or is not kebab-case",
+        ))?;
     let mut dropped = Vec::new();
     front.entries.retain(|(key, _)| {
         let drop = ignored.contains(&key.as_str());
@@ -223,12 +243,16 @@ pub fn from_claude_text(
         }
         !drop
     });
-    let native =
-        claude_native(front).map_err(|key| format!("Reins no puede conservar su campo `{key}`"))?;
+    let native = claude_native(front).map_err(|key| {
+        tr!(
+            "Reins no puede conservar su campo `{key}`",
+            "Reins cannot keep its field `{key}`"
+        )
+    })?;
     let description = native
         .description
         .filter(|d| !d.trim().is_empty())
-        .ok_or("falta `description`")?;
+        .ok_or(pick("falta `description`", "`description` is missing"))?;
     let mut extra = native.extra;
     let effort = native.effort.and_then(|text| {
         let effort = parse_effort(&text);
@@ -241,7 +265,11 @@ pub fn from_claude_text(
         name,
         description,
         instructions: if native.instructions.is_empty() {
-            "Sigue la descripción del subagente.".into()
+            pick(
+                "Sigue la descripción del subagente.",
+                "Follow the subagent's description.",
+            )
+            .into()
         } else {
             native.instructions
         },
@@ -263,12 +291,19 @@ pub fn from_claude_text(
 
 fn read_claude(file: &Path) -> Result<Native> {
     let text = read_text(file)?;
-    let front = frontmatter::parse(&text)
-        .ok_or_else(|| Error::parse(file, "no tiene frontmatter `---`"))?;
+    let front = frontmatter::parse(&text).ok_or_else(|| {
+        Error::parse(
+            file,
+            pick("no tiene frontmatter `---`", "it has no `---` frontmatter"),
+        )
+    })?;
     claude_native(front).map_err(|key| {
         Error::parse(
             file,
-            format!("el campo `{key}` tiene una estructura que el formulario no puede representar"),
+            tr!(
+                "el campo `{key}` tiene una estructura que el formulario no puede representar",
+                "the field `{key}` has a structure the form cannot represent"
+            ),
         )
     })
 }

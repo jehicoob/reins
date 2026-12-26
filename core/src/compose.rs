@@ -6,6 +6,8 @@
 //! esquema 1. [`decompose`] hace lo contrario: guarda las piezas de una capa en el catálogo
 //! y devuelve su composición. Sirve para la migración y para guardar desde los formularios.
 
+use crate::i18n::{generated, pick};
+use crate::tr;
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
@@ -32,13 +34,16 @@ impl Note {
     fn missing(kind: PieceKind, name: &str) -> Note {
         let what = match kind {
             PieceKind::Skill => "skill",
-            PieceKind::Agent => "subagente",
+            PieceKind::Agent => pick("subagente", "subagent"),
             PieceKind::Mcp => "MCP",
             PieceKind::Hook => "hook",
-            PieceKind::Instructions => "instrucciones",
+            PieceKind::Instructions => pick("instrucciones", "instructions"),
         };
         Note {
-            text: format!("Falta {what} «{name}»: no está en el catálogo y no se instala"),
+            text: tr!(
+                "Falta {what} «{name}»: no está en el catálogo y no se instala",
+                "{what} “{name}” is missing: it is not in the catalog and is not installed"
+            ),
             missing: Some((kind, name.to_string())),
         }
     }
@@ -261,7 +266,11 @@ pub fn parse(text: &str, path: &Path) -> Result<Composition> {
     if comp.schema != SCHEMA {
         return Err(Error::parse(
             path,
-            format!("schema = {} no admitido (se espera {SCHEMA})", comp.schema),
+            tr!(
+                "schema = {} no admitido (se espera {SCHEMA})",
+                "schema = {} is not supported ({SCHEMA} expected)",
+                comp.schema
+            ),
         ));
     }
     if let Some(bad) = comp
@@ -271,7 +280,10 @@ pub fn parse(text: &str, path: &Path) -> Result<Composition> {
     {
         return Err(Error::parse(
             path,
-            format!("«{bad}» no es un nombre de pieza válido (kebab-case)"),
+            tr!(
+                "«{bad}» no es un nombre de pieza válido (kebab-case)",
+                "“{bad}” is not a valid piece name (kebab-case)"
+            ),
         ));
     }
     Ok(comp)
@@ -320,8 +332,9 @@ fn check_edit_names(edit: &CompositionEdit) -> Result<()> {
         }
     };
     match names.into_iter().find(|n| !crate::layer::is_kebab_case(n)) {
-        Some(bad) => Err(Error::Refused(format!(
-            "«{bad}» no es un nombre de pieza válido (kebab-case)"
+        Some(bad) => Err(Error::Refused(tr!(
+            "«{bad}» no es un nombre de pieza válido (kebab-case)",
+            "“{bad}” is not a valid piece name (kebab-case)"
         ))),
         None => Ok(()),
     }
@@ -363,8 +376,10 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<No
     };
     let broken = |what: &str, name: &str, notes: &mut Vec<Note>| {
         notes.push(Note {
-            text: format!(
-                "{what} «{name}» viene del corporativo, pero no hay ninguno activo: no se instala"
+            text: tr!(
+                "{what} «{name}» viene del corporativo, pero no hay ninguno activo: no se instala",
+                "{what} “{name}” comes from the corporate profile, but none is active: it is \
+                 not installed"
             ),
             missing: None,
         });
@@ -390,7 +405,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<No
                 return;
             }
             let Some(catalog) = catalogs.of(piece.from()) else {
-                broken("La skill", piece.name(), notes);
+                broken(pick("La skill", "The skill"), piece.name(), notes);
                 return;
             };
             // Una skill que falta se declara igual: la validación del sistema la señala (y dice si
@@ -415,7 +430,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<No
     // MCP y hooks: los del orquestador son para todos; los que solo usan subagentes, exclusivos.
     for piece in &comp.orchestrator.mcp {
         match catalogs.of(piece.from()) {
-            None => broken("El MCP", piece.name(), &mut notes),
+            None => broken(pick("El MCP", "The MCP"), piece.name(), &mut notes),
             Some(catalog) => match catalog.load_mcp(piece.name()) {
                 Ok(mut mcp) => {
                     mcp.providers = piece.providers().to_vec();
@@ -427,7 +442,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<No
     }
     for piece in &comp.orchestrator.hooks {
         match catalogs.of(piece.from()) {
-            None => broken("El hook", piece.name(), &mut notes),
+            None => broken(pick("El hook", "The hook"), piece.name(), &mut notes),
             Some(catalog) => match catalog.load_hook(piece.name()) {
                 Ok(mut hook) => {
                     hook.providers = piece.providers().to_vec();
@@ -443,7 +458,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<No
                 continue;
             }
             match catalogs.of(piece.from()) {
-                None => broken("El MCP", piece.name(), &mut notes),
+                None => broken(pick("El MCP", "The MCP"), piece.name(), &mut notes),
                 Some(catalog) => match catalog.load_mcp(piece.name()) {
                     Ok(mut mcp) => {
                         mcp.providers = piece.providers().to_vec();
@@ -460,7 +475,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<No
                 continue;
             }
             match catalogs.of(piece.from()) {
-                None => broken("El hook", piece.name(), &mut notes),
+                None => broken(pick("El hook", "The hook"), piece.name(), &mut notes),
                 Some(catalog) => match catalog.load_hook(piece.name()) {
                     Ok(mut hook) => {
                         hook.providers = piece.providers().to_vec();
@@ -475,7 +490,7 @@ pub fn resolve(comp: &Composition, catalogs: &Catalogs) -> Result<(Layer, Vec<No
 
     for (name, usage) in &comp.agents {
         let Some(catalog) = catalogs.of(usage.from) else {
-            broken("El subagente", name, &mut notes);
+            broken(pick("El subagente", "The subagent"), name, &mut notes);
             continue;
         };
         let mut agent = match catalog.load_agent(name) {
@@ -792,9 +807,11 @@ pub enum CompositionEdit {
 /// orquestador. Devuelve el motivo si no.
 pub fn can_connect(kind: PieceKind, to_agent: bool) -> std::result::Result<(), String> {
     match (kind, to_agent) {
-        (PieceKind::Instructions, true) => Err(
-            "las instrucciones son del orquestador; las de un subagente están en su pieza".into(),
-        ),
+        (PieceKind::Instructions, true) => Err(pick(
+            "las instrucciones son del orquestador; las de un subagente están en su pieza",
+            "the instructions belong to the orchestrator; a subagent's are in its piece",
+        )
+        .into()),
         _ => Ok(()),
     }
 }
@@ -843,7 +860,11 @@ impl Composition {
                     (PieceKind::Agent, Some(parent)) => {
                         if parent == name {
                             return Err(Error::Refused(
-                                "un subagente no puede delegar en sí mismo".into(),
+                                pick(
+                                    "un subagente no puede delegar en sí mismo",
+                                    "a subagent cannot delegate to itself",
+                                )
+                                .into(),
                             ));
                         }
                         self.agents.entry(name.clone()).or_insert_with(|| AgentUse {
@@ -851,7 +872,10 @@ impl Composition {
                             ..Default::default()
                         });
                         let usage = self.agents.get_mut(parent).ok_or_else(|| {
-                            Error::Refused(format!("«{parent}» no está en el perfil"))
+                            Error::Refused(tr!(
+                                "«{parent}» no está en el perfil",
+                                "“{parent}” is not in the profile"
+                            ))
                         })?;
                         let list = usage.delegates.get_or_insert_with(Vec::new);
                         if !list.contains(name) {
@@ -864,7 +888,10 @@ impl Composition {
                     }
                     (kind, Some(agent)) => {
                         let usage = self.agents.get_mut(agent).ok_or_else(|| {
-                            Error::Refused(format!("«{agent}» no está en el perfil"))
+                            Error::Refused(tr!(
+                                "«{agent}» no está en el perfil",
+                                "“{agent}” is not in the profile"
+                            ))
                         })?;
                         let list = match kind {
                             PieceKind::Skill => &mut usage.skills,
@@ -922,10 +949,20 @@ impl Composition {
                     ("delegates", Some(a)) => self
                         .agents
                         .get_mut(a)
-                        .ok_or_else(|| Error::Refused(format!("«{a}» no está en el perfil")))?
+                        .ok_or_else(|| {
+                            Error::Refused(tr!(
+                                "«{a}» no está en el perfil",
+                                "“{a}” is not in the profile"
+                            ))
+                        })?
                         .delegates
                         .get_or_insert_with(Vec::new),
-                    _ => return Err(Error::Refused(format!("no se puede ordenar «{list}»"))),
+                    _ => {
+                        return Err(Error::Refused(tr!(
+                            "no se puede ordenar «{list}»",
+                            "“{list}” cannot be reordered"
+                        )));
+                    }
                 };
                 let mut sorted_new = names.clone();
                 sorted_new.sort();
@@ -933,7 +970,11 @@ impl Composition {
                 sorted_old.sort();
                 if sorted_new != sorted_old {
                     return Err(Error::Refused(
-                        "el orden nuevo debe tener los mismos elementos".into(),
+                        pick(
+                            "el orden nuevo debe tener los mismos elementos",
+                            "the new order must have the same items",
+                        )
+                        .into(),
                     ));
                 }
                 *current = names.clone();
@@ -949,10 +990,12 @@ impl Composition {
                 model,
                 effort,
             } => {
-                let usage = self
-                    .agents
-                    .get_mut(name)
-                    .ok_or_else(|| Error::Refused(format!("«{name}» no está en el perfil")))?;
+                let usage = self.agents.get_mut(name).ok_or_else(|| {
+                    Error::Refused(tr!(
+                        "«{name}» no está en el perfil",
+                        "“{name}” is not in the profile"
+                    ))
+                })?;
                 if model.is_none() && effort.is_none() {
                     usage.models.remove(provider);
                 } else {
@@ -982,14 +1025,27 @@ impl Composition {
     ) -> Result<()> {
         if providers.is_some_and(<[Provider]>::is_empty) {
             return Err(Error::Refused(
-                "elige al menos un cliente (para todos, deja la lista sin fijar)".into(),
+                pick(
+                    "elige al menos un cliente (para todos, deja la lista sin fijar)",
+                    "choose at least one client (for all of them, leave the list unset)",
+                )
+                .into(),
             ));
         }
         let providers = providers.unwrap_or_default();
-        let absent = || Error::Refused(format!("«{name}» no está en el perfil"));
+        let absent = || {
+            Error::Refused(tr!(
+                "«{name}» no está en el perfil",
+                "“{name}” is not in the profile"
+            ))
+        };
         match kind {
             PieceKind::Instructions => Err(Error::Refused(
-                "los bloques de instrucciones llegan a todos los clientes del perfil".into(),
+                pick(
+                    "los bloques de instrucciones llegan a todos los clientes del perfil",
+                    "instruction blocks reach every client of the profile",
+                )
+                .into(),
             )),
             PieceKind::Agent => {
                 self.agents.get_mut(name).ok_or_else(absent)?.providers = providers.to_vec();
@@ -1032,13 +1088,25 @@ pub fn contract_section(
     agent: &crate::layer::Agent,
     effective: &crate::merge::Effective,
 ) -> Option<String> {
+    generated(|| write_contract(agent, effective))
+}
+
+fn write_contract(
+    agent: &crate::layer::Agent,
+    effective: &crate::merge::Effective,
+) -> Option<String> {
     if agent.contract.is_none() && agent.delegates.as_ref().is_none_or(|d| d.is_empty()) {
         return None;
     }
-    let mut out = String::from("## Contrato (generado por Reins)\n");
+    let mut out = String::from(pick(
+        "## Contrato (generado por Reins)\n",
+        "## Contract (generated by Reins)\n",
+    ));
     if let Some(contract) = &agent.contract {
-        out.push_str(&format!(
+        out.push_str(&tr!(
             "\nRecibes del orquestador: {}. Si falta alguno, pídelo antes de empezar.\n",
+            "\nYou receive from the orchestrator: {}. If any is missing, ask for it before \
+             starting.\n",
             effective_contract(contract).join(", ")
         ));
         let r = &contract.returns;
@@ -1047,13 +1115,25 @@ pub fn contract_section(
             parts.push(format!("formato {format}"));
         }
         if !r.statuses.is_empty() {
-            parts.push(format!("un estado entre: {}", r.statuses.join(" | ")));
+            parts.push(tr!(
+                "un estado entre: {}",
+                "one status among: {}",
+                r.statuses.join(" | ")
+            ));
         }
         if !r.sections.is_empty() {
-            parts.push(format!("las secciones {}", r.sections.join(", ")));
+            parts.push(tr!(
+                "las secciones {}",
+                "the sections {}",
+                r.sections.join(", ")
+            ));
         }
         if !parts.is_empty() {
-            out.push_str(&format!("Devuelves {}.\n", parts.join("; ")));
+            out.push_str(&tr!(
+                "Devuelves {}.\n",
+                "You return {}.\n",
+                parts.join("; ")
+            ));
         }
     }
     match &agent.delegates {
@@ -1074,14 +1154,16 @@ pub fn contract_section(
                     }
                 })
                 .collect();
-            out.push_str(&format!(
+            out.push_str(&tr!(
                 "\nPuedes delegar en:\n{}\nNo delegues en otros subagentes.\n",
+                "\nYou may delegate to:\n{}\nDo not delegate to other subagents.\n",
                 described.join("\n")
             ));
         }
-        Some(_) => out.push_str(
+        Some(_) => out.push_str(pick(
             "\nNo delegas en otros subagentes: haz el trabajo y devuelve el resultado.\n",
-        ),
+            "\nYou do not delegate to other subagents: do the work and return the result.\n",
+        )),
         None => {}
     }
     Some(out.trim_end().to_string())
@@ -1091,6 +1173,10 @@ pub fn contract_section(
 /// encargo darle y qué respuesta exigir. `None` si la composición no gestiona la delegación
 /// ni declara contratos.
 pub fn delegation_block(effective: &crate::merge::Effective) -> Option<String> {
+    generated(|| write_delegation(effective))
+}
+
+fn write_delegation(effective: &crate::merge::Effective) -> Option<String> {
     let managed = effective.delegates.as_ref().map(|d| d.value.clone());
     let with_contract = effective.agents.iter().any(|a| a.value.contract.is_some());
     if managed.is_none() && !with_contract {
@@ -1105,13 +1191,20 @@ pub fn delegation_block(effective: &crate::merge::Effective) -> Option<String> {
             .map(|a| a.value.name.clone())
             .collect(),
     };
-    let mut out = String::from("## Delegación (generado por Reins)\n\n");
+    let mut out = String::from(pick(
+        "## Delegación (generado por Reins)\n\n",
+        "## Delegation (generated by Reins)\n\n",
+    ));
     if managed.is_some() {
-        out.push_str(
+        out.push_str(pick(
             "Delega solo en estos subagentes, cuando su descripción encaje con la tarea:\n",
-        );
+            "Delegate only to these subagents, when their description matches the task:\n",
+        ));
     } else {
-        out.push_str("Al delegar en estos subagentes, respeta su contrato:\n");
+        out.push_str(pick(
+            "Al delegar en estos subagentes, respeta su contrato:\n",
+            "When delegating to these subagents, respect their contract:\n",
+        ));
     }
     for name in &names {
         let Some(agent) = effective.agents.iter().find(|a| &a.value.name == name) else {
@@ -1126,22 +1219,27 @@ pub fn delegation_block(effective: &crate::merge::Effective) -> Option<String> {
             ));
             let r = &contract.returns;
             if !r.statuses.is_empty() || !r.sections.is_empty() {
-                out.push_str(&format!(
+                out.push_str(&tr!(
                     "\n  - Exige la respuesta con estado ({}) y secciones ({}).",
+                    "\n  - Require the answer with a status ({}) and sections ({}).",
                     r.statuses.join(" | "),
                     r.sections.join(", ")
                 ));
             }
         }
         if let Some(next) = agent.delegates.as_ref().filter(|d| !d.is_empty()) {
-            out.push_str(&format!(
+            out.push_str(&tr!(
                 "\n  - Puede delegar a su vez en: {}.",
+                "\n  - It may in turn delegate to: {}.",
                 next.join(", ")
             ));
         }
     }
     if managed.is_some() {
-        out.push_str("\n\nNo delegues en subagentes que no estén en esta lista.");
+        out.push_str(pick(
+            "\n\nNo delegues en subagentes que no estén en esta lista.",
+            "\n\nDo not delegate to subagents that are not in this list.",
+        ));
     }
     Some(out)
 }

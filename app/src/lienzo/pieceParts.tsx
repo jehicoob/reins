@@ -13,6 +13,7 @@ import type { GraphModel, GraphNode } from "./graph";
 import { ProblemNote } from "./Problems";
 import { Menu } from "./Menus";
 import type { MenuItem } from "./Menus";
+import { tr } from "../i18n";
 
 export const client: Record<Provider, string> = { claude: "Claude Code", codex: "Codex" };
 
@@ -107,10 +108,10 @@ export interface PieceEnv {
 
 /** Texto de un modelo con su esfuerzo. */
 export const modelText = (model?: string | null, effort?: string | null) =>
-  model ? (effort ? `${model} · ${effort}` : model) : effort ? `hereda · ${effort}` : "hereda";
+  model ? (effort ? `${model} · ${effort}` : model) : effort ? tr(`hereda · ${effort}`, `inherits · ${effort}`) : tr("hereda", "inherits");
 
 export const layerName = (node: GraphNode) =>
-  node.foreign ? "No gestionado" : node.origin === "corporate" ? "Política" : node.origin === "personal" ? "Perfil" : "Política y perfil";
+  node.foreign ? tr("No gestionado", "Unmanaged") : node.origin === "corporate" ? tr("Política", "Policy") : node.origin === "personal" ? tr("Perfil", "Profile") : tr("Política y perfil", "Policy and profile");
 
 /** Anulaciones que afectan a la pieza (lo que la política gana). */
 export function overridesFor(node: GraphNode, overrides: Override[]): Override[] {
@@ -126,13 +127,13 @@ export function overridesFor(node: GraphNode, overrides: Override[]): Override[]
 /** Respuesta a «¿De dónde sale?» con lo que se sabe del núcleo. */
 export function originText(node: GraphNode, status: Status): string[] {
   const out: string[] = [];
-  if (node.origin === "corporate") out.push("Lo fija la política del equipo. Tu perfil no puede cambiarlo.");
-  else if (node.origin === "personal") out.push("Lo define tu perfil. La política no lo fija.");
-  else out.push("Combina valores de la política y de tu perfil.");
-  for (const o of overridesFor(node, status.effective.overrides)) out.push(`Gana la política (${o.corporate}); tu perfil pedía ${o.personal}.`);
+  if (node.origin === "corporate") out.push(tr("Lo fija la política del equipo. Tu perfil no puede cambiarlo.", "Set by the team policy. Your profile cannot change it."));
+  else if (node.origin === "personal") out.push(tr("Lo define tu perfil. La política no lo fija.", "Defined by your profile. The policy does not set it."));
+  else out.push(tr("Combina valores de la política y de tu perfil.", "Combines values from the policy and your profile."));
+  for (const o of overridesFor(node, status.effective.overrides)) out.push(tr(`Gana la política (${o.corporate}); tu perfil pedía ${o.personal}.`, `The policy wins (${o.corporate}); your profile asked for ${o.personal}.`));
   if (node.kind === "agent" && node.data.kind === "agent") {
     const own = node.data.agent.models ?? {};
-    if (!own.claude && !own.codex && !Object.keys(node.data.agent.files ?? {}).length) out.push("Sin modelo propio: hereda el del agente principal en cada cliente.");
+    if (!own.claude && !own.codex && !Object.keys(node.data.agent.files ?? {}).length) out.push(tr("Sin modelo propio: hereda el del agente principal en cada cliente.", "No model of its own: it inherits the main agent's in each client."));
   }
   return out;
 }
@@ -172,15 +173,15 @@ export function PieceHead({
         {env.narrow ? (
           env.sheet ? (
             <button type="button" className="lz-btn line" onClick={() => env.setSheet(false)}>
-              Editar
+              {tr("Editar", "Edit")}
             </button>
           ) : (
             <button type="button" className="lz-btn" onClick={() => env.setSheet(true)}>
-              Ver en el lienzo
+              {tr("Ver en el lienzo", "View on the canvas")}
             </button>
           )
         ) : (
-          <button type="button" className="lz-btn icon" aria-pressed={fullOn} aria-label={fullOn ? "Volver al lienzo" : "Pantalla completa"} onClick={() => env.setFull(!env.full)}>
+          <button type="button" className="lz-btn icon" aria-pressed={fullOn} aria-label={fullOn ? tr("Volver al lienzo", "Back to the canvas") : tr("Pantalla completa", "Full screen")} onClick={() => env.setFull(!env.full)}>
             <Icon name={fullOn ? "collapse" : "expand"} size={14} />
           </button>
         )}
@@ -189,7 +190,7 @@ export function PieceHead({
             <Icon name="dots" size={16} />
           </button>
         )}
-        <button type="button" className="lz-btn icon" aria-label="Cerrar" onClick={env.onClose}>
+        <button type="button" className="lz-btn icon" aria-label={tr("Cerrar", "Close")} onClick={env.onClose}>
           <Icon name="x" />
         </button>
       </div>
@@ -234,7 +235,7 @@ export function MarkNotes({ node, env, onBringDisk }: { node: GraphNode; env: Pi
               {conflict && (
                 <div className="lz-actions">
                   <button type="button" className="lz-link" disabled={!!env.askBlocked} title={env.askBlocked ?? undefined} onClick={() => actions.ask(node, conflict)}>
-                    Resolver con el asistente
+                    {tr("Resolver con el asistente", "Resolve with the assistant")}
                   </button>
                 </div>
               )}
@@ -246,10 +247,10 @@ export function MarkNotes({ node, env, onBringDisk }: { node: GraphNode; env: Pi
         <div className="lz-note plain">
           <Icon name="plus" />
           <div className="grow">
-            La propuesta {node.proposal} cambia esta pieza. No se escribe nada hasta guardarla en el asistente.
+            {tr("La propuesta ", "The proposal ")}{node.proposal}{tr(" cambia esta pieza. No se escribe nada hasta guardarla en el asistente.", " changes this piece. Nothing is written until you save it in the assistant.")}
             <div className="lz-actions">
               <button type="button" className="lz-link" onClick={() => actions.ask(null)}>
-                Ver la propuesta
+                {tr("Ver la propuesta", "View the proposal")}
               </button>
             </div>
           </div>
@@ -267,13 +268,13 @@ export function ProbeBlock({ node, env }: { node: GraphNode; env: PieceEnv }) {
     <div className="lz-probe" role="status">
       {probe.phase === "running" ? (
         <>
-          Probando en los clientes · <Elapsed start={probe.startedAt} /> s
+          {tr("Probando en los clientes · ", "Testing in the clients · ")}<Elapsed start={probe.startedAt} /> s
           <button type="button" className="lz-link muted" onClick={env.actions.cancelProbe}>
-            Cancelar
+            {tr("Cancelar", "Cancel")}
           </button>
         </>
       ) : probe.phase === "error" ? (
-        <span className="lz-muted">No se pudo probar: {probe.message}</span>
+        <span className="lz-muted">{tr("No se pudo probar: ", "Could not test: ")}{probe.message}</span>
       ) : (
         <ProbeResult node={node} reports={probe.reports} />
       )}
@@ -284,10 +285,10 @@ export function ProbeBlock({ node, env }: { node: GraphNode; env: PieceEnv }) {
 function ProbeResult({ node, reports }: { node: GraphNode; reports: Partial<Record<Provider, VerifyReport>> }) {
   const kind = node.kind === "agent" ? "agent" : node.kind === "skill" ? "skill" : node.kind === "mcp" ? "mcp" : null;
   const lines = (Object.entries(reports) as [Provider, VerifyReport][]).map(([p, r]) => {
-    if (!kind) return { ok: true, text: `${client[p]}: probado en ${Math.round(r.seconds)} s.` };
+    if (!kind) return { ok: true, text: tr(`${client[p]}: probado en ${Math.round(r.seconds)} s.`, `${client[p]}: tested in ${Math.round(r.seconds)} s.`) };
     const item = r.items.find((i) => i.kind === kind && i.name.replace(/_/g, "-") === node.name.replace(/_/g, "-"));
-    if (!item) return { ok: true, text: `${client[p]}: no se instala aquí.` };
-    const text = { verified: "Verificado: lo ve.", missing: "No cargado: no lo ve.", foreign: "Ajeno: lo ve, Reins no lo gestiona.", manual: "Sin comprobar: hay que mirarlo a mano." }[item.outcome];
+    if (!item) return { ok: true, text: tr(`${client[p]}: no se instala aquí.`, `${client[p]}: not installed here.`) };
+    const text = { verified: tr("Verificado: lo ve.", "Verified: it sees it."), missing: tr("No cargado: no lo ve.", "Not loaded: it does not see it."), foreign: tr("Ajeno: lo ve, Reins no lo gestiona.", "External: it sees it, Reins does not manage it."), manual: tr("Sin comprobar: hay que mirarlo a mano.", "Not checked: you need to look yourself.") }[item.outcome];
     return { ok: item.outcome !== "missing", text: `${client[p]} · ${text}${item.detail ? ` ${item.detail}` : ""}` };
   });
   return (
@@ -318,17 +319,17 @@ export function ExitConfirm({ name, onKeep, onDiscard, onSave }: { name: string;
   const keep = useRef<HTMLButtonElement>(null);
   useEffect(() => keep.current?.focus({ preventScroll: true }), []);
   return (
-    <div className="lz-ask1 lz-exit" role="group" aria-label="Cambios sin guardar">
+    <div className="lz-ask1 lz-exit" role="group" aria-label={tr("Cambios sin guardar", "Unsaved changes")}>
       <Icon name="tri" />
-      <span className="q">Tienes cambios sin guardar en {name}.</span>
+      <span className="q">{tr("Tienes cambios sin guardar en ", "You have unsaved changes in ")}{name}.</span>
       <button ref={keep} type="button" className="lz-btn line" onClick={onKeep}>
-        Seguir editando
+        {tr("Seguir editando", "Keep editing")}
       </button>
       <button type="button" className="lz-btn" onClick={onDiscard}>
-        Descartar
+        {tr("Descartar", "Discard")}
       </button>
       <button type="button" className="lz-btn primary" onClick={onSave}>
-        Guardar
+        {tr("Guardar", "Save")}
       </button>
     </div>
   );
@@ -367,7 +368,7 @@ export function proposalForPiece(saved: Layer | null, proposed: Layer): { name: 
   const patches = prev.description !== next.description ? [{ key: "description", value: next.description }] : [];
   const body = prev.instructions !== next.instructions && !Object.keys(next.files ?? {}).length ? next.instructions : null;
   if (!patches.length && body === null) return null;
-  return { name: next.name, incoming: { patches, body, note: "Cambios propuestos por el asistente, cargados sin guardar. Revísalos y guarda si te convencen." } };
+  return { name: next.name, incoming: { patches, body, note: tr("Cambios propuestos por el asistente, cargados sin guardar. Revísalos y guarda si te convencen.", "Changes proposed by the assistant, loaded but not saved. Review them and save if you agree.") } };
 }
 
 // ---------------------------------------------------------------- bloques de instrucciones

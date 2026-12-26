@@ -10,9 +10,22 @@
   const cache = {};
   const load = async (name) => {
     // `?fixtures=real` usa los datos del equipo (generate-real-fixtures.sh, fuera de git).
-    const dir = new URLSearchParams(location.search).get("fixtures") === "real" ? "fixtures-real" : "fixtures";
+    const dir = query.get("fixtures") === "real" ? "fixtures-real" : language().effective === "en" ? "fixtures-en" : "fixtures";
     if (!cache[name]) cache[name] = await fetch(`/e2e/${dir}/${name}.json`).then((r) => r.json());
     return structuredClone(cache[name]);
+  };
+  // Datos de ejemplo en inglés (mock-en.js): se traducen al salir, también los errores.
+  const localized = (value) => {
+    if (language().effective !== "en" || value === undefined) return value;
+    let text = JSON.stringify(value);
+    for (const [es, en] of window.__MOCK_EN__) text = text.replaceAll(JSON.stringify(es).slice(1, -1), JSON.stringify(en).slice(1, -1));
+    return JSON.parse(text);
+  };
+  // `?lang=en` es el idioma del sistema; `set_language` elige otro, que dura lo que la pestaña.
+  const query = new URLSearchParams(location.search);
+  const language = () => {
+    const setting = sessionStorage.getItem("mock.lang") || null;
+    return { setting, effective: setting ?? query.get("lang") ?? "es" };
   };
   const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
   const state = { library: null, profiles: {}, env: null, history: null, nextBundle: null, canvas: {} };
@@ -754,6 +767,15 @@
       }
       case "remove_skill":
         return null;
+      case "get_language":
+        return language();
+      case "set_language":
+        sessionStorage.setItem("mock.lang", args.language ?? "");
+        return language();
+      case "plugin:webview|set_webview_zoom":
+        // El zoom real es del webview: aquí solo se anota lo que se pidió.
+        window.__ZOOM__ = args.value;
+        return null;
       case "get_security":
         return load("security");
       case "set_security":
@@ -1121,6 +1143,6 @@
     callbacks.set(id, cb);
     return id;
   };
-  window.__TAURI_INTERNALS__ = { invoke: route, transformCallback, unregisterCallback: (id) => callbacks.delete(id) };
+  window.__TAURI_INTERNALS__ = { metadata: { currentWindow: { label: "main" }, currentWebview: { windowLabel: "main", label: "main" } }, invoke: (cmd, args) => route(cmd, args).then(localized, (err) => Promise.reject(localized(err))), transformCallback, unregisterCallback: (id) => callbacks.delete(id) };
   window.__TAURI_EVENT_PLUGIN_INTERNALS__ = { unregisterListener: () => {} };
 })();
