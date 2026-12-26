@@ -207,6 +207,10 @@ jobs:
             args+=(--config '{"bundle":{"createUpdaterArtifacts":false}}')
           fi
           pnpm "${args[@]}"
+      - name: Firma del paquete de macOS
+        if: runner.os == 'macOS'
+        # Con el sello incompleto, macOS dice que la app «está dañada» y no deja abrirla.
+        run: codesign --verify --deep --strict --verbose=2 "target/$TARGET/release/bundle/macos/Reins.app"
       - name: Artefactos con nombres estables
         run: |
           set -euo pipefail

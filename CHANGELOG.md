@@ -1,5 +1,10 @@
 # Cambios
 
+## 0.8.1 — 2026-12-25
+
+- macOS: la app lleva el sello completo del paquete. Sin él, macOS podía decir que «está dañada» en vez de
+  ofrecer «Abrir igualmente».
+
 ## 0.8.0 — 2026-12-25
 
 ### Idioma y tamaño (spec 25)
