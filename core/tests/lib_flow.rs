@@ -655,10 +655,20 @@ fn chat_sends_the_harness_context_and_validates_the_answer() {
         "schema = 1\n\n[meta]\nname = \"Acme\"\n\n[[assistant.rules]]\nname = \"sin-red\"\ntext = \"Explica siempre a qué dominios llama una skill.\"\n",
     );
     let id = sb.active_profile("Personal", &assistant_profile(sb.home()));
-    // Lo ajeno: un hook de prettier en el mismo evento y una skill instalada a mano.
+    // Lo ajeno: un hook que repite el mismo comando en el mismo evento (ya con la ruta del
+    // catálogo) y una skill instalada a mano.
+    let command = reins_core::status(&sb.paths).unwrap().effective.hooks[0]
+        .value
+        .command
+        .clone();
+    let settings = serde_json::json!({
+        "hooks": { "PostToolUse": [
+            { "matcher": "Write", "hooks": [{ "type": "command", "command": command }] }
+        ]}
+    });
     write(
         &sb.paths.claude_dir.join("settings.json"),
-        r#"{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"npx prettier --write"}]}]}}"#,
+        &settings.to_string(),
     );
     write(
         &sb.paths.claude_dir.join("skills/ajena/SKILL.md"),

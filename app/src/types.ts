@@ -139,6 +139,14 @@ export interface EffectiveAssistant {
   rules: Sourced<AssistantRule>[];
 }
 
+/** Dos hooks distintos en el mismo evento: información, no un conflicto. */
+export interface HookCompanion {
+  subjects: [string, string];
+  provider: Provider;
+  event: string;
+  commands: string[];
+}
+
 export type ConflictKind = "overlap" | "hook-event" | "mcp-duplicate" | "delegation-target" | "name-clash";
 
 export interface Conflict {
@@ -246,6 +254,8 @@ export interface Status {
   effective: Effective;
   findings: Finding[];
   conflicts: Conflict[];
+  /** Hooks distintos que comparten evento. Falta si el Reins del otro entorno es anterior. */
+  hook_companions?: HookCompanion[];
 }
 
 export interface Op {

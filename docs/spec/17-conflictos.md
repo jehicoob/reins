@@ -13,10 +13,17 @@ comportamiento de otra) los analiza el asistente con el contexto que le da Reins
 | Id | Qué detecta | Regla | Ejemplo de mensaje |
 |---|---|---|---|
 | `overlap` | Dos skills, o una skill y un subagente, que compiten por las mismas tareas | Sus descripciones comparten al menos la mitad de las palabras significativas de la más corta (mínimo 2 palabras; se ignoran palabras de menos de 4 letras y las vacías) y se instalan en algún cliente común | «pr-security-check y reviewer se solapan: los dos “revisan diffs”» |
-| `hook-event` | Dos hooks que se ejecutan en el mismo evento sobre lo mismo | Mismo cliente, mismo evento y filtros que se cruzan (sin filtro equivale a todos; los filtros se comparan como listas separadas por `\|`). Uno de los dos puede ser ajeno a Reins (leído de `~/.claude/settings.json` o `~/.codex/hooks.json`) | «fmt-on-save y un hook ajeno se ejecutan tras Edit o Write en Claude Code» |
+| `hook-event` | El mismo comando registrado en dos hooks: se ejecuta dos veces | Mismo comando, cliente y evento, y filtros que se cruzan (sin filtro equivale a todos; los filtros se comparan como listas separadas por `\|`). Uno de los dos puede ser ajeno a Reins (leído de `~/.claude/settings.json` o `~/.codex/hooks.json`) | «fmt-on-save y un hook ajeno ejecutan el mismo comando en Claude Code» |
 | `mcp-duplicate` | Dos servidores MCP que exponen lo mismo con nombres distintos | Misma URL, o mismo comando y argumentos | «context7 y docs apuntan al mismo servidor» |
 | `delegation-target` | La delegación está activada pero no tiene a quién delegar | Delegación activa y ningún subagente instalado en ese cliente; o `claude_to_codex` activo sin el plugin de Codex | «La delegación está activada en Codex, pero no tiene subagentes» |
 | `name-clash` | Un subagente y una skill con el mismo nombre en un cliente | Mismo nombre normalizado (sin distinguir `_` de `-`) | «reviewer es a la vez skill y subagente» |
+
+## Hooks que comparten evento
+
+Dos hooks **distintos** en el mismo evento no son un conflicto: los clientes admiten varios
+por evento. Van aparte, en `Status.hook_companions` (los dos hooks, el cliente, el evento y
+los comandos del segundo), y se muestran sin alerta en la pieza: «Junto a». Así
+los hooks ajenos se siguen viendo en el lienzo y un aviso amarillo siempre es un problema.
 
 ## Forma del resultado
 
@@ -25,9 +32,9 @@ comportamiento de otra) los analiza el asistente con el contexto que le da Reins
   "kind": "hook-event",
   "subjects": ["hook:fmt-on-save", "foreign-hook:PostToolUse"],
   "providers": ["claude"],
-  "message": "fmt-on-save y un hook ajeno se ejecutan tras Edit o Write en Claude Code.",
-  "hint": "Deja uno de los dos, o limita fmt-on-save a Codex con «providers».",
-  "detail": ["matcher: Edit|Write", "comando ajeno: npx prettier --write"]
+  "message": "fmt-on-save y un hook ajeno a Reins ejecutan el mismo comando en Claude Code (PostToolUse): se repite cada vez.",
+  "hint": "Deja solo uno de los dos.",
+  "detail": ["comando: ~/bin/fmt.sh"]
 }
 ```
 

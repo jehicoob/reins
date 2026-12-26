@@ -16,7 +16,7 @@ import type { CompositionEdit, Effort, FieldsReport, Op, PieceDoc, PieceFile, Pi
 import { Markdown } from "../views/LazyMarkdown";
 import { Code, compact, lineDiff } from "./Code";
 import { CodeEditor } from "./CodeEditor";
-import { nodeForOp } from "./graph";
+import { hookCompanions, nodeForOp } from "./graph";
 import { Icon } from "./Icon";
 import type { GraphNode } from "./graph";
 import type { MenuItem } from "./Menus";
@@ -497,6 +497,8 @@ export function PieceEditor({ env, node, kind, name, initialTab, incoming }: Pro
   } else if (node?.data.kind === "hook") {
     const h = node.data.hook;
     summary.push([tr("Evento", "Event"), <span className="lz-mono">{h.event}</span>], [tr("Clientes", "Clients"), node.clients.map((p) => client[p]).join(", ")]);
+    const along = hookCompanions(status, node);
+    if (along.length > 0) summary.push([tr("Junto a", "Alongside"), along.join(", ")]);
   } else if (node?.data.kind === "skill") {
     summary.push([tr("Clientes", "Clients"), node.clients.map((p) => client[p]).join(", ")]);
   }

@@ -497,7 +497,7 @@ fn plan_apply_rollback_and_status() {
     // anulaciones de la política.
     sb.write(
         ".claude/settings.json",
-        r#"{"model":"opus","hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"npx prettier --write"}]}]}}"#,
+        r#"{"model":"opus","hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"~/bin/fmt.sh"}]}]}}"#,
     );
     sb.write(
         ".claude/plugins/installed_plugins.json",
@@ -1350,10 +1350,16 @@ fn adopt_catalog_conflicts_and_migrate() {
         ".claude/settings.json",
         r#"{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"npx prettier --write"}]}]}}"#,
     );
+    // Otro hook en el mismo evento no es un conflicto; el mismo comando dos veces, sí.
+    assert_eq!(conflicted.ok(&["conflicts"]), "Sin conflictos.\n");
+    conflicted.write(
+        ".claude/settings.json",
+        r#"{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"~/bin/fmt.sh"}]}]}}"#,
+    );
     let text = conflicted.ok(&["conflicts"]);
     assert!(text.contains("⚠ fmt-on-save"), "{text}");
     assert!(text.contains("→ "));
-    assert!(text.contains("npx prettier --write"));
+    assert!(text.contains("~/bin/fmt.sh"));
     let json = conflicted.json(&["conflicts"]);
     assert_eq!(json[0]["kind"], "hook-event");
 
@@ -1503,7 +1509,7 @@ fn assistant_sandbox() -> (Sandbox, PathBuf) {
     sb.ok(&["profile", "activate", "personal"]);
     sb.write(
         ".claude/settings.json",
-        r#"{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"npx prettier --write"}]}],"Stop":[{"hooks":[{"type":"command","command":"say listo"}]}]}}"#,
+        r#"{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"~/bin/fmt.sh"}]}],"Stop":[{"hooks":[{"type":"command","command":"~/bin/lint.sh","timeout":5}]}]}}"#,
     );
     let skill = sb.skill_source(
         "pr-check",

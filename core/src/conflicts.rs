@@ -1,5 +1,5 @@
 //! Conflictos estructurales entre piezas: skills que compiten por las mismas tareas,
-//! hooks que se ejecutan a la vez, servidores MCP duplicados, delegación sin destino y
+//! hooks que repiten el mismo comando, servidores MCP duplicados, delegación sin destino y
 //! nombres repetidos entre skills y subagentes.
 //!
 //! Las reglas están en `docs/spec/17-conflictos.md`. Todo es determinista y de solo
@@ -29,7 +29,7 @@ use crate::validate::frontmatter;
 pub enum Kind {
     /// Dos piezas compiten por las mismas tareas (descripciones que se solapan).
     Overlap,
-    /// Dos hooks se ejecutan en el mismo evento sobre lo mismo.
+    /// Dos hooks ejecutan el mismo comando en el mismo evento sobre lo mismo.
     HookEvent,
     /// Dos servidores MCP apuntan al mismo sitio.
     McpDuplicate,
@@ -55,6 +55,20 @@ pub struct Conflict {
     pub hint: String,
     /// Evidencia (palabras compartidas, filtros, comandos), sin secretos.
     pub detail: Vec<String>,
+}
+
+/// Dos hooks distintos que se ejecutan en el mismo evento de un cliente. Es información, no
+/// un conflicto.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct HookCompanion {
+    /// Los dos hooks (`hook:<n>` o `foreign-hook:<evento>`); el primero es de Reins.
+    pub subjects: [String; 2],
+    /// Cliente donde ocurre.
+    pub provider: Provider,
+    /// Evento que comparten.
+    pub event: String,
+    /// Comandos del segundo hook.
+    pub commands: Vec<String>,
 }
 
 /// Detecta los conflictos de una configuración efectiva en los clientes `providers`.
@@ -282,11 +296,27 @@ fn short(id: &str) -> &str {
 // ---------------------------------------------------------------- hooks
 
 /// Hook visto en un cliente: propio (gestionado por Reins) o ajeno.
+#[derive(Clone)]
 struct SeenHook {
     id: String,
     event: String,
     matcher: Option<String>,
-    command: String,
+    /// Comandos del grupo: uno si es propio; un grupo ajeno puede tener varios.
+    commands: Vec<String>,
+}
+
+impl SeenHook {
+    fn is_foreign(&self) -> bool {
+        self.id.starts_with("foreign-")
+    }
+
+    /// Primer comando que también ejecuta `other`, sin contar espacios sobrantes.
+    fn shared_command(&self, other: &SeenHook) -> Option<&str> {
+        self.commands
+            .iter()
+            .map(|c| c.trim())
+            .find(|c| !c.is_empty() && other.commands.iter().any(|o| o.trim() == *c))
+    }
 }
 
 /// Archivo nativo con los hooks de un cliente.
@@ -317,18 +347,19 @@ fn foreign_hooks(provider: Provider, managed: &[&Hook], paths: &Paths) -> Vec<Se
                 .get("matcher")
                 .and_then(Json::as_str)
                 .map(String::from);
-            let commands: Vec<&str> = group
+            let commands: Vec<String> = group
                 .get("hooks")
                 .and_then(Json::as_array)
                 .into_iter()
                 .flatten()
                 .filter_map(|h| h.get("command").and_then(Json::as_str))
+                .map(String::from)
                 .collect();
             out.push(SeenHook {
                 id: format!("foreign-hook:{event}"),
                 event: event.clone(),
                 matcher,
-                command: commands.join(" && "),
+                commands,
             });
         }
     }
@@ -351,6 +382,45 @@ fn matchers_cross(a: Option<&str>, b: Option<&str>) -> bool {
     }
 }
 
+/// Parejas de hooks que se ejecutan en el mismo evento de `provider`, con al menos uno
+/// gestionado por Reins. Dos hooks ajenos entre sí no son asunto de Reins.
+fn hook_pairs(
+    effective: &Effective,
+    provider: Provider,
+    paths: &Paths,
+) -> Vec<(SeenHook, SeenHook)> {
+    let managed: Vec<&Hook> = effective
+        .hooks
+        .iter()
+        .map(|h| &h.value)
+        .filter(|h| installs_on(&h.providers, provider) && supports_hook_event(provider, &h.event))
+        .collect();
+    let mut seen: Vec<SeenHook> = managed
+        .iter()
+        .map(|h| SeenHook {
+            id: format!("hook:{}", h.name),
+            event: h.event.clone(),
+            matcher: h.matcher.clone(),
+            commands: vec![h.command.clone()],
+        })
+        .collect();
+    seen.extend(foreign_hooks(provider, &managed, paths));
+    let mut out = Vec::new();
+    for (i, a) in seen.iter().enumerate() {
+        for b in &seen[i + 1..] {
+            // Los gestionados van primero: si `a` es ajeno, `b` también.
+            if !a.is_foreign()
+                && a.event == b.event
+                && matchers_cross(a.matcher.as_deref(), b.matcher.as_deref())
+            {
+                out.push((a.clone(), b.clone()));
+            }
+        }
+    }
+    out
+}
+
+/// El mismo comando registrado dos veces: se ejecuta dos veces en cada evento.
 fn hook_events(
     effective: &Effective,
     providers: &[Provider],
@@ -358,73 +428,57 @@ fn hook_events(
     out: &mut Vec<Conflict>,
 ) {
     for &provider in providers {
-        let managed: Vec<&Hook> = effective
-            .hooks
-            .iter()
-            .map(|h| &h.value)
-            .filter(|h| {
-                installs_on(&h.providers, provider) && supports_hook_event(provider, &h.event)
-            })
-            .collect();
-        let mut seen: Vec<SeenHook> = managed
-            .iter()
-            .map(|h| SeenHook {
-                id: format!("hook:{}", h.name),
-                event: h.event.clone(),
-                matcher: h.matcher.clone(),
-                command: h.command.clone(),
-            })
-            .collect();
-        seen.extend(foreign_hooks(provider, &managed, paths));
-        for (i, a) in seen.iter().enumerate() {
-            for b in &seen[i + 1..] {
-                // Dos hooks ajenos entre sí no son asunto de Reins.
-                let both_foreign = a.id.starts_with("foreign-") && b.id.starts_with("foreign-");
-                if both_foreign
-                    || a.event != b.event
-                    || !matchers_cross(a.matcher.as_deref(), b.matcher.as_deref())
-                {
-                    continue;
+        for (a, b) in hook_pairs(effective, provider, paths) {
+            let Some(command) = a.shared_command(&b) else {
+                continue;
+            };
+            let label = |h: &SeenHook| {
+                if h.is_foreign() {
+                    pick("un hook ajeno a Reins", "a hook from outside Reins").to_string()
+                } else {
+                    short(&h.id).to_string()
                 }
-                let label = |h: &SeenHook| {
-                    if h.id.starts_with("foreign-") {
-                        pick("un hook ajeno a Reins", "a hook from outside Reins").to_string()
-                    } else {
-                        short(&h.id).to_string()
-                    }
-                };
-                let filter = a
-                    .matcher
-                    .as_deref()
-                    .or(b.matcher.as_deref())
-                    .unwrap_or("cualquier herramienta");
-                out.push(Conflict {
-                    kind: Kind::HookEvent,
-                    subjects: vec![a.id.clone(), b.id.clone()],
-                    providers: vec![provider],
-                    message: tr!(
-                        "{} y {} se ejecutan a la vez en {} ({}, {filter}).",
-                        "{} and {} run at the same time in {} ({}, {filter}).",
-                        label(a),
-                        label(b),
-                        client_name(provider),
-                        a.event
-                    ),
-                    hint: pick(
-                        "Deja uno de los dos, o limita uno a otro cliente con «providers» o \
-                           con un filtro distinto.",
-                        "Keep only one, or limit one to another client with “providers” or with a \
-                         different filter.",
-                    )
-                    .into(),
-                    detail: vec![
-                        format!("{}: {}", label(a), a.command),
-                        format!("{}: {}", label(b), b.command),
-                    ],
+            };
+            out.push(Conflict {
+                kind: Kind::HookEvent,
+                subjects: vec![a.id.clone(), b.id.clone()],
+                providers: vec![provider],
+                message: tr!(
+                    "{} y {} ejecutan el mismo comando en {} ({}): se repite cada vez.",
+                    "{} and {} run the same command in {} ({}): it runs twice every time.",
+                    label(&a),
+                    label(&b),
+                    client_name(provider),
+                    a.event
+                ),
+                hint: pick("Deja solo uno de los dos.", "Keep only one of them.").into(),
+                detail: vec![tr!("comando: {command}", "command: {command}")],
+            });
+        }
+    }
+}
+
+/// Hooks distintos que se ejecutan en el mismo evento. No es un conflicto: los clientes
+/// admiten varios hooks por evento. Se informa para saber qué más se ejecuta.
+pub fn hook_companions(
+    effective: &Effective,
+    providers: &[Provider],
+    paths: &Paths,
+) -> Vec<HookCompanion> {
+    let mut out = Vec::new();
+    for &provider in providers {
+        for (a, b) in hook_pairs(effective, provider, paths) {
+            if a.shared_command(&b).is_none() {
+                out.push(HookCompanion {
+                    subjects: [a.id, b.id],
+                    provider,
+                    event: a.event,
+                    commands: b.commands,
                 });
             }
         }
     }
+    out
 }
 
 // ---------------------------------------------------------------- MCP
@@ -639,7 +693,7 @@ mod tests {
     }
 
     #[test]
-    fn managed_hook_collides_with_foreign_hook_but_not_with_itself() {
+    fn repeated_command_is_a_conflict_and_a_different_hook_is_a_companion() {
         let dir = tempfile::tempdir().unwrap();
         let paths = Paths::for_home(dir.path());
         let ours = hook("fmt-on-save", "PostToolUse", Some("Edit|Write"), vec![]);
@@ -647,7 +701,11 @@ mod tests {
         let settings = serde_json::json!({
             "hooks": { "PostToolUse": [
                 hook_group(&ours),
-                { "matcher": "Write", "hooks": [{ "type": "command", "command": "npx prettier --write" }] }
+                { "matcher": "Write", "hooks": [{ "type": "command", "command": "npx prettier --write" }] },
+                { "matcher": "Edit", "hooks": [
+                    { "type": "command", "command": "echo listo" },
+                    { "type": "command", "command": ours.command.clone() }
+                ] }
             ]}
         });
         std::fs::write(paths.claude_dir.join("settings.json"), settings.to_string()).unwrap();
@@ -662,7 +720,15 @@ mod tests {
             hooks[0].subjects,
             vec!["hook:fmt-on-save", "foreign-hook:PostToolUse"]
         );
-        assert!(hooks[0].detail.iter().any(|d| d.contains("prettier")));
+        assert!(hooks[0].detail[0].contains(&effective.hooks[0].value.command));
+        // El de prettier hace otra cosa: solo se informa de que se ejecuta también.
+        let companions = hook_companions(&effective, &[Provider::Claude], &paths);
+        assert_eq!(companions.len(), 1, "{companions:?}");
+        assert_eq!(
+            companions[0].subjects,
+            ["hook:fmt-on-save", "foreign-hook:PostToolUse"]
+        );
+        assert_eq!(companions[0].commands, vec!["npx prettier --write"]);
     }
 
     #[test]
@@ -682,6 +748,8 @@ mod tests {
             &Paths::for_home(dir.path()),
         );
         assert!(found.iter().all(|c| c.kind != Kind::HookEvent), "{found:?}");
+        let paths = Paths::for_home(dir.path());
+        assert!(hook_companions(&effective, &[Provider::Claude], &paths).is_empty());
         assert!(matchers_cross(None, Some("Bash")));
         assert!(matchers_cross(Some("Edit|Write"), Some("Write")));
         assert!(!matchers_cross(Some("Edit"), Some("Bash")));

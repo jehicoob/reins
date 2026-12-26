@@ -286,7 +286,7 @@ export function buildModel(
     }
   }
 
-  const hasHooks = eff.hooks.length > 0 || status.conflicts.some((c) => c.subjects.some((s) => s.startsWith("foreign-hook:")));
+  const hasHooks = eff.hooks.length > 0;
   if (hasHooks) {
     const group = add({ id: "hooks", kind: "group", name: `Hooks · ${eff.hooks.length}`, subline: "", origin: null, clients: targets, data: { kind: "group", of: "hooks" } });
     for (const { value: hook, origin } of eff.hooks) {
@@ -419,7 +419,15 @@ export function buildModel(
   // Conflictos: con propuesta, los que introduce y los que siguen; sin ella, los actuales.
   const conflicts = proposal ? [...proposal.introduced, ...proposal.remaining] : status.conflicts;
   const resolved = proposal ? proposal.resolved : [];
-  for (const c of [...conflicts, ...resolved]) {
+  // Los hooks ajenos que comparten evento con uno de Reins también se ven, sin aviso.
+  const companions = new Map<string, { subjects: string[]; providers: Provider[]; detail: string[] }>();
+  for (const c of status.hook_companions ?? []) {
+    const known = companions.get(c.subjects[1]) ?? { subjects: [c.subjects[1]], providers: [], detail: [] };
+    known.providers = [...new Set([...known.providers, c.provider])];
+    known.detail = [...new Set([...known.detail, ...c.commands])];
+    companions.set(c.subjects[1], known);
+  }
+  for (const c of [...companions.values(), ...conflicts, ...resolved]) {
     for (const subject of c.subjects) {
       if (!subject.startsWith("foreign-hook:")) continue;
       const existing = nodes[subject];
@@ -512,6 +520,15 @@ export function visibleFor(model: GraphModel, id: string, expanded: Set<string>)
   if (!node.parent) return id;
   const group = model.nodes[node.parent];
   return group && expanded.has(group.id) && childrenAsNodes(group) ? id : node.parent;
+}
+
+/** Nombres de los otros hooks que se ejecutan en el mismo evento que `node`. */
+export function hookCompanions(status: Status, node: GraphNode): string[] {
+  const names = (status.hook_companions ?? []).filter((c) => c.subjects.includes(node.id)).map((c) => {
+    const other = c.subjects[0] === node.id ? c.subjects[1] : c.subjects[0];
+    return other.startsWith("foreign-hook:") ? tr("hooks de fuera de Reins", "hooks from outside Reins") : other.slice("hook:".length);
+  });
+  return [...new Set(names)];
 }
 
 function buildEdges(nodes: Record<string, GraphNode>, order: string[], conflicts: Conflict[], resolved: Conflict[]): GraphEdge[] {

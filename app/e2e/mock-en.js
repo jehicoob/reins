@@ -81,7 +81,7 @@ window.__MOCK_EN__ = [
   ["Aplicar a Claude Code y Codex (vista previa en «Cambios»)", "Apply to Claude Code and Codex (preview in “Changes”)"],
   ["Revisión", "Review"],
   ["El perfil tiene un subagente, ui-designer, que diseña interfaces. Usa el modelo del agente principal en Claude Code y gpt-6 con esfuerzo alto en Codex.", "The profile has one subagent, ui-designer, which designs interfaces. It uses the main agent's model in Claude Code and gpt-6 with high effort in Codex."],
-  ["Añado security-reviewer con Sonnet en Claude Code y dejo fmt-on-save solo en Codex, para que no choque con tu hook de prettier.", "I add security-reviewer with Sonnet in Claude Code and leave fmt-on-save only in Codex, so it does not clash with your prettier hook."],
+  ["Añado security-reviewer con Sonnet en Claude Code y dejo fmt-on-save solo en Codex, para que no se ejecute dos veces en Claude Code.", "I add security-reviewer with Sonnet in Claude Code and leave fmt-on-save only in Codex, so it does not run twice in Claude Code."],
   ["Seguridad: nada que decidir.", "Security: nothing to decide."],
   ["Conflictos: resuelve el de hooks; sigue el solapamiento de pr-security-check y reviewer.", "Conflicts: resolves the hooks one; the overlap between pr-security-check and reviewer remains."],
   ["Propongo este cambio.", "I propose this change."],

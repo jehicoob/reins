@@ -182,6 +182,8 @@ pub struct Status {
     pub findings: Vec<Finding>,
     /// Conflictos estructurales entre piezas (`docs/spec/17-conflictos.md`).
     pub conflicts: Vec<conflicts::Conflict>,
+    /// Hooks distintos que comparten evento: información, no conflictos.
+    pub hook_companions: Vec<conflicts::HookCompanion>,
 }
 
 /// Contexto común a `status`, `plan` y `apply`.
@@ -376,6 +378,7 @@ pub fn status_with(paths: &Paths, detections: Vec<Detection>) -> Result<Status> 
             .map(|m| m.name.clone())
             .unwrap_or_else(|| pick("Política corporativa", "Corporate policy").to_string())
     });
+    let hook_companions = conflicts::hook_companions(&ctx.effective, &ctx.providers, paths);
     Ok(Status {
         version: VERSION,
         paths: paths.clone(),
@@ -390,6 +393,7 @@ pub fn status_with(paths: &Paths, detections: Vec<Detection>) -> Result<Status> 
         effective: ctx.effective,
         findings: ctx.findings,
         conflicts: ctx.conflicts,
+        hook_companions,
     })
 }
 

@@ -116,7 +116,7 @@ python3 - "$SB/.claude/settings.json" <<'PY'
 import json, sys
 path = sys.argv[1]
 doc = json.load(open(path))
-doc.setdefault("hooks", {})["PostToolUse"] = [{"matcher": "Write", "hooks": [{"type": "command", "command": "npx prettier --write"}]}]
+doc.setdefault("hooks", {})["PostToolUse"] = [{"matcher": "Write", "hooks": [{"type": "command", "command": "~/bin/fmt.sh"}]}, {"matcher": "Write", "hooks": [{"type": "command", "command": "npx prettier --write"}]}]
 json.dump(doc, open(path, "w"))
 PY
 cat >> "$POLICY" <<'TOML'

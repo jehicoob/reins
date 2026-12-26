@@ -406,7 +406,7 @@ export const Canvas = forwardRef<CanvasHandle, Props>(function Canvas(props, ref
           const spot = edge.kind === "conflict" ? labelSpot(g, obstacles, 150, 46) : { x: g.lx, y: g.ly };
           const style = { left: spot.x, top: spot.y, transform: g.left ? "translate(0, -50%)" : undefined, transformOrigin: g.left ? "0 50%" : undefined };
           if (edge.kind === "conflict" && edge.conflict) {
-            const title = edge.conflict.kind === "overlap" ? tr("Se solapan", "Overlap") : edge.conflict.kind === "hook-event" ? tr("Mismo evento", "Same event") : edge.conflict.kind === "mcp-duplicate" ? tr("Duplicados", "Duplicates") : tr("Mismo nombre", "Same name");
+            const title = edge.conflict.kind === "overlap" ? tr("Se solapan", "Overlap") : edge.conflict.kind === "hook-event" ? tr("Mismo comando", "Same command") : edge.conflict.kind === "mcp-duplicate" ? tr("Duplicados", "Duplicates") : tr("Mismo nombre", "Same name");
             return (
               <button
                 key={`l:${edge.id}`}

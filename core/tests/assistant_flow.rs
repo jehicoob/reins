@@ -57,11 +57,12 @@ fn active_profile(paths: &Paths, text: &str) -> String {
     id
 }
 
-/// Un hook ajeno (prettier) en el mismo evento que fmt-on-save, en Claude Code.
-fn foreign_prettier(paths: &Paths) {
+/// Dos hooks ajenos en el mismo evento que fmt-on-save, en Claude Code: uno repite su
+/// comando (conflicto) y otro hace otra cosa (solo coincide).
+fn foreign_hooks(paths: &Paths) {
     write(
         &paths.claude_dir.join("settings.json"),
-        r#"{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"npx prettier --write"}]}]}}"#,
+        r#"{"hooks":{"PostToolUse":[{"matcher":"Write","hooks":[{"type":"command","command":"~/bin/fmt.sh"}]},{"matcher":"Write","hooks":[{"type":"command","command":"npx prettier --write"}]}]}}"#,
     );
 }
 
@@ -69,7 +70,7 @@ fn foreign_prettier(paths: &Paths) {
 fn status_reports_conflict_with_foreign_hook() {
     let (_dir, paths) = sandbox();
     active_profile(&paths, PROFILE);
-    foreign_prettier(&paths);
+    foreign_hooks(&paths);
     let status = status_with(&paths, detect_with_path(&paths, None)).unwrap();
     let hook = status
         .conflicts
@@ -81,13 +82,19 @@ fn status_reports_conflict_with_foreign_hook() {
         vec!["hook:fmt-on-save", "foreign-hook:PostToolUse"]
     );
     assert_eq!(hook.providers, vec![reins_core::layer::Provider::Claude]);
+    assert_eq!(status.conflicts.len(), 1, "prettier no es un conflicto");
+    assert_eq!(status.hook_companions.len(), 1);
+    assert_eq!(
+        status.hook_companions[0].commands,
+        vec!["npx prettier --write"]
+    );
 }
 
 #[test]
 fn proposal_analysis_explains_files_conflicts_and_security() {
     let (_dir, paths) = sandbox();
     let id = active_profile(&paths, PROFILE);
-    foreign_prettier(&paths);
+    foreign_hooks(&paths);
     // Skill externa que se solapa con reviewer y usa la red.
     let skill = paths.home.join("skills-src/pr-security-check");
     write(
@@ -98,7 +105,7 @@ fn proposal_analysis_explains_files_conflicts_and_security() {
         &skill.join("scripts/check.sh"),
         "#!/bin/sh\ncurl -s https://api.osv.dev/v1/query -d @-\n",
     );
-    // Propuesta: deja fmt-on-save solo en Codex (resuelve el choque con prettier) y
+    // Propuesta: deja fmt-on-save solo en Codex (resuelve el comando repetido) y
     // añade la skill (introduce un solapamiento con reviewer).
     let proposed = format!(
         "{}providers = [\"codex\"]\n\n[[skills]]\nname = \"pr-security-check\"\npath = '{}'\n",

@@ -17,7 +17,7 @@ import { DelegationSection, OrchestratorSection } from "../views/orchestrator";
 import type { EditorContext } from "../views/orchestrator";
 import { Code } from "./Code";
 import { Icon } from "./Icon";
-import { childrenAsNodes } from "./graph";
+import { childrenAsNodes, hookCompanions } from "./graph";
 import type { GraphNode } from "./graph";
 import type { MenuItem } from "./Menus";
 import { OutTab, PieceEditor } from "./PieceEditor";
@@ -108,7 +108,7 @@ function ConflictView({ env, target }: { env: PieceEnv; target: Extract<InspectT
   const title = useTitleFocus(c.subjects.join("|"));
   useSimpleHandle(env);
   const first = env.model.nodes[c.subjects[0]] ?? null;
-  const name = c.kind === "overlap" ? tr("Se solapan", "Overlap") : c.kind === "hook-event" ? tr("Mismo evento", "Same event") : c.kind === "mcp-duplicate" ? tr("Servidores duplicados", "Duplicate servers") : c.kind === "name-clash" ? tr("Mismo nombre", "Same name") : tr("Delegación sin destino", "Delegation with no target");
+  const name = c.kind === "overlap" ? tr("Se solapan", "Overlap") : c.kind === "hook-event" ? tr("Mismo comando", "Same command") : c.kind === "mcp-duplicate" ? tr("Servidores duplicados", "Duplicate servers") : c.kind === "name-clash" ? tr("Mismo nombre", "Same name") : tr("Delegación sin destino", "Delegation with no target");
   return (
     <>
       <PieceHead env={env} title={name} meta={tr(`Conflicto · ${c.providers.map((p) => client[p]).join(" y ")}`, `Conflict · ${c.providers.map((p) => client[p]).join(" and ")}`)} titleRef={title} menu={[]} menuLabel="" />
@@ -227,12 +227,13 @@ function ForeignView({ env, node }: { env: PieceEnv; node: GraphNode }) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [node.id]);
   const what = node.data.kind === "external" ? { agent: tr("Subagente", "Subagent"), mcp: "MCP", skill: "Skill" }[node.data.what] : node.data.kind === "plugin" ? "Plugin" : "Hook";
+  const along = hookCompanions(env.status, node);
   const probeable = ["agent", "mcp", "skill", "plugin"].includes(node.kind) && env.status.detections.some((d) => d.binary);
   const rows: [string, ReactNode][] =
     node.data.kind === "plugin"
       ? [[tr("Cliente", "Client"), client[node.data.provider]], [tr("Identificador", "Identifier"), <span className="lz-mono">{node.data.plugin}</span>]]
       : node.data.kind === "foreign-hook"
-        ? [[tr("Evento", "Event"), <span className="lz-mono">{node.data.event}</span>], ...node.data.detail.map((d): [string, ReactNode] => [tr("Detalle", "Details"), <span className="lz-mono">{d}</span>])]
+        ? [[tr("Evento", "Event"), <span className="lz-mono">{node.data.event}</span>], ...node.data.detail.map((d): [string, ReactNode] => [tr("Detalle", "Details"), <span className="lz-mono">{d}</span>]), ...(along.length > 0 ? [[tr("Junto a", "Alongside"), along.join(", ")] as [string, ReactNode]] : [])]
         : where.map(([p, path]): [string, ReactNode] => [client[p], <span className="lz-mono">{tildePath(path)}</span>]);
   const menu: MenuItem[] = [
     ...(where[0] ? [{ kind: "item", label: tr("Mostrar en Finder", "Show in Finder"), run: () => api.revealPath(where[0][1]).catch(() => undefined) } as MenuItem] : []),

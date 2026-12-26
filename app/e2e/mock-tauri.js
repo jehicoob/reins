@@ -964,7 +964,7 @@
         const oldLines = detail.text.replace(/\n$/, "").split("\n");
         const newLines = text.replace(/\n$/, "").split("\n");
         const diff = [...oldLines.map((t) => ({ kind: "same", text: t })), ...newLines.slice(oldLines.length).map((t) => ({ kind: "added", text: t }))];
-        const reply = "Añado security-reviewer con Sonnet en Claude Code y dejo fmt-on-save solo en Codex, para que no choque con tu hook de prettier.\n\nSeguridad: nada que decidir.\nConflictos: resuelve el de hooks; sigue el solapamiento de pr-security-check y reviewer.";
+        const reply = "Añado security-reviewer con Sonnet en Claude Code y dejo fmt-on-save solo en Codex, para que no se ejecute dos veces en Claude Code.\n\nSeguridad: nada que decidir.\nConflictos: resuelve el de hooks; sigue el solapamiento de pr-security-check y reviewer.";
         return {
           agent: args.agent,
           reply,
