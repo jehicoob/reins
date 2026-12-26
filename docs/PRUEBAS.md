@@ -496,6 +496,8 @@ Linux) está en la lista de comprobación de `docs/DISTRIBUCION.md`.
 - `core/tests/language_flow.rs` ejecuta el CLI en inglés sobre datos en inglés y busca español en la
   salida de unos cincuenta comandos, con éxito y con error. También comprueba que la elección se
   conserva y que `REINS_LANG` no cambia lo que se escribe en los clientes.
+- Las pruebas no dependen del idioma del equipo: pasan igual con `REINS_LANG=en cargo test --workspace`,
+  que es como hay que comprobarlo en un Mac en español. La CI corre en inglés.
 - `help::tests::every_help_text_is_translated` falla si un texto de ayuda no tiene su versión en inglés.
 - La app se recorre en el WKWebView del sistema con `?lang=en`, que simula un sistema en inglés: todas
   las hojas, el asistente con una propuesta, los menús, «Aplicar» y la ficha de cada pieza, en claro y

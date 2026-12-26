@@ -964,7 +964,12 @@ mod tests {
         // Con `{}`, cada comando del despachador o funciona o se niega por un argumento:
         // nunca llega a la rama de «sin implementación».
         for command in COMMANDS {
-            if let Err(e) = call(&paths, command, json!({})) {
+            // Sin idioma aplicaría el del sistema a todo el proceso, y con él a las demás pruebas.
+            let args = match *command {
+                "set_language" => json!({ "language": "no" }),
+                _ => json!({}),
+            };
+            if let Err(e) = call(&paths, command, args) {
                 let e = e.to_string();
                 assert!(!e.contains("sin implementación"), "{command}: {e}");
             }

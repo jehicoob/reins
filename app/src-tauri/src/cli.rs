@@ -13,7 +13,9 @@
 //!
 //! Nada se hace sin pulsar el botón, y nunca se sustituye un `reins` que no haya puesto Reins.
 
-use reins_core::i18n::{Text, pick};
+use reins_core::i18n::Text;
+#[cfg(unix)]
+use reins_core::i18n::pick;
 use reins_core::tr;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};

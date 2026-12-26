@@ -93,6 +93,7 @@ impl FakeWsl {
                  export SHELL=\"$ROOT/login-shell\"\n\
                  export WSL_DISTRO_NAME=\"$distro\"\n\
                  export PATH=\"$ROOT/shims:/usr/bin:/bin\"\n\
+                 export REINS_LANG=es\n\
                  unset REINS_HOME CLAUDE_CONFIG_DIR CODEX_HOME\n\
                  cd \"$HOME\"\n\
                  exec \"$@\"\n"
