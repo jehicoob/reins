@@ -2118,15 +2118,20 @@ fn library_updates_need_a_github_origin() {
 #[test]
 fn env_list_and_status_name_missing_programs() {
     let sb = Sandbox::new();
+    // Un programa propio: los del sistema, como `ls`, no existen en Windows.
+    common::fake_bin(&sb.bin, "programa-instalado", "exit 0", "exit /b 0");
     sb.active_profile(
         "Destino",
-        "schema = 1\n[meta]\nname = \"Destino\"\n[[mcp]]\nname = \"m\"\ntype = \"stdio\"\ncommand = \"programa-que-no-existe-xyz\"\n[[hooks]]\nname = \"h\"\nevent = \"Stop\"\ncommand = \"ls\"\n",
+        "schema = 1\n[meta]\nname = \"Destino\"\n[[mcp]]\nname = \"m\"\ntype = \"stdio\"\ncommand = \"programa-que-no-existe-xyz\"\n[[hooks]]\nname = \"h\"\nevent = \"Stop\"\ncommand = \"programa-instalado\"\n",
     );
     let text = sb.ok(&["env", "list"]);
     assert!(
         text.contains("FALTA     programa-que-no-existe-xyz — MCP m"),
         "{text}"
     );
-    assert!(text.contains("instalado ls — hook h"), "{text}");
+    assert!(
+        text.contains("instalado programa-instalado — hook h"),
+        "{text}"
+    );
     assert!(sb.ok(&["status"]).contains("lo usa MCP m"));
 }
