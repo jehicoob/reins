@@ -1,6 +1,6 @@
 # Cambios
 
-## Sin publicar
+## 0.8.0 — 2026-12-25
 
 ### Idioma y tamaño (spec 25)
 
